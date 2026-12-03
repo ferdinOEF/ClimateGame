@@ -1,0 +1,308 @@
+import { TILE_RADIUS, type ActionKind, type FestaBoard } from "./board";
+import { FEST_WET_SHARE, floodDepth, festWetShare, footprintWet, type Hazard } from "./flood";
+
+/**
+ * Section 42: the Festa do Povo edition's game rules. One day: 15 actions, a high tide after action 5, and the tide,
+ * the river and the rain together after action 15. Every number a player's result depends on is here, and every
+ * screen reads it through the functions below, so the preview and the result are the same arithmetic.
+ *
+ * These are game rules ("In this game"), not science: real mangroves take years to grow, a khazan's storage and a
+ * desilted creek's effect are simplified to a lower water level near them.
+ */
+
+export const ACTIONS = 15;
+/** The floods come after these actions. */
+export const FLOOD_AFTER = [5, 15] as const;
+export type FloodIndex = 0 | 1;
+
+/**
+ * Hazard 1, the high tide; hazard 2, the tide, the river and the rain (Section 42.1). Section 42.2 tuned the high
+ * tide from 2.33 m to 2.1 m: at 2.33 m five actions cannot keep every home by the creek dry (docs/qa/section42/tuning.md).
+ */
+export const HAZARDS: readonly [Hazard, Hazard] = [
+  { level: 2.1, fallPer100m: 1.0 },
+  { level: 3.0, fallPer100m: 0.45 }
+];
+
+export interface ActionEffect {
+  /** Metres from the tile within which it lowers the water level. */
+  radius: number;
+  /** The most this kind of action can lower the level anywhere, in each flood (metres). */
+  cap: readonly [number, number];
+  /** How much of the cap one tile gives at its own centre (several tiles of a kind add up towards the cap). */
+  strength: number;
+  /** Desilting acts along the creek: its effect fades to nothing this far from the creek (metres). */
+  creekWidth?: number;
+}
+
+/**
+ * The three actions. Section 42.1 gave the reach (120, 250 and 300 m); Section 42.2 tuned every number, one change at
+ * a time, until a perfect day exists while nothing built and any one kind alone lose (docs/qa/section42/tuning.md).
+ */
+export const EFFECTS: Record<ActionKind, ActionEffect> = {
+  mangrove: { radius: 200, cap: [1.4, 1.1], strength: 0.75 },
+  khazan: { radius: 300, cap: [1.0, 1.4], strength: 0.55 },
+  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 }
+};
+
+/** Desilting done more than this many actions before a flood gives half its effect (silt builds back). */
+export const SILT_BACK_AFTER = 8;
+
+/** Points: 10 a home kept dry in each flood, 300 when the Festa ground stays dry in the second flood. */
+export const POINTS_PER_HOME = 10;
+export const POINTS_FESTA_DRY = 300;
+/** Stars for a flood at these shares of its at risk homes kept dry (1, 2, 3 stars). */
+export const STAR_SHARES = [0.3, 0.55, 0.85] as const;
+
+/** A plan: the tile index (into scene.tiles) built at action 1, 2, 3... */
+export type Plan = readonly number[];
+
+/** Why a tile cannot take an action now, or null when it can. */
+export function cannotBuild(board: FestaBoard, plan: Plan, tile: number): "notBuildable" | "taken" | "noActionsLeft" | null {
+  const t = board.tiles[tile];
+  if (!t || !t.action) return "notBuildable";
+  if (plan.includes(tile)) return "taken";
+  if (plan.length >= ACTIONS) return "noActionsLeft";
+  return null;
+}
+
+/** How much one tile of a kind lowers the level at a distance (1 at the tile, 0 at the radius and beyond). */
+function falloff(distance: number, radius: number): number {
+  const t = distance / radius;
+  return t >= 1 ? 0 : 1 - t * t;
+}
+
+/**
+ * How far the plan's builds lower the water at every cell in a flood. Each kind adds up towards its own cap
+ * (1 - the product of what each tile leaves), so more tiles of one kind help less and less, and no one kind does all.
+ * Only builds made before the flood count; desilting more than SILT_BACK_AFTER actions before it counts half.
+ */
+export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex): Float32Array {
+  const { W, H, PX, PZ } = board;
+  const n = W * H;
+  const drop = new Float32Array(n);
+  const floodAt = FLOOD_AFTER[flood];
+  for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
+    const e = EFFECTS[kind];
+    const cap = e.cap[flood];
+    let remain: Float32Array | null = null;
+    plan.forEach((tile, index) => {
+      const action = index + 1;
+      const t = board.tiles[tile];
+      if (!t || t.action !== kind || action > floodAt) return;
+      let s = e.strength;
+      if (kind === "desilt" && floodAt - action > SILT_BACK_AFTER) s *= 0.5;
+      remain ??= new Float32Array(n).fill(1);
+      const x0 = Math.max(0, Math.floor((t.x - e.radius) / PX));
+      const x1 = Math.min(W - 1, Math.ceil((t.x + e.radius) / PX));
+      const z0 = Math.max(0, Math.floor((t.z - e.radius) / PZ));
+      const z1 = Math.min(H - 1, Math.ceil((t.z + e.radius) / PZ));
+      for (let gz = z0; gz <= z1; gz++) {
+        for (let gx = x0; gx <= x1; gx++) {
+          const i = gz * W + gx;
+          let a = s * falloff(Math.hypot(gx * PX - t.x, gz * PZ - t.z), e.radius);
+          if (a <= 0) continue;
+          if (e.creekWidth) a *= Math.max(0, 1 - board.distCreek[i] / e.creekWidth);
+          remain[i] *= 1 - a;
+        }
+      }
+    });
+    if (remain) {
+      const r: Float32Array = remain;
+      for (let i = 0; i < n; i++) if (r[i] < 1) drop[i] += cap * (1 - r[i]);
+    }
+  }
+  return drop;
+}
+
+/** One flood resolved for a plan. */
+export interface FloodOutcome {
+  flood: FloodIndex;
+  depth: Float32Array;
+  /** Building indices (into scene.buildings) whose footprint is under water. */
+  wetBuildings: Set<number>;
+  festShare: number;
+  festWet: boolean;
+}
+
+/** The one function that resolves a flood: the HUD, the build card, the result card, the bots and the server use it. */
+export function resolveFlood(board: FestaBoard, plan: Plan, flood: FloodIndex, among?: readonly number[]): FloodOutcome {
+  const builtBefore = plan.slice(0, FLOOD_AFTER[flood]);
+  const depth = floodDepth(board, HAZARDS[flood], builtBefore.length ? dropField(board, builtBefore, flood) : undefined);
+  const wetBuildings = new Set<number>();
+  const list = among ?? board.footprints.map((_, i) => i);
+  for (const b of list) if (footprintWet(depth, board.footprints[b], board.water0)) wetBuildings.add(b);
+  const festShare = festWetShare(board, depth);
+  return { flood, depth, wetBuildings, festShare, festWet: festShare > FEST_WET_SHARE };
+}
+
+/**
+ * The day with nothing built, worked out once: which buildings are homes and which are at risk in each flood. A home is
+ * a house or block in the play zone (the homes by the creek, FestaBoard.inPlayZone) whose footprint any flood could
+ * reach with nothing built. The Mandovi's own shore floods too, but no action reaches it, so it is not part of the game. The marsh and the standing mangrove fringe are part of this base, so the
+ * homes they alone keep dry are never at risk and never counted as saved (as Panjim, Section 41.6).
+ */
+export interface FestaDay {
+  board: FestaBoard;
+  /** Building indices that are homes, in order. */
+  homes: number[];
+  /** Per flood, the homes at risk with nothing built. */
+  atRisk: [Set<number>, Set<number>];
+  /** Per flood, the Festa ground with nothing built. */
+  festWetBase: [boolean, boolean];
+  base: [FloodOutcome, FloodOutcome];
+}
+
+export function prepareDay(board: FestaBoard): FestaDay {
+  const zone = board.footprints.map((_, i) => i).filter((i) => board.inPlayZone[i] && board.onLand[i]);
+  const base: [FloodOutcome, FloodOutcome] = [resolveFlood(board, [], 0, zone), resolveFlood(board, [], 1, zone)];
+  const homes = zone.filter((i) => base[0].wetBuildings.has(i) || base[1].wetBuildings.has(i));
+  return {
+    board,
+    homes,
+    atRisk: [new Set(base[0].wetBuildings), new Set(base[1].wetBuildings)],
+    festWetBase: [base[0].festWet, base[1].festWet],
+    base
+  };
+}
+
+/** A flood's numbers for the cards and the points. */
+export interface FloodScore {
+  flood: FloodIndex;
+  atRisk: number;
+  /** At risk homes still flooded with the plan. */
+  flooded: number;
+  kept: number;
+  festWet: boolean;
+  stars: number;
+  points: number;
+}
+
+export function starsFor(kept: number, atRisk: number): number {
+  if (atRisk <= 0) return 3;
+  const share = kept / atRisk;
+  return STAR_SHARES.filter((s) => share >= s).length;
+}
+
+export function scoreFlood(day: FestaDay, outcome: FloodOutcome): FloodScore {
+  const risk = day.atRisk[outcome.flood];
+  let flooded = 0;
+  for (const h of risk) if (outcome.wetBuildings.has(h)) flooded++;
+  const kept = risk.size - flooded;
+  const festPoints = outcome.flood === 1 && !outcome.festWet ? POINTS_FESTA_DRY : 0;
+  return {
+    flood: outcome.flood,
+    atRisk: risk.size,
+    flooded,
+    kept,
+    festWet: outcome.festWet,
+    stars: starsFor(kept, risk.size),
+    points: kept * POINTS_PER_HOME + festPoints
+  };
+}
+
+/** The flood outcome for a plan, counting only homes (the at risk homes of that flood). */
+export function resolveHomes(day: FestaDay, plan: Plan, flood: FloodIndex): FloodOutcome {
+  return resolveFlood(day.board, plan, flood, [...day.atRisk[flood]]);
+}
+
+/** The next flood still to come after `actionsDone` actions (1 after the high tide), or null when the day is over. */
+export function nextFlood(actionsDone: number): FloodIndex | null {
+  if (actionsDone < FLOOD_AFTER[0]) return 0;
+  if (actionsDone < FLOOD_AFTER[1]) return 1;
+  return null;
+}
+
+/** What the HUD shows before the next flood: its homes at risk with the plan as it stands, and the Festa ground. */
+export interface RiskNow {
+  flood: FloodIndex;
+  homesAtRisk: number;
+  festWet: boolean;
+}
+
+export function riskNow(day: FestaDay, plan: Plan, flood: FloodIndex): RiskNow {
+  const s = scoreFlood(day, resolveHomes(day, plan, flood));
+  return { flood, homesAtRisk: s.flooded, festWet: s.festWet };
+}
+
+/**
+ * The build card's preview: with this tile built next, how many more homes stay dry in the next flood, and whether it
+ * keeps the Festa ground dry there. The same resolveFlood as the HUD and the result: the HUD after the build is the
+ * HUD before it less `homes` (tests/festa/preview.test.ts).
+ */
+export interface BuildPreview {
+  flood: FloodIndex;
+  homes: number;
+  festa: boolean;
+  before: RiskNow;
+  after: RiskNow;
+}
+
+export function previewBuild(day: FestaDay, plan: Plan, tile: number): BuildPreview {
+  const flood = nextFlood(plan.length) ?? 1;
+  const before = riskNow(day, plan, flood);
+  const after = riskNow(day, [...plan, tile], flood);
+  return { flood, homes: before.homesAtRisk - after.homesAtRisk, festa: before.festWet && !after.festWet, before, after };
+}
+
+/** The whole day for a finished (or partly finished) plan: what the server stores and the last card shows. */
+export interface DayResult {
+  floods: [FloodScore, FloodScore];
+  points: number;
+  stars: number;
+  /** Homes dry through both floods, of every home. */
+  homesDryAllDay: number;
+  homes: number;
+  festDry: boolean;
+}
+
+export function resolveDay(day: FestaDay, plan: Plan): DayResult {
+  const f0 = scoreFlood(day, resolveHomes(day, plan, 0));
+  const o1 = resolveHomes(day, plan, 1);
+  const f1 = scoreFlood(day, o1);
+  const o0 = resolveHomes(day, plan, 0);
+  let wetAny = 0;
+  for (const h of day.homes) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
+  return {
+    floods: [f0, f1],
+    points: f0.points + f1.points,
+    stars: f0.stars + f1.stars,
+    homesDryAllDay: day.homes.length - wetAny,
+    homes: day.homes.length,
+    festDry: !f1.festWet
+  };
+}
+
+/** The most points a day can give: every at risk home dry in both floods and the Festa dry. */
+export function maxPoints(day: FestaDay): number {
+  return (day.atRisk[0].size + day.atRisk[1].size) * POINTS_PER_HOME + POINTS_FESTA_DRY;
+}
+
+/** "What kept the water out": for each kind the player built, the homes (and the Festa) that flood without it. */
+export interface KeptRow {
+  kind: ActionKind;
+  tiles: number;
+  homes: number;
+  festa: boolean;
+}
+
+export function whatKeptWaterOut(day: FestaDay, plan: Plan, flood: FloodIndex): KeptRow[] {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  const all = resolveHomes(day, upTo, flood);
+  const rows: KeptRow[] = [];
+  for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
+    const mine = upTo.filter((t) => day.board.tiles[t]?.action === kind);
+    if (!mine.length) continue;
+    // Leave the kind out but keep every other build at its own action number.
+    const o = resolveFlood(day.board, withoutKind(upTo, day, kind), flood, [...day.atRisk[flood]]);
+    let homes = 0;
+    for (const h of day.atRisk[flood]) if (!all.wetBuildings.has(h) && o.wetBuildings.has(h)) homes++;
+    rows.push({ kind, tiles: mine.length, homes, festa: !all.festWet && o.festWet });
+  }
+  return rows.sort((a, b) => b.homes - a.homes || Number(b.festa) - Number(a.festa));
+}
+
+/** A plan with one kind's tiles taken out and the others kept at their own action numbers (a gap tile, -1, builds nothing). */
+function withoutKind(plan: Plan, day: FestaDay, kind: ActionKind): number[] {
+  return plan.map((t) => (day.board.tiles[t]?.action === kind ? -1 : t));
+}

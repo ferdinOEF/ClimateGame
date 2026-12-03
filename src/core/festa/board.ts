@@ -1,0 +1,237 @@
+/**
+ * Section 42: the Festa do Povo edition's board, from the pipeline's files (tools/festa/pipeline, public/festa/).
+ *
+ * Pure data and arithmetic: no renderer, no DOM, no network. The caller loads `scene.json` and `height.bin` (the game
+ * by fetch, the server, the tests and the tools from disk) and hands them to `prepareBoard`, which works out once what
+ * every flood needs: which cells are water at the start, how far each cell is from that water, how far from the Ourem
+ * creek, the cells under each building and under the Festa ground, and which tiles take which action.
+ */
+
+/** The parts of public/festa/scene.json the rules read (the renderer reads the rest). */
+export interface FestaSceneData {
+  W: number;
+  H: number;
+  /** Metres per grid cell, east and south. */
+  PX: number;
+  PZ: number;
+  /** [x, z, width, depth, height, rotation, roof, wall, roof colour, ground height, kind] in metres. */
+  buildings: [number, number, number, number, number, number, string, string, string, number, string][];
+  /** [x, z, type]: the 28 m hex tiles of the play zone. */
+  tiles: [number, number, string][];
+  fest: { tri: [number, number][]; stage: [number, number]; centre: [number, number]; h: number };
+  /** The Ourem creek's traced centre line, in metres. */
+  creek: [number, number][];
+}
+
+export type ActionKind = "mangrove" | "khazan" | "desilt";
+
+/** The tile type each action needs (Section 42.1): a bank, khazan land, the creek. Nothing else is buildable. */
+export const ACTION_TILE: Record<ActionKind, string> = { mangrove: "bank", khazan: "khazan", desilt: "creek" };
+
+/** The tile type an action is built on, back to the action. */
+export function actionForTile(type: string): ActionKind | null {
+  if (type === "bank") return "mangrove";
+  if (type === "khazan") return "khazan";
+  if (type === "creek") return "desilt";
+  return null;
+}
+
+/**
+ * Homes by the creek (Section 42.2): buildings whose centre is at most this far (metres) from the creek's centre line.
+ * The floods also reach the Mandovi's own shore and its islands, where no action reaches; those are not in the game.
+ */
+export const HOMES_BY_CREEK = 150;
+
+/** A building whose footprint reaches ground lower than this (metres) stands on the mud bank or the river's edge. */
+export const HOME_GROUND_MIN = 0.5;
+
+/** The tiles are 28 m across, flat to flat (03_scene_data.py). */
+export const TILE_ACROSS = 28;
+export const TILE_RADIUS = TILE_ACROSS / Math.sqrt(3);
+
+/** A stable random number per building (the viewer's HS), so every render and every rule sees the same house. */
+export function buildingRandom(b: { 0: number; 1: number }, k: number): number {
+  const v = Math.sin(b[0] * 12.9898 + b[1] * 78.233 + k * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** A building's footprint as drawn (the viewer widens or narrows each house by its own random number). */
+export function footprintOf(b: FestaSceneData["buildings"][number]): { x: number; z: number; w: number; d: number; rot: number } {
+  let w = b[2];
+  let d = b[3];
+  if (b[6] === "hip") {
+    w *= 0.75 + buildingRandom(b, 3) * 0.6;
+    d *= 0.75 + buildingRandom(b, 4) * 0.6;
+  } else if (b[10] === "podium") {
+    w *= 1.12;
+    d *= 1.12;
+  }
+  return { x: b[0], z: b[1], w, d, rot: b[5] };
+}
+
+export interface FestaBoard {
+  W: number;
+  H: number;
+  PX: number;
+  PZ: number;
+  /** Ground height in metres, row major (z then x). */
+  heights: Float32Array;
+  /** 1 where water stands at the start: the Mandovi, the creek channel, the ponds (height below -0.3 m). */
+  water0: Uint8Array;
+  /** Distance in metres from the nearest starting water (scipy's distance_transform_edt, times PX, as 04_floods.py). */
+  distWater: Float32Array;
+  /** Distance in metres from the creek's centre line. */
+  distCreek: Float32Array;
+  /** Every building's grid cells (index = the building's place in scene.buildings). */
+  footprints: Int32Array[];
+  /** 1 for a building by the creek (HOMES_BY_CREEK). */
+  inPlayZone: Uint8Array;
+  /**
+   * 1 for a building on land. The pipeline draws a few buildings with an edge over the creek's mud bank or the river's
+   * edge (ground from -0.22 to 0.32 m; every other building's lowest ground is 0.65 m or more): no action can keep
+   * ground at river level dry, so those are not homes (Section 42.2).
+   */
+  onLand: Uint8Array;
+  /** The cells inside the Festa ground triangle. */
+  festCells: Int32Array;
+  tiles: { x: number; z: number; type: string; action: ActionKind | null }[];
+  scene: FestaSceneData;
+}
+
+/**
+ * The exact Euclidean distance transform (Felzenszwalb and Huttenlocher), in cells: for every cell, the distance to the
+ * nearest cell where `source` is 1. The same numbers as scipy.ndimage.distance_transform_edt(~source).
+ */
+export function distanceTransform(source: Uint8Array, W: number, H: number): Float32Array {
+  const INF = 1e20;
+  const f = new Float64Array(Math.max(W, H));
+  const d = new Float64Array(Math.max(W, H));
+  const v = new Int32Array(Math.max(W, H));
+  const z = new Float64Array(Math.max(W, H) + 1);
+  const grid = new Float64Array(W * H);
+  for (let i = 0; i < W * H; i++) grid[i] = source[i] ? 0 : INF;
+  const pass = (n: number) => {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -INF;
+    z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) {
+        k--;
+        s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  };
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) f[y] = grid[y * W + x];
+    pass(H);
+    for (let y = 0; y < H; y++) grid[y * W + x] = d[y];
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) f[x] = grid[y * W + x];
+    pass(W);
+    for (let x = 0; x < W; x++) grid[y * W + x] = d[x];
+  }
+  const out = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) out[i] = Math.sqrt(grid[i]);
+  return out;
+}
+
+function segmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz)));
+  return Math.hypot(px - ax - t * vx, pz - az - t * vz);
+}
+
+function pointInTriangle(px: number, pz: number, tri: [number, number][]): boolean {
+  const [[x1, z1], [x2, z2], [x3, z3]] = tri;
+  const d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
+  const a = ((z2 - z3) * (px - x3) + (x3 - x2) * (pz - z3)) / d;
+  const b = ((z3 - z1) * (px - x3) + (x1 - x3) * (pz - z3)) / d;
+  return a >= 0 && b >= 0 && 1 - a - b >= 0;
+}
+
+/** The cells (index z * W + x, centre at x * PX, z * PZ) under a rotated rectangle; at least the one under its centre. */
+export function cellsUnder(fp: { x: number; z: number; w: number; d: number; rot: number }, W: number, H: number, PX: number, PZ: number): Int32Array {
+  const c = Math.cos(fp.rot);
+  const s = Math.sin(fp.rot);
+  const r = Math.hypot(fp.w, fp.d) / 2;
+  const out: number[] = [];
+  const x0 = Math.max(0, Math.floor((fp.x - r) / PX));
+  const x1 = Math.min(W - 1, Math.ceil((fp.x + r) / PX));
+  const z0 = Math.max(0, Math.floor((fp.z - r) / PZ));
+  const z1 = Math.min(H - 1, Math.ceil((fp.z + r) / PZ));
+  for (let gz = z0; gz <= z1; gz++) {
+    for (let gx = x0; gx <= x1; gx++) {
+      const dx = gx * PX - fp.x;
+      const dz = gz * PZ - fp.z;
+      const lx = dx * c - dz * s;
+      const lz = dx * s + dz * c;
+      if (Math.abs(lx) <= fp.w / 2 && Math.abs(lz) <= fp.d / 2) out.push(gz * W + gx);
+    }
+  }
+  if (!out.length) {
+    const gx = Math.min(W - 1, Math.max(0, Math.round(fp.x / PX)));
+    const gz = Math.min(H - 1, Math.max(0, Math.round(fp.z / PZ)));
+    out.push(gz * W + gx);
+  }
+  return Int32Array.from(out);
+}
+
+/** Everything the floods need, worked out once from the pipeline's files. */
+export function prepareBoard(scene: FestaSceneData, heights: Float32Array): FestaBoard {
+  const { W, H, PX, PZ } = scene;
+  if (heights.length !== W * H) throw new Error(`Festa board: height.bin has ${heights.length} cells, scene.json says ${W * H}`);
+  const water0 = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) water0[i] = heights[i] < -0.3 ? 1 : 0;
+  const cells = distanceTransform(water0, W, H);
+  const distWater = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) distWater[i] = cells[i] * PX;
+  const distCreek = new Float32Array(W * H);
+  const creek = scene.creek;
+  for (let gz = 0; gz < H; gz++) {
+    for (let gx = 0; gx < W; gx++) {
+      let best = Infinity;
+      for (let k = 0; k + 1 < creek.length; k++) {
+        const dd = segmentDistance(gx * PX, gz * PZ, creek[k][0], creek[k][1], creek[k + 1][0], creek[k + 1][1]);
+        if (dd < best) best = dd;
+      }
+      distCreek[gz * W + gx] = best;
+    }
+  }
+  const footprints = scene.buildings.map((b) => cellsUnder(footprintOf(b), W, H, PX, PZ));
+  const fest: number[] = [];
+  const tri = scene.fest.tri;
+  const xs = tri.map((p) => p[0]);
+  const zs = tri.map((p) => p[1]);
+  for (let gz = Math.floor(Math.min(...zs) / PZ); gz <= Math.ceil(Math.max(...zs) / PZ); gz++) {
+    for (let gx = Math.floor(Math.min(...xs) / PX); gx <= Math.ceil(Math.max(...xs) / PX); gx++) {
+      if (gx >= 0 && gx < W && gz >= 0 && gz < H && pointInTriangle(gx * PX, gz * PZ, tri)) fest.push(gz * W + gx);
+    }
+  }
+  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type) }));
+  const inPlayZone = new Uint8Array(scene.buildings.length);
+  scene.buildings.forEach((b, i) => {
+    const gx = Math.min(W - 1, Math.max(0, Math.round(b[0] / PX)));
+    const gz = Math.min(H - 1, Math.max(0, Math.round(b[1] / PZ)));
+    inPlayZone[i] = distCreek[gz * W + gx] <= HOMES_BY_CREEK ? 1 : 0;
+  });
+  const onLand = new Uint8Array(scene.buildings.length);
+  footprints.forEach((cells, i) => {
+    let low = Infinity;
+    for (const c of cells) if (!water0[c]) low = Math.min(low, heights[c]);
+    onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
+  });
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
+}
