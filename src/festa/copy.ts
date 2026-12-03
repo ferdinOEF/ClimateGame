@@ -1,0 +1,214 @@
+/**
+ * Section 42.4: every line a player reads in the Festa do Povo edition, copied from the locked screens in
+ * docs/design/festa/ (00_Main to 09_Board). A line that had to change is marked "changed" with the reason; the
+ * Section 42 report lists them. Rules: no date, no clock, no year; no "·", no spaced dashes, no hyphens joining words;
+ * "defense", never "monsoon"; game rules start "In this game".
+ */
+import type { ActionKind } from "@core/festa/board";
+
+export const TITLE = "Festa do Povo edition";
+export const GAME = "Riptide Rising";
+export const FESTA = "Festa do Povo";
+
+// (1) the main screen
+export const MAIN_LINE = "The real ground around Patto Plaza, from the Mandovi to Mala. One day, 15 actions, two floods.";
+export const MAIN_TAP = "Tap anywhere to start";
+export const MAP_LABELS = {
+  mandovi: "Mandovi",
+  setu: "Atal Setu",
+  patto: "Patto",
+  khazan: "Khazan fields",
+  marsh: "Mangrove marsh",
+  fontainhas: "Fontainhas",
+  festa: "Festa do Povo",
+  creek: "Ourem creek"
+} as const;
+
+// (2) the start card
+export const START_GOAL = "Keep the Festa and the homes by the Ourem creek dry!";
+export const START_LINE = "You have 15 actions. After action 5 a high tide comes up the creek. After action 15, as the Festa begins, the tide, the river and the rain come together. About five minutes.";
+export const NAME_LABEL = "Your name or Instagram handle";
+export const NAME_PLACEHOLDER = "@yourname";
+export const NAME_NOTE = "Shown on the Festa board, nowhere else.";
+export const PLAY = "Play";
+export const PLAY_NO_NAME = "Play without a name";
+export const BOARD_TITLE = "Festa board";
+export const TOP5 = "Top 5 today";
+export const BOARD_OFFLINE = "The Festa board is offline. The game plays the same.";
+export const BOARD_EMPTY = "No one on the board yet. Be the first!";
+
+// (3) the tutorial
+export const TRY_FIRST = "Try it first";
+export const TRY_FIRST_LINE = "One of each action, then a small tide.";
+export const SKIP = "Skip";
+export const THREE_ACTIONS = "Three actions";
+export const TUTORIAL_STEPS = [
+  "Tap the glowing creek bank below the plaza and plant mangroves. Their roots slow the water down.",
+  "Great planting! Now tap the glowing field east of Patto and build a khazan. It holds flood water off the streets.",
+  "Now tap the glowing stretch of creek and desilt it. A clear creek drains faster.",
+  "Here comes a small tide. Watch where the water goes!",
+  "That's how it works. Now the real day: 15 actions, two floods."
+] as const;
+export const TUTORIAL_PLAY = "Start the day";
+
+// (4) the game: the HUD and the build card
+export const actionOf = (n: number) => `of ${n}`;
+export const PTS = "pts";
+export const NEXT_TIDE = "Next: high tide after action 5";
+export const NEXT_FLOOD = "Next: tide, river and rain after action 15";
+export const HOMES_AT_RISK = "Homes at risk";
+export const FESTA_GROUND = "Festa ground";
+export const AT_RISK = "At risk";
+export const SAFE = "Safe";
+export const HELP = "?";
+export const HELP_LABEL = "What you can do";
+
+export interface ActionCopy {
+  verb: string;
+  sub: string;
+  button: string;
+  /** The "?" card: where it goes, what it does, and its game rule. */
+  where: string;
+  body: string;
+  rule: string;
+  short: string;
+}
+export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
+  mangrove: {
+    verb: "Plant mangroves",
+    sub: "Their roots slow the water down",
+    button: "Plant here",
+    where: "On a creek bank",
+    body: "Young mangroves on the mud slow the water before it reaches the street.",
+    rule: "In this game they work at once. Real mangroves take years to grow.",
+    short: "On a creek bank. Roots slow the water down."
+  },
+  khazan: {
+    verb: "Build a khazan",
+    sub: "The field stores flood water",
+    button: "Build here",
+    where: "On khazan land",
+    body: "An earth bund and a sluice gate let the field hold flood water off Patto.",
+    rule: "In this game a khazan stores a set amount of water in each flood.",
+    short: "On khazan land. The field stores flood water."
+  },
+  desilt: {
+    verb: "Desilt the creek",
+    sub: "A clear creek drains faster",
+    button: "Desilt here",
+    where: "On the creek",
+    body: "Clearing silt lets the creek drain faster, most of all in the second flood.",
+    rule: "In this game silt builds back, so desilting early helps less later.",
+    short: "On the creek. Helps it drain. Silt builds back."
+  }
+};
+/** The build card's preview line, from previewBuild. */
+export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind): string {
+  const h = `${homes} ${homes === 1 ? "home" : "homes"}`;
+  if (homes > 0 && festa) return `${h} and the Festa stay dry`;
+  if (homes > 0) return `${h} ${homes === 1 ? "stays" : "stay"} dry`;
+  if (festa) return "The Festa stays dry";
+  if (kind === "desilt" && flood === 0) return "Helps most in the second flood";
+  return flood === 0 ? "No more homes dry in the high tide" : "No more homes dry in the second flood";
+}
+export const TAKEN = "Already built here";
+export const NOT_BUILDABLE = "Nothing can be built here. Try a creek bank, khazan land or the creek.";
+
+// (5) the three actions card
+export const BUILDS_KICKER = "Three actions, each in its own place";
+export const BUILDS_TITLE = "What you can do";
+export const ALREADY_THERE = "Already there:";
+export const ALREADY_THERE_LINE = "the mangrove marsh and the bits of mangrove on the plaza bank protect from the start.";
+export const NOT_BUILDABLE_HEAD = "Not buildable:";
+export const NOT_BUILDABLE_LINE = "homes, the plaza and Festa ground, the Mandovi, the marsh.";
+export const CLOSE = "Back to the game";
+
+// (6) and (7) the result cards
+export const TIDE_HEAD = "After action 5: high tide";
+export const FLOOD_HEAD = "After action 15: tide, river and rain";
+export const tideTitle = (lost: number) => (lost === 0 ? "The tide came up the creek and stayed in it!" : `The tide reached ${lost} ${lost === 1 ? "home" : "homes"}.`);
+export const floodTitle = (festDry: boolean, lost: number) =>
+  festDry ? (lost === 0 ? "The Festa and every home stayed dry!" : "The Festa stayed dry!") : "The water reached the Festa.";
+export const keptLine = (kept: number, of: number) => ({ big: String(kept), rest: ` of ${of} homes kept dry` });
+export const FESTA_GROUND_IS = "Festa ground:";
+export const DRY = "dry";
+export const FLOODED = "flooded";
+export const WHAT_KEPT = "What kept the water out";
+export const YOUR: Record<ActionKind, [string, string]> = {
+  mangrove: ["Your mangrove", "Your mangroves"],
+  khazan: ["Your khazan", "Your khazans"],
+  desilt: ["Your desilted creek", "Your desilted creek"]
+};
+export const keptCell = (homes: number, festa: boolean) => {
+  const h = homes ? `${homes} ${homes === 1 ? "home" : "homes"}` : "";
+  return [h, festa ? "the Festa" : ""].filter(Boolean).join(", ") || "no homes on their own";
+};
+export const STANDING = "Standing nature";
+export const STANDING_CELL: [string, string] = ["the marsh took the rest", "the marsh held the rest"];
+export const NOTHING_BUILT = "With nothing built,";
+/**
+ * Changed: the locked screen 6 reads "the tide spills onto Rua de Ourem and half the Festa ground, as real high tides
+ * have done." Section 42.2 tuned the high tide to 2.1 m, and with nothing built it no longer reaches the Festa ground,
+ * so the line follows the model.
+ */
+export const nothingTide = (festWet: boolean) =>
+  festWet ? "the tide spills onto Rua de Ourem and half the Festa ground, as real high tides have done." : "the tide spills onto Rua de Ourem, as real high tides have done.";
+export const NOTHING_FLOOD = "the tide holds the creek mouth shut while the river and the rain off Altinho pour in. Patto goes under.";
+export const RAIN_FACT = "Heavy rain at high tide has flooded Panaji's streets before: the tide stops the rainwater draining.";
+export const nextLeft = (n: number) => `Next: ${n} actions left`;
+export const TRY_AGAIN = "Try again";
+export const SEE_DAY = "See your day";
+
+// (8) and (9) the last cards
+export const DRY_TITLE = "The Festa goes on!";
+export const dryLine = (kept: number, of: number) => ({ before: "Through the high tide and the night flood you kept the Festa dry, and ", strong: `${kept} of ${of} homes`, after: "." });
+export const WET_TITLE = "The water reached the Festa.";
+export const wetLine = (kept: number, of: number) => ({ before: "The night flood covered the Festa ground. You kept ", strong: `${kept} of ${of} homes`, after: " dry." });
+export const POINTS = "Points";
+export const STARS = "Stars";
+export const starsOf = (n: number) => `${n} of 6`;
+export const MANGROVE_FACT = "Real mangroves still line long stretches of the Ourem creek, right beside this plaza. Go and see them!";
+export const TRY_NEXT = "Try this next time";
+export const FOUR_QUESTIONS = "Four quick questions";
+/**
+ * Changed: the locked screens 8 and 9 show one sample question ("Did the game help you see how the creek floods?");
+ * Section 42.4 asks for the four Panjim questions, which feed the same feedback endpoint. These are Panjim's words
+ * (src/core/lastCard.ts QUESTIONS; tests/festa/copy.test.ts keeps them equal).
+ */
+export const QUESTIONS = [
+  "How much did the game improve your understanding of the risk cyclones and floods pose to Goa's coast?",
+  "How much did watching mangroves, dunes and khazans stop the surge in the game improve your understanding of how they protect the coast?",
+  "How much more confident are you that Panjim can be protected if the right defenses are built?",
+  "How much has the game made you want to talk about what you learnt, or to visit or help protect a mangrove or khazan?"
+] as const;
+export const THANKS = "Thank you!";
+export const SEE_BOARD = "See the Festa board";
+export const BOARD_SHORT = "Festa board";
+export const NEXT_PLAYER = "Next player";
+export const ordinal = (n: number) => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${s}`;
+};
+export const NOT_ON_BOARD = "Not on the board";
+export const OFFLINE_SHORT = "Offline";
+
+// (10) the board
+export const BOARD_INTRO = "Everyone who played at the Festa, by points. The Panjim board is separate.";
+export const YOU = "You:";
+export const BACK = "Back";
+
+// Maya
+export const MAYA = {
+  greet: "Tap a glowing tile to build. Fifteen actions, two floods. You can do this!",
+  warnTide: "Big tides have flooded Rua de Ourem before. One more action before the next one!",
+  warnFlood: "Here comes the big one: the tide, the river and the rain. One more action!",
+  happyBuild: "Nice! That keeps more homes dry.",
+  happyDry: "You did it! The Festa is dancing.",
+  close: "So close! Want another go?"
+} as const;
+
+// The idle reset and the kiosk
+export const STILL_THERE = "Still there?";
+export const stillThereLine = (s: number) => `Back to the start in ${s} seconds. Tap anywhere to keep playing.`;
+export const LOADING = "Loading the Festa ground";
+export const LOAD_FAILED = "The Festa ground could not load. Check the connection and reload.";

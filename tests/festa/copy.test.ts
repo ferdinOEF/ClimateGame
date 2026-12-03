@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import * as T from "../../src/festa/copy";
+import { QUESTIONS as PANJIM_QUESTIONS } from "../../src/core/lastCard";
+import { RULE_LINES, tryNext, placeName } from "../../src/core/festa/advice";
+import { loadFestaDay } from "../../tools/festa/loadBoard";
+
+/**
+ * Section 42.4: every line a Festa player reads obeys the brief: no date, year or clock; no "·", no spaced dashes, no
+ * hyphens joining words; "defense", never "monsoon" or "defence"; the mangrove line exactly; each game rule labelled
+ * "In this game"; the four questions are Panjim's own.
+ */
+function lines(): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown) => {
+    if (typeof v === "string") out.push(v);
+    else if (typeof v === "function") {
+      for (const args of [[0], [3], [1, 1], [12, 68], [true, 0], [false, 5], [5, true, 0, "desilt"], [0, false, 0, "desilt"], [0, false, 1, "khazan"], [1, false, 1, "mangrove"]]) {
+        try {
+          walk((v as (...a: unknown[]) => unknown)(...args));
+        } catch {
+          /* a sample that does not fit */
+        }
+      }
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(T);
+  walk(RULE_LINES);
+  const { day } = loadFestaDay();
+  const b = day.board;
+  const byKind = (k: string) => b.tiles.map((t, i) => (t.action === k ? i : -1)).filter((i) => i >= 0);
+  for (const plan of [[], byKind("mangrove").slice(0, 15), byKind("khazan").slice(0, 15), byKind("desilt").slice(0, 15), [...byKind("mangrove").slice(0, 5), ...byKind("desilt").slice(0, 10)]]) walk(tryNext(b, plan));
+  for (const k of ["mangrove", "khazan", "desilt"]) walk(byKind(k).slice(0, 40).map((t) => placeName(b, t)));
+  return out;
+}
+
+describe("Section 42: the Festa's words", () => {
+  const all = lines();
+
+  it("has lines to check", () => {
+    expect(all.length).toBeGreaterThan(80);
+  });
+
+  it("names no date, year, month or clock", () => {
+    for (const l of all) {
+      expect(l, l).not.toMatch(/\b(19|20)\d\d\b/);
+      expect(l, l).not.toMatch(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Dec)\b/);
+      expect(l, l).not.toMatch(/\b\d{1,2}:\d\d\b|\b\d{1,2} ?(am|pm)\b/i);
+      expect(l, l).not.toMatch(/\b(5|6)(th)? (of )?Dec/i);
+    }
+  });
+
+  it("has no middle dot, no spaced dash, no hyphen joining words, no monsoon, no defence", () => {
+    for (const l of all) {
+      expect(l, l).not.toContain("·");
+      expect(l, l).not.toMatch(/ [-–—] /);
+      expect(l, l).not.toMatch(/\p{L}-\p{L}/u);
+      expect(l, l).not.toMatch(/monsoon/i);
+      expect(l, l).not.toMatch(/defence/i);
+    }
+  });
+
+  it("says the mangrove line exactly and labels every game rule", () => {
+    expect(T.ACTION_COPY.mangrove.rule).toBe("In this game they work at once. Real mangroves take years to grow.");
+    expect(RULE_LINES.mangrove).toBe(T.ACTION_COPY.mangrove.rule);
+    for (const k of ["mangrove", "khazan", "desilt"] as const) expect(T.ACTION_COPY[k].rule.startsWith("In this game")).toBe(true);
+  });
+
+  it("asks Panjim's four questions, word for word", () => {
+    expect([...T.QUESTIONS]).toEqual([...PANJIM_QUESTIONS]);
+  });
+});

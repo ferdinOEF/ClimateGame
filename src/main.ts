@@ -42,9 +42,21 @@ if (!root) {
   throw new Error("Riptide Rising: #app mount point not found in index.html");
 }
 
-// Section 28.2: nothing about progress is saved; what an older version saved is cleared before anything reads it.
-clearOldProgress();
-new AppShell(root);
+// Section 42: the Festa do Povo edition has its own code and its own route, #/festa (no button anywhere leads to it).
+// Its code loads only on that route; every other address mounts Panjim exactly as before.
+const isFesta = (hash: string): boolean => /^#\/festa(?:[/?]|$)/.test(hash);
+if (isFesta(location.hash)) {
+  void import("./festa/app").then((m) => m.startFesta(root));
+} else {
+  // Section 28.2: nothing about progress is saved; what an older version saved is cleared before anything reads it.
+  clearOldProgress();
+  new AppShell(root);
+}
+// Moving between Panjim and the Festa edition by address reloads the page, so the two never share one.
+const startedFesta = isFesta(location.hash);
+window.addEventListener("hashchange", () => {
+  if (isFesta(location.hash) !== startedFesta) location.reload();
+});
 
 // The boot splash in index.html covers the gap between first paint and the
 // bundle being ready. Removing it here — after the shell has rendered its

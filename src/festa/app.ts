@@ -1,0 +1,880 @@
+import "@fontsource/baloo-2/latin-400.css";
+import "@fontsource/baloo-2/latin-500.css";
+import "@fontsource/baloo-2/latin-600.css";
+import "@fontsource/baloo-2/latin-700.css";
+import "@fontsource/baloo-2/latin-800.css";
+import "./festa.css";
+import * as THREE from "three";
+import { IdleReset, watchIdle } from "@app/idleReset";
+import { prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { floodDepth } from "@core/festa/flood";
+import { placeName, tryNext } from "@core/festa/advice";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import * as T from "./copy";
+import { FestaMaya } from "./maya";
+import { FestaScene } from "./scene";
+import { feedbackTag, festaPlace, festaTop, newRunId, postFestaDay, postFestaFeedback, testTagOf, type FestaPlace, type FestaRow } from "./net";
+import { pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
+
+/**
+ * Section 42.4: the Festa do Povo edition, reached only at #/festa (src/main.ts). The screens, in play order:
+ * (1) the main screen, (2) the start card, (3) the tutorial, (4) the game, (5) the three actions card, (6) and (7) the
+ * result cards, (8) and (9) the last cards, (10) the Festa board. Every number comes from src/core/festa; this file only
+ * draws and listens.
+ */
+
+type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "result" | "last" | "board";
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+const fmt = (n: number) => n.toLocaleString("en-US");
+const ICON: Record<ActionKind, string> = {
+  mangrove: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11M12 11c0-4-3-6-6-6 0 4 3 6 6 6zm0 0c0-4 3-6 6-6 0 4-3 6-6 6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  khazan: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18M5 16l2-6h10l2 6M9 10V7h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  desilt: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c3-2 6 2 9 0s6 2 9 0M6 13l8-8 3 3-8 8H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+
+function params(): URLSearchParams {
+  const inHash = location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : "";
+  const p = new URLSearchParams(location.search);
+  new URLSearchParams(inHash).forEach((v, k) => p.set(k, v));
+  return p;
+}
+
+async function loadAll(): Promise<{ scene: FestaSceneData; heights: Float32Array; ground: THREE.Texture }> {
+  const [scene, heights, ground] = await Promise.all([
+    fetch("/festa/scene.json").then((r) => {
+      if (!r.ok) throw new Error(`scene.json ${r.status}`);
+      return r.json() as Promise<FestaSceneData>;
+    }),
+    fetch("/festa/height.bin").then(async (r) => {
+      if (!r.ok) throw new Error(`height.bin ${r.status}`);
+      return new Float32Array(await r.arrayBuffer());
+    }),
+    new THREE.TextureLoader().loadAsync("/festa/ground.jpg")
+  ]);
+  return { scene, heights, ground };
+}
+
+export async function startFesta(root: HTMLElement): Promise<FestaApp | null> {
+  const el = document.createElement("div");
+  el.className = "festa";
+  el.innerHTML = `<div class="fs-stage"></div><div class="fs-loading" role="status">${esc(T.LOADING)}<span class="fs-dots"></span></div>`;
+  root.replaceChildren(el);
+  document.title = `${T.GAME}: ${T.TITLE}`;
+  document.documentElement.classList.add("festa-page");
+  try {
+    const data = await loadAll();
+    const app = new FestaApp(el, data);
+    (window as unknown as { __festa?: FestaApp }).__festa = app;
+    return app;
+  } catch (e) {
+    console.warn("Festa: load failed", e);
+    el.querySelector(".fs-loading")!.textContent = T.LOAD_FAILED;
+    return null;
+  }
+}
+
+export class FestaApp {
+  readonly scene: FestaScene;
+  readonly day: FestaDay;
+  private readonly ui: HTMLElement;
+  private readonly layer: HTMLElement;
+  private readonly hud: HTMLElement;
+  private readonly bunting: HTMLElement;
+  private readonly maya: FestaMaya;
+  private screen: Screen = "loading";
+  private plan: number[] = [];
+  private name: string | null = null;
+  private runId = newRunId();
+  private playedTutorial = false;
+  private card: HTMLElement | null = null;
+  private selected = -1;
+  private hover = -1;
+  private nothingPictures: [string, string] = ["", ""];
+  private actionPictures: Partial<Record<ActionKind, string>> = {};
+  private top: FestaRow[] | null | undefined = undefined;
+  private place: FestaPlace | null | "pending" = null;
+  private answers: Record<string, number> = {};
+  private feedbackSent = false;
+  private tutorial: { tiles: number[]; step: number } | null = null;
+  private readonly kiosk: boolean;
+  private readonly lite: boolean;
+  private readonly test: string | null;
+  private idleWarn: HTMLElement | null = null;
+  private down: { x: number; y: number; t: number } | null = null;
+
+  constructor(private readonly root: HTMLElement, data: { scene: FestaSceneData; heights: Float32Array; ground: THREE.Texture }) {
+    const p = params();
+    this.lite = p.get("lite") === "1";
+    this.kiosk = p.get("kiosk") === "1";
+    this.test = testTagOf(location.search) ?? testTagOf(location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : "");
+    const stage = root.querySelector(".fs-stage") as HTMLElement;
+    this.scene = new FestaScene(stage, { scene: data.scene, heights: data.heights, groundUrl: "/festa/ground.jpg", lite: this.lite }, data.ground);
+    this.day = prepareDay(prepareBoard(data.scene, data.heights));
+    root.querySelector(".fs-loading")?.remove();
+    root.insertAdjacentHTML("beforeend", `<div class="fs-bunting" aria-hidden="true"></div><div class="fs-ui"><div class="fs-layer"></div><div class="fs-hud" hidden></div></div>`);
+    this.ui = root.querySelector(".fs-ui") as HTMLElement;
+    this.layer = root.querySelector(".fs-layer") as HTMLElement;
+    this.hud = root.querySelector(".fs-hud") as HTMLElement;
+    this.bunting = root.querySelector(".fs-bunting") as HTMLElement;
+    this.bunting.innerHTML = this.buntingSvg();
+    this.maya = new FestaMaya(this.ui);
+    this.maya.show(false);
+    this.makePictures();
+    this.listen();
+    if (this.kiosk) this.startKiosk();
+    void this.refreshTop();
+    this.showMain();
+  }
+
+  // ---------------------------------------------------------------- pictures made once at load
+
+  /** The "With nothing built" pictures (screens 6 and 7) and the three actions card's pictures (screen 5). */
+  private makePictures(): void {
+    const s = this.scene;
+    s.view("creek");
+    for (const f of [0, 1] as FloodIndex[]) {
+      const base = this.day.base[f];
+      s.setFlood(base.depth, 1);
+      s.setCrowd(base.festWet ? base.depth : null);
+      this.nothingPictures[f] = s.snapshot(720);
+    }
+    s.setFlood(null);
+    s.setCrowd(null);
+    const tiles = pickTutorialTiles(this.day.board);
+    (["mangrove", "khazan", "desilt"] as ActionKind[]).forEach((kind, i) => {
+      const tile = tiles[i];
+      const t = this.day.board.tiles[tile];
+      s.addBuild(tile, kind, false);
+      s.lookAt(t.x, t.z, 150);
+      this.actionPictures[kind] = s.snapshot(640);
+      s.removeBuild(tile);
+    });
+    s.view("game");
+  }
+
+  // ---------------------------------------------------------------- input
+
+  private listen(): void {
+    const canvas = this.scene.renderer.domElement;
+    canvas.addEventListener("pointerdown", (e) => {
+      this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      const d = this.down;
+      this.down = null;
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || e.button !== 0) return;
+      this.tap(this.scene.pickTile(e.clientX, e.clientY));
+    });
+    let pending = false;
+    canvas.addEventListener("pointermove", (e) => {
+      if (pending || e.buttons) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        this.setHover(this.scene.pickTile(e.clientX, e.clientY));
+      });
+    });
+    canvas.addEventListener("pointerleave", () => this.setHover(-1));
+    this.scene.controls.addEventListener("change", () => this.placeCard());
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.card && (this.screen === "play" || this.screen === "tutorial")) this.closeCard();
+    });
+  }
+
+  private buildable(tile: number): boolean {
+    if (tile < 0) return false;
+    if (this.screen === "tutorial") return !!this.tutorial && this.tutorial.step < 3 && tile === this.tutorial.tiles[this.tutorial.step];
+    return this.screen === "play" && cannotBuild(this.day.board, this.plan, tile) === null;
+  }
+
+  private setHover(tile: number): void {
+    const t = this.buildable(tile) ? tile : -1;
+    if (t === this.hover) return;
+    this.hover = t;
+    this.scene.setHover(t);
+    this.scene.renderer.domElement.style.cursor = t >= 0 ? "pointer" : "";
+  }
+
+  private tap(tile: number): void {
+    if (this.screen === "main") return this.showStart();
+    if (this.screen !== "play" && this.screen !== "tutorial") return;
+    if (tile < 0) return this.closeCard();
+    if (this.screen === "tutorial") {
+      if (this.buildable(tile)) this.openBuildCard(tile);
+      return;
+    }
+    const why = cannotBuild(this.day.board, this.plan, tile);
+    if (why === "notBuildable") {
+      this.closeCard();
+      this.toast(T.NOT_BUILDABLE);
+      return;
+    }
+    if (why === "taken") {
+      this.closeCard();
+      this.toast(T.TAKEN);
+      return;
+    }
+    if (why) return;
+    this.openBuildCard(tile);
+  }
+
+  private toast(line: string): void {
+    this.ui.querySelector(".fs-toast")?.remove();
+    const t = document.createElement("div");
+    t.className = "fs-toast";
+    t.setAttribute("role", "status");
+    t.textContent = line;
+    this.ui.appendChild(t);
+    window.setTimeout(() => t.remove(), 2600);
+  }
+
+  // ---------------------------------------------------------------- screen (1) and (2)
+
+  private clearLayer(): void {
+    this.closeCard();
+    this.layer.replaceChildren();
+    this.layer.className = "fs-layer";
+  }
+
+  showMain(): void {
+    this.screen = "main";
+    this.clearLayer();
+    this.hud.hidden = true;
+    this.bunting.hidden = true;
+    this.maya.show(false);
+    this.scene.view("game");
+    this.scene.setFlood(null);
+    this.scene.setCrowd(null);
+    this.scene.clearBuilds();
+    this.layer.classList.add("fs-main");
+    const labels = this.mapLabels()
+      .map((l) => `<span class="fs-label fs-label-${l.tone}" data-x="${l.x}" data-z="${l.z}">${esc(l.text)}</span>`)
+      .join("");
+    this.layer.innerHTML = `${labels}<button type="button" class="fs-title-card">
+      <span class="fs-kicker">${esc(T.GAME)}</span><span class="fs-h1">${esc(T.TITLE)}</span><span class="fs-body">${esc(T.MAIN_LINE)}</span><span class="fs-tap">${esc(T.MAIN_TAP)}</span></button>`;
+    this.layer.querySelector(".fs-title-card")!.addEventListener("click", () => this.showStart());
+    this.placeLabels();
+  }
+
+  /** The main screen's map labels, placed on the board's own features. */
+  private mapLabels(): { text: string; x: number; z: number; tone: string }[] {
+    const b = this.day.board;
+    const sc = b.scene;
+    const mean = (pts: { x: number; z: number }[]) => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, z: pts.reduce((s, p) => s + p.z, 0) / pts.length });
+    // A field or marsh label sits on the tile of that type nearest the middle of the part of it on screen.
+    const r = this.root.getBoundingClientRect();
+    const ofType = (type: string) => {
+      const seen = b.tiles.filter((t) => {
+        if (t.type !== type) return false;
+        const p = this.scene.screenOfPoint(t.x, t.z);
+        return p.x > 120 && p.x < r.width - 120 && p.y > 120 && p.y < r.height * 0.7;
+      });
+      if (!seen.length) return { x: NaN, z: NaN };
+      const m = mean(seen);
+      return seen.reduce((best, t) => (Math.hypot(t.x - m.x, t.z - m.z) < Math.hypot(best.x - m.x, best.z - m.z) ? t : best));
+    };
+    const creekMid = sc.creek[Math.floor(sc.creek.length * 0.55)];
+    const [cx, cz] = sc.fest.centre;
+    const homes = this.day.homes.map((h) => ({ x: sc.buildings[h][0], z: sc.buildings[h][1] }));
+    const side = (p: { x: number; z: number }) => Math.sign((p.x - creekMid[0]) * 1 + (p.z - creekMid[1]) * 0.2);
+    const festSide = side({ x: cx, z: cz });
+    const patto = mean(homes.filter((p) => side(p) === festSide && p.z < cz));
+    const fontainhas = mean(homes.filter((p) => side(p) !== festSide));
+    const L = T.MAP_LABELS;
+    return [
+      { text: L.setu, x: 1322, z: 215, tone: "blue" },
+      { text: L.mandovi, x: 700, z: 120, tone: "blue" },
+      { text: L.patto, ...patto, tone: "blue" },
+      { text: L.khazan, x: ofType("khazan").x, z: ofType("khazan").z, tone: "olive" },
+      { text: L.marsh, x: ofType("mangrove").x, z: ofType("mangrove").z, tone: "jade" },
+      { text: L.fontainhas, ...fontainhas, tone: "rust" },
+      { text: L.festa, x: cx, z: cz - 30, tone: "pink" },
+      { text: L.creek, x: creekMid[0], z: creekMid[1], tone: "blue" }
+    ].filter((l) => Number.isFinite(l.x) && Number.isFinite(l.z));
+  }
+
+  private placeLabels(): void {
+    for (const l of this.layer.querySelectorAll<HTMLElement>(".fs-label")) {
+      const p = this.scene.screenOfPoint(Number(l.dataset.x), Number(l.dataset.z));
+      const r = this.root.getBoundingClientRect();
+      const visible = p.x > 0 && p.x < r.width && p.y > 0 && p.y < r.height;
+      l.hidden = !visible;
+      l.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -50%)`;
+    }
+  }
+
+  showStart(): void {
+    if (this.kiosk) this.enterFullscreen();
+    this.screen = "start";
+    this.clearLayer();
+    this.hud.hidden = true;
+    this.bunting.hidden = true;
+    this.maya.show(false);
+    this.plan = [];
+    this.name = null;
+    this.runId = newRunId();
+    this.playedTutorial = false;
+    this.scene.clearBuilds();
+    this.scene.setFlood(null);
+    this.scene.setCrowd(null);
+    this.scene.view("fest");
+    this.layer.classList.add("fs-dim");
+    this.layer.innerHTML = `<form class="fs-card fs-start" autocomplete="off">
+      <div class="fs-start-main">
+        <p class="fs-kicker">${esc(T.GAME)}</p>
+        <h1 class="fs-h1">${esc(T.TITLE)}</h1>
+        <p class="fs-goal">${esc(T.START_GOAL)}</p>
+        <p class="fs-body">${esc(T.START_LINE)}</p>
+        <label class="fs-field-label" for="fs-name">${esc(T.NAME_LABEL)}</label>
+        <input id="fs-name" class="fs-field" name="name" maxlength="24" placeholder="${esc(T.NAME_PLACEHOLDER)}" autocapitalize="off" spellcheck="false">
+        <p class="fs-small">${esc(T.NAME_NOTE)}</p>
+        <div class="fs-row fs-start-buttons"><button type="submit" class="fs-btn fs-btn-coral fs-play">${esc(T.PLAY)}</button><button type="button" class="fs-link fs-noname">${esc(T.PLAY_NO_NAME)}</button></div>
+      </div>
+      <aside class="fs-start-board"><h2 class="fs-h2">${esc(T.BOARD_TITLE)}</h2><p class="fs-small">${esc(T.TOP5)}</p><ol class="fs-top5"></ol></aside>
+    </form>`;
+    this.renderTop5();
+    const form = this.layer.querySelector("form") as HTMLFormElement;
+    const input = form.querySelector("input") as HTMLInputElement;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = input.value.trim().replace(/\s+/g, " ").slice(0, 24);
+      if (!v) {
+        input.focus();
+        input.classList.add("fs-field-want");
+        return;
+      }
+      this.name = v;
+      this.begin();
+    });
+    form.querySelector(".fs-noname")!.addEventListener("click", () => {
+      this.name = null;
+      this.begin();
+    });
+    if (!this.kiosk) input.focus();
+  }
+
+  private async refreshTop(): Promise<void> {
+    this.top = await festaTop();
+    if (this.screen === "start") this.renderTop5();
+  }
+
+  private renderTop5(): void {
+    const ol = this.layer.querySelector(".fs-top5");
+    if (!ol) return;
+    if (this.top === undefined) {
+      ol.innerHTML = "";
+      return;
+    }
+    if (this.top === null) {
+      ol.outerHTML = `<p class="fs-board-note">${esc(T.BOARD_OFFLINE)}</p>`;
+      return;
+    }
+    if (!this.top.length) {
+      ol.outerHTML = `<p class="fs-board-note">${esc(T.BOARD_EMPTY)}</p>`;
+      return;
+    }
+    ol.innerHTML = this.top
+      .slice(0, 5)
+      .map((r) => `<li class="fs-top-row"><span class="fs-rank">${r.rank}</span><span class="fs-name">${esc(r.name)}</span><span class="fs-pts">${fmt(r.points)}</span></li>`)
+      .join("");
+  }
+
+  private begin(): void {
+    if (!this.playedTutorial) {
+      this.playedTutorial = true;
+      this.startTutorial();
+    } else this.startDay();
+  }
+
+  // ---------------------------------------------------------------- screen (3): the tutorial (Section 42.5)
+
+  private startTutorial(): void {
+    this.screen = "tutorial";
+    this.clearLayer();
+    this.hud.hidden = true;
+    this.bunting.hidden = false;
+    this.plan = [];
+    this.scene.clearBuilds();
+    this.scene.setFlood(null);
+    this.scene.setCrowd(null);
+    const tiles = pickTutorialTiles(this.day.board);
+    this.tutorial = { tiles, step: 0 };
+    this.layer.innerHTML = `<div class="fs-pill fs-tut-bar"><strong>${esc(T.TRY_FIRST)}</strong><span>${esc(T.TRY_FIRST_LINE)}</span><button type="button" class="fs-link fs-skip">${esc(T.SKIP)}</button></div>
+      <aside class="fs-card fs-tut-actions"><h2 class="fs-h2">${esc(T.THREE_ACTIONS)}</h2>${(["mangrove", "khazan", "desilt"] as ActionKind[])
+        .map((k, i) => `<div class="fs-tut-step" data-step="${i}"><span class="fs-num">${i + 1}</span><span><strong>${esc(T.ACTION_COPY[k].verb)}</strong><small>${esc(T.ACTION_COPY[k].short)}</small></span></div>`)
+        .join("")}<p class="fs-small">${esc(T.ACTION_COPY.mangrove.rule)}</p></aside>`;
+    this.layer.querySelector(".fs-skip")!.addEventListener("click", () => this.endTutorial());
+    this.maya.show(true);
+    this.maya.place("left");
+    this.tutorialStep();
+  }
+
+  private tutorialStep(): void {
+    const tut = this.tutorial;
+    if (!tut) return;
+    this.layer.querySelectorAll(".fs-tut-step").forEach((s, i) => {
+      s.classList.toggle("fs-now", i === tut.step);
+      s.classList.toggle("fs-done", i < tut.step);
+    });
+    if (tut.step < 3) {
+      const t = this.day.board.tiles[tut.tiles[tut.step]];
+      // The glowing tile in the middle of the view, a little left of it (the actions card is on the right).
+      this.scene.lookAt(t.x + 40, t.z, 330);
+      this.scene.setGlow(tut.tiles[tut.step]);
+      this.maya.say(tut.step === 0 ? "greet" : "happy", T.TUTORIAL_STEPS[tut.step]);
+      return;
+    }
+    this.scene.setGlow(-1);
+    this.maya.say("warn", T.TUTORIAL_STEPS[3]);
+    const depth = floodDepth(this.day.board, TUTORIAL_TIDE, dropField(this.day.board, this.plan, 0));
+    this.scene.setFlood(depth, 0);
+    void this.scene.riseFlood(2500).then(() => {
+      if (this.screen !== "tutorial") return;
+      this.maya.say("happy", T.TUTORIAL_STEPS[4]);
+      const bar = this.layer.querySelector(".fs-tut-actions");
+      bar?.insertAdjacentHTML("beforeend", `<button type="button" class="fs-btn fs-btn-coral fs-wide fs-tut-go">${esc(T.TUTORIAL_PLAY)}</button>`);
+      bar?.querySelector(".fs-tut-go")?.addEventListener("click", () => this.endTutorial());
+    });
+  }
+
+  private endTutorial(): void {
+    this.tutorial = null;
+    this.scene.setGlow(-1);
+    this.startDay();
+  }
+
+  // ---------------------------------------------------------------- screen (4): the game
+
+  startDay(): void {
+    this.screen = "play";
+    this.clearLayer();
+    this.plan = [];
+    this.runId = newRunId();
+    this.answers = {};
+    this.feedbackSent = false;
+    this.place = null;
+    this.scene.clearBuilds();
+    this.scene.setFlood(null);
+    this.scene.setCrowd(null);
+    this.scene.view("game");
+    this.bunting.hidden = false;
+    this.hud.hidden = false;
+    this.maya.show(true);
+    this.maya.place("left");
+    this.maya.say("greet", T.MAYA.greet);
+    this.renderHud();
+  }
+
+  private renderHud(): void {
+    const done = this.plan.length;
+    const flood = nextFlood(done);
+    const risk = flood === null ? null : riskNow(this.day, this.plan, flood);
+    const now = Math.min(ACTIONS, done + 1);
+    const steps = Array.from({ length: ACTIONS }, (_, i) => {
+      const n = i + 1;
+      const cls = n <= done ? "fs-step-done" : n === now ? "fs-step-now" : "";
+      const fl = (FLOOD_AFTER as readonly number[]).includes(n) ? " fs-step-flood" : "";
+      return `<i class="fs-step ${cls}${fl}"></i>`;
+    }).join("");
+    this.hud.innerHTML = `<div class="fs-hud-head"><span><b class="fs-hud-action">Action ${now}</b> <small>${esc(T.actionOf(ACTIONS))}</small></span><span class="fs-hud-pts">${fmt(this.pointsSoFar)} ${esc(T.PTS)}</span><button type="button" class="fs-help" aria-label="${esc(T.HELP_LABEL)}">${esc(T.HELP)}</button></div>
+      <div class="fs-hud-body"><div class="fs-steps" aria-hidden="true">${steps}</div>
+      ${flood === null ? "" : `<p class="fs-next">${esc(flood === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
+      <div class="fs-hud-boxes"><div class="fs-box"><span>${esc(T.HOMES_AT_RISK)}</span><b>${risk ? risk.homesAtRisk : 0}</b></div>
+      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? T.AT_RISK : T.SAFE)}</b></div></div></div>`;
+    this.hud.querySelector(".fs-help")!.addEventListener("click", () => this.showActionsCard());
+  }
+
+  private pointsSoFar = 0;
+
+  private openBuildCard(tile: number): void {
+    this.closeCard();
+    const t = this.day.board.tiles[tile];
+    const kind = t.action as ActionKind;
+    const c = T.ACTION_COPY[kind];
+    this.selected = tile;
+    this.scene.setSelected(tile);
+    let preview = "";
+    if (this.screen === "play") {
+      const p = previewBuild(this.day, this.plan, tile);
+      preview = T.previewLine(p.homes, p.festa, p.flood, kind);
+    }
+    const card = document.createElement("div");
+    card.className = "fs-card fs-build";
+    card.innerHTML = `<p class="fs-small fs-place">${esc(placeName(this.day.board, tile))}</p>
+      <div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
+      ${preview ? `<p class="fs-preview">${esc(preview)}</p>` : ""}
+      <p class="fs-small">${esc(c.rule)}</p>
+      <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do">${esc(c.button)}</button>`;
+    card.querySelector(".fs-do")!.addEventListener("click", () => this.build(tile));
+    this.ui.appendChild(card);
+    this.card = card;
+    this.placeCard();
+    (card.querySelector(".fs-do") as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  /** The build card beside its tile, kept on screen and clear of the HUD and Maya. */
+  private placeCard(): void {
+    if (this.screen === "main") this.placeLabels();
+    const card = this.card;
+    if (!card || this.selected < 0) return;
+    const p = this.scene.screenOf(this.selected);
+    const r = this.root.getBoundingClientRect();
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    let x = p.x - w - 36;
+    if (x < 16) x = p.x + 36;
+    x = Math.max(16, Math.min(r.width - w - 16, x));
+    let y = p.y - h / 2;
+    y = Math.max(76, Math.min(r.height - h - 200, y));
+    card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  private closeCard(): void {
+    this.card?.remove();
+    this.card = null;
+    if (this.selected >= 0) this.scene.setSelected(-1);
+    this.selected = -1;
+  }
+
+  private build(tile: number): void {
+    const kind = this.day.board.tiles[tile].action as ActionKind;
+    if (this.screen === "tutorial" && this.tutorial) {
+      this.closeCard();
+      this.plan.push(tile);
+      this.scene.addBuild(tile, kind);
+      this.tutorial.step++;
+      this.setHover(-1);
+      this.tutorialStep();
+      return;
+    }
+    if (this.screen !== "play" || cannotBuild(this.day.board, this.plan, tile)) return;
+    const p = previewBuild(this.day, this.plan, tile);
+    this.closeCard();
+    this.plan.push(tile);
+    this.scene.addBuild(tile, kind);
+    this.setHover(-1);
+    const done = this.plan.length;
+    if ((FLOOD_AFTER as readonly number[]).includes(done)) {
+      this.renderHud();
+      void this.runFlood(done === FLOOD_AFTER[0] ? 0 : 1);
+      return;
+    }
+    this.renderHud();
+    if ((FLOOD_AFTER as readonly number[]).includes(done + 1)) this.maya.say("warn", done + 1 === FLOOD_AFTER[0] ? T.MAYA.warnTide : T.MAYA.warnFlood);
+    else if (p.homes > 0 || p.festa) this.maya.say("happy", T.MAYA.happyBuild);
+    else this.maya.say("greet", T.MAYA.greet);
+  }
+
+  // ---------------------------------------------------------------- the floods, screens (6) and (7)
+
+  private async runFlood(flood: FloodIndex): Promise<void> {
+    this.screen = "flood";
+    this.setHover(-1);
+    const outcome = resolveFlood(this.day.board, this.plan, flood);
+    this.scene.view("creek");
+    this.scene.setFlood(outcome.depth, 0);
+    const rise = this.scene.riseFlood(3000);
+    if (outcome.festWet) window.setTimeout(() => this.scene.setCrowd(outcome.depth), 1800);
+    await rise;
+    const day = resolveDay(this.day, this.plan);
+    this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
+    this.renderHud();
+    this.showResult(flood);
+  }
+
+  private showResult(flood: FloodIndex): void {
+    this.screen = "result";
+    this.clearLayer();
+    const day = resolveDay(this.day, this.plan);
+    const s = day.floods[flood];
+    const rows = whatKeptWaterOut(this.day, this.plan, flood);
+    const kept = T.keptLine(s.kept, s.atRisk);
+    const share = s.atRisk ? s.kept / s.atRisk : 1;
+    const stars = [0, 1, 2].map((i) => `<i class="fs-star ${i < s.stars ? "fs-star-on" : ""}"></i>`).join("");
+    const left = ACTIONS - this.plan.length;
+    this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.MAYA.close);
+    this.maya.show(false);
+    this.hud.hidden = true;
+    this.layer.innerHTML = `<figure class="fs-card fs-nothing"><img alt="" src="${this.nothingPictures[flood]}"><figcaption><strong>${esc(T.NOTHING_BUILT)}</strong> ${esc(flood === 0 ? T.nothingTide(this.day.festWetBase[0]) : T.NOTHING_FLOOD)}</figcaption></figure>
+      <section class="fs-card fs-result fs-result-${flood}" role="dialog" aria-labelledby="fs-result-title">
+        <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
+        <div class="fs-result-body">
+          <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, s.flooded))}</h2>
+          <div class="fs-stars" aria-label="${s.stars} of 3 stars">${stars}</div>
+          <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
+          <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
+          <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
+          <div class="fs-kept-box"><h3>${esc(T.WHAT_KEPT)}</h3>
+            ${rows.map((r) => `<p><span>${esc(T.YOUR[r.kind][r.tiles > 1 ? 1 : 0])}</span><b>${esc(T.keptCell(r.homes, r.festa))}</b></p>`).join("")}
+            <p><span>${esc(T.STANDING)}</span><b>${esc(T.STANDING_CELL[flood])}</b></p></div>
+          ${flood === 1 ? `<p class="fs-small">${esc(T.RAIN_FACT)}</p>` : ""}
+          <div class="fs-row">${
+            flood === 0
+              ? `<button type="button" class="fs-btn fs-btn-coral fs-grow fs-go">${esc(T.nextLeft(left))}</button><button type="button" class="fs-link fs-again">${esc(T.TRY_AGAIN)}</button>`
+              : `<button type="button" class="fs-btn fs-btn-coral fs-grow fs-go">${esc(T.SEE_DAY)}</button>`
+          }</div>
+        </div>
+      </section>`;
+    this.layer.querySelector(".fs-go")!.addEventListener("click", () => {
+      if (flood === 0) {
+        this.screen = "play";
+        this.clearLayer();
+        this.scene.setFlood(null);
+        this.scene.setCrowd(null);
+        this.scene.view("game");
+        this.hud.hidden = false;
+        this.maya.show(true);
+        this.maya.say("greet", T.MAYA.greet);
+        this.renderHud();
+      } else this.showLast();
+    });
+    this.layer.querySelector(".fs-again")?.addEventListener("click", () => this.tryAgain());
+    (this.layer.querySelector(".fs-go") as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  private tryAgain(): void {
+    this.pointsSoFar = 0;
+    this.startDay();
+  }
+
+  // ---------------------------------------------------------------- screens (8) and (9)
+
+  private showLast(): void {
+    this.screen = "last";
+    this.clearLayer();
+    this.hud.hidden = true;
+    this.bunting.hidden = true;
+    const day = resolveDay(this.day, this.plan);
+    this.scene.view("fest");
+    if (!day.festDry) this.scene.setFlood(resolveFlood(this.day.board, this.plan, 1).depth, 1);
+    else this.scene.setFlood(null);
+    this.maya.show(true);
+    this.maya.place("right");
+    this.maya.say(day.festDry ? "happy" : "greet", day.festDry ? T.MAYA.happyDry : T.MAYA.close);
+    if (this.place === null) {
+      this.place = "pending";
+      void postFestaDay(this.runId, this.name, this.plan, this.test).then((p) => {
+        this.place = p;
+        if (this.screen === "last") this.renderPlace();
+      });
+    }
+    const line = day.festDry ? T.dryLine(day.homesDryAllDay, day.homes) : T.wetLine(day.homesDryAllDay, day.homes);
+    const advice = tryNext(this.day.board, this.plan);
+    this.layer.innerHTML = `<section class="fs-card fs-last ${day.festDry ? "fs-last-dry" : "fs-last-wet"}" role="dialog" aria-labelledby="fs-last-title">
+      <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
+      <h1 class="fs-h1" id="fs-last-title">${esc(day.festDry ? T.DRY_TITLE : T.WET_TITLE)}</h1>
+      <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
+      <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div><span>${esc(T.STARS)}</span><b>${esc(T.starsOf(day.stars))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
+      ${
+        day.festDry
+          ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>`
+          : `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`
+      }
+      <div class="fs-questions"></div>
+      <div class="fs-row fs-last-buttons">${
+        day.festDry
+          ? `<button type="button" class="fs-btn fs-btn-line fs-grow fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-coral fs-grow fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
+          : `<button type="button" class="fs-btn fs-btn-coral fs-grow fs-again">${esc(T.TRY_AGAIN)}</button><button type="button" class="fs-btn fs-btn-line fs-grow fs-see-board">${esc(T.BOARD_SHORT)}</button><button type="button" class="fs-btn fs-btn-line fs-grow fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
+      }</div>
+    </section>`;
+    this.renderQuestions();
+    this.renderPlace();
+    this.layer.querySelector(".fs-see-board")!.addEventListener("click", () => void this.showBoard());
+    this.layer.querySelector(".fs-next-player")!.addEventListener("click", () => this.nextPlayer());
+    this.layer.querySelector(".fs-again")?.addEventListener("click", () => {
+      this.sendFeedback();
+      this.tryAgain();
+    });
+  }
+
+  private renderPlace(): void {
+    const cell = this.layer.querySelector(".fs-place-cell");
+    if (!cell) return;
+    const p = this.place;
+    if (p === "pending") cell.textContent = "…";
+    else if (!p) cell.textContent = T.OFFLINE_SHORT;
+    else if (!this.name || p.tagged) cell.textContent = T.NOT_ON_BOARD;
+    else cell.textContent = T.ordinal(p.rank);
+  }
+
+  private renderQuestions(): void {
+    const box = this.layer.querySelector(".fs-questions");
+    if (!box) return;
+    const i = Object.keys(this.answers).length;
+    if (i >= T.QUESTIONS.length) {
+      box.innerHTML = `<h3>${esc(T.FOUR_QUESTIONS)}</h3><p class="fs-good">${esc(T.THANKS)}</p>`;
+      this.sendFeedback();
+      return;
+    }
+    box.innerHTML = `<h3>${esc(T.FOUR_QUESTIONS)}</h3><p class="fs-q">${esc(T.QUESTIONS[i])}</p><div class="fs-scale" role="group" aria-label="1 Not at all, 5 A lot">${[1, 2, 3, 4, 5]
+      .map((n) => `<button type="button" class="fs-num-btn" data-n="${n}">${n}</button>`)
+      .join("")}</div>`;
+    box.querySelectorAll<HTMLButtonElement>(".fs-num-btn").forEach((b) =>
+      b.addEventListener("click", () => {
+        this.answers[`q${i + 1}`] = Number(b.dataset.n);
+        this.renderQuestions();
+      })
+    );
+  }
+
+  private sendFeedback(): void {
+    if (this.feedbackSent || !Object.keys(this.answers).length) return;
+    this.feedbackSent = true;
+    const send = () => postFestaFeedback(this.runId, this.answers, feedbackTag(this.test));
+    // The feedback endpoint takes a form for a day the server has recorded: wait for the day's post.
+    if (this.place === "pending") {
+      const wait = window.setInterval(() => {
+        if (this.place !== "pending") {
+          window.clearInterval(wait);
+          if (this.place) send();
+        }
+      }, 300);
+    } else if (this.place) send();
+  }
+
+  private nextPlayer(): void {
+    this.sendFeedback();
+    this.pointsSoFar = 0;
+    void this.refreshTop();
+    this.showStart();
+  }
+
+  // ---------------------------------------------------------------- screen (10): the Festa board
+
+  private async showBoard(): Promise<void> {
+    const back = this.screen;
+    this.screen = "board";
+    this.clearLayer();
+    this.maya.show(false);
+    this.layer.classList.add("fs-dim");
+    const day = resolveDay(this.day, this.plan);
+    const p = this.place && this.place !== "pending" ? this.place : await festaPlace(day.points);
+    const top = p?.top ?? (await festaTop());
+    const mine = this.name && p && !p.tagged ? p.rank : -1;
+    const row = (r: FestaRow, you: boolean) =>
+      `<li class="fs-board-row ${you ? "fs-you" : ""}"><span class="fs-rank">${r.rank}</span><span class="fs-name">${you ? `${esc(T.YOU)} ` : ""}${esc(r.name)}</span><span class="fs-row-stars" aria-label="${r.stars} of 6 stars">${"★".repeat(Math.max(0, Math.min(6, r.stars)))}</span><span class="fs-pts">${fmt(r.points)}</span></li>`;
+    let list = "";
+    if (!top) list = `<p class="fs-board-note">${esc(T.BOARD_OFFLINE)}</p>`;
+    else if (!top.length) list = `<p class="fs-board-note">${esc(T.BOARD_EMPTY)}</p>`;
+    else {
+      const items = top.slice(0, 10).map((r) => row(r, r.rank === mine && r.name === this.name));
+      if (mine > 10 && p) items.push(`<li class="fs-board-gap" aria-hidden="true">…</li>`, ...p.around.map((r) => row(r, r.rank === mine && r.name === this.name)));
+      list = `<ol class="fs-board-list">${items.join("")}</ol>`;
+    }
+    this.layer.innerHTML = `<section class="fs-card fs-board" role="dialog" aria-labelledby="fs-board-title"><header class="fs-board-head"><p>${esc(T.FESTA)}</p><h1 id="fs-board-title">${esc(T.BOARD_TITLE)}</h1></header>
+      <div class="fs-board-body"><p class="fs-body">${esc(T.BOARD_INTRO)}</p>${list}<button type="button" class="fs-btn fs-btn-line fs-back">${esc(T.BACK)}</button></div></section>`;
+    const listEl = this.layer.querySelector(".fs-board-list");
+    if (listEl) {
+      // Opens at 1st place, then scrolls to the player's row.
+      listEl.scrollTop = 0;
+      const you = listEl.querySelector(".fs-you");
+      if (you) window.setTimeout(() => you.scrollIntoView({ block: "nearest", behavior: "smooth" }), 700);
+    }
+    this.layer.querySelector(".fs-back")!.addEventListener("click", () => {
+      if (back === "last") this.showLast();
+      else this.showStart();
+    });
+  }
+
+  // ---------------------------------------------------------------- screen (5): the three actions card
+
+  private showActionsCard(): void {
+    this.closeCard();
+    const over = document.createElement("div");
+    over.className = "fs-actions-over";
+    over.setAttribute("role", "dialog");
+    over.setAttribute("aria-labelledby", "fs-actions-title");
+    over.innerHTML = `<div class="fs-actions"><p class="fs-kicker">${esc(T.BUILDS_KICKER)}</p><h1 class="fs-h1" id="fs-actions-title">${esc(T.BUILDS_TITLE)}</h1>
+      <div class="fs-action-cards">${(["mangrove", "khazan", "desilt"] as ActionKind[])
+        .map((k) => {
+          const c = T.ACTION_COPY[k];
+          return `<article class="fs-card fs-action-card"><img alt="" src="${this.actionPictures[k] ?? ""}"><div><h2 class="fs-h2">${esc(c.verb)}</h2><span class="fs-chip">${esc(c.where)}</span><p class="fs-body">${esc(c.body)}</p><p class="fs-small">${esc(c.rule)}</p></div></article>`;
+        })
+        .join("")}</div>
+      <p class="fs-card fs-already"><b>${esc(T.ALREADY_THERE)}</b> ${esc(T.ALREADY_THERE_LINE)} <b>${esc(T.NOT_BUILDABLE_HEAD)}</b> ${esc(T.NOT_BUILDABLE_LINE)}</p>
+      <button type="button" class="fs-btn fs-btn-coral fs-close">${esc(T.CLOSE)}</button></div>`;
+    const close = () => {
+      over.remove();
+      window.removeEventListener("keydown", onKey);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    over.querySelector(".fs-close")!.addEventListener("click", close);
+    over.addEventListener("click", (e) => {
+      if (e.target === over) close();
+    });
+    this.ui.appendChild(over);
+    (over.querySelector(".fs-close") as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  // ---------------------------------------------------------------- the stall (Section 42.7)
+
+  private startKiosk(): void {
+    this.root.classList.add("fs-kiosk");
+    let timer = 0;
+    const wake = () => {
+      this.root.classList.remove("fs-cursor-off");
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => this.root.classList.add("fs-cursor-off"), 5000);
+    };
+    for (const ev of ["pointermove", "pointerdown", "keydown"]) window.addEventListener(ev, wake, { passive: true });
+    wake();
+    const idle = new IdleReset(
+      () => {
+        this.sendFeedback();
+        this.hideIdleWarn();
+        this.pointsSoFar = 0;
+        void this.refreshTop();
+        this.showStart();
+        // A new clock for the next player.
+        window.setTimeout(() => this.restartIdle(), 0);
+      },
+      () => this.screen === "flood" || this.screen === "start",
+      undefined,
+      Date.now(),
+      (left) => (left === null ? this.hideIdleWarn() : this.showIdleWarn(left))
+    );
+    this.stopIdle = watchIdle(idle);
+  }
+
+  private stopIdle: (() => void) | null = null;
+
+  private restartIdle(): void {
+    this.stopIdle?.();
+    this.stopIdle = null;
+    this.root.classList.remove("fs-kiosk");
+    this.startKiosk();
+  }
+
+  private showIdleWarn(left: number): void {
+    if (!this.idleWarn) {
+      this.idleWarn = document.createElement("div");
+      this.idleWarn.className = "fs-idle";
+      this.idleWarn.setAttribute("role", "alertdialog");
+      this.ui.appendChild(this.idleWarn);
+    }
+    this.idleWarn.innerHTML = `<div class="fs-card"><h2 class="fs-h2">${esc(T.STILL_THERE)}</h2><p class="fs-body">${esc(T.stillThereLine(left))}</p></div>`;
+  }
+
+  private hideIdleWarn(): void {
+    this.idleWarn?.remove();
+    this.idleWarn = null;
+  }
+
+  private enterFullscreen(): void {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) void document.documentElement.requestFullscreen().catch(() => undefined);
+  }
+
+  private buntingSvg(): string {
+    const colours = ["#ff5fa2", "#ffd23f", "#18a77f", "#3d8ff0", "#ff7a59", "#9b6bff"];
+    const flags = Array.from({ length: 34 }, (_, i) => {
+      const x = 12 + i * 42;
+      const y = 8 + Math.sin((i / 33) * Math.PI) * 18;
+      return `<path d="M${x} ${y} l20 0 l-10 22z" fill="${colours[i % colours.length]}"/>`;
+    }).join("");
+    return `<svg viewBox="0 0 1440 60" preserveAspectRatio="none"><path d="M0 6 Q720 52 1440 6" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>${flags}</svg>`;
+  }
+}

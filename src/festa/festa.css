@@ -1,0 +1,1034 @@
+/*
+ * Section 42.4: the Festa do Povo edition's look (docs/design/festa/). Every rule sits under .festa, so nothing here
+ * reaches Panjim, and Panjim's sheets (imported globally by src/main.ts) are reset inside it. Baloo 2; white cards
+ * with 22 px corners; blue #2456a6 headers, coral #ff7a59 buttons, jade #18a77f good news, pink #d6336c risk.
+ */
+html.festa-page,
+html.festa-page body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #2a1d2e;
+}
+
+.festa {
+  --fs-ink: #1b2a5c;
+  --fs-ink-2: #46557f;
+  --fs-blue: #2456a6;
+  --fs-sky: #3d8ff0;
+  --fs-purple: #8b5cf6;
+  --fs-coral: #ff7a59;
+  --fs-coral-dark: #d9583a;
+  --fs-jade: #18a77f;
+  --fs-jade-soft: #e8f8f2;
+  --fs-pink: #d6336c;
+  --fs-pink-soft: #fdeaf1;
+  --fs-yellow: #ffd23f;
+  --fs-yellow-soft: #fff4c7;
+  --fs-grey: #f3f5fb;
+  --fs-line: #e3e7f2;
+  --fs-radius: 22px;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: "Baloo 2", system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--fs-ink);
+  background: #2a1d2e;
+  z-index: 0;
+  -webkit-font-smoothing: antialiased;
+}
+.festa *,
+.festa *::before,
+.festa *::after {
+  box-sizing: border-box;
+}
+.festa h1,
+.festa h2,
+.festa h3,
+.festa p,
+.festa ol,
+.festa figure {
+  margin: 0;
+  padding: 0;
+}
+.festa button,
+.festa input {
+  font: inherit;
+  color: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.festa button {
+  cursor: pointer;
+}
+.festa .fs-stage,
+.festa .fs-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.festa .fs-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 600;
+  background: linear-gradient(#d98a6b, #2a1d2e);
+}
+.festa .fs-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.festa .fs-ui > *,
+.festa .fs-layer > * {
+  pointer-events: auto;
+}
+.festa .fs-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.festa .fs-layer.fs-dim {
+  background: rgba(60, 30, 50, 0.32);
+  pointer-events: auto;
+}
+.festa [hidden] {
+  display: none !important;
+}
+
+/* type */
+.festa .fs-kicker {
+  color: var(--fs-jade);
+  font-weight: 600;
+  font-size: 18px;
+}
+.festa .fs-kicker-risk {
+  color: var(--fs-pink);
+}
+.festa .fs-h1 {
+  display: block;
+  font-weight: 800;
+  font-size: clamp(30px, 3.6vw, 52px);
+  line-height: 1.08;
+  color: var(--fs-ink);
+}
+.festa .fs-h2 {
+  font-weight: 800;
+  font-size: clamp(22px, 2vw, 30px);
+  line-height: 1.15;
+}
+.festa .fs-body {
+  display: block;
+  color: var(--fs-ink-2);
+  font-size: 17px;
+}
+.festa .fs-small {
+  color: var(--fs-ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.festa .fs-good {
+  color: var(--fs-jade);
+  font-weight: 700;
+}
+.festa .fs-risk {
+  color: var(--fs-pink);
+  font-weight: 700;
+}
+
+/* shapes */
+.festa .fs-card {
+  background: #fff;
+  border-radius: var(--fs-radius);
+  box-shadow: 0 18px 50px rgba(40, 20, 40, 0.28);
+}
+.festa .fs-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.festa .fs-grow {
+  flex: 1;
+}
+.festa .fs-btn {
+  border: 0;
+  border-radius: 16px;
+  padding: 12px 26px;
+  font-weight: 700;
+  font-size: 19px;
+  min-height: 52px;
+}
+.festa .fs-btn-coral {
+  background: var(--fs-coral);
+  color: #fff;
+  box-shadow: 0 5px 0 var(--fs-coral-dark);
+}
+.festa .fs-btn-coral:hover {
+  filter: brightness(1.05);
+}
+.festa .fs-btn-coral:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--fs-coral-dark);
+}
+.festa .fs-btn-line {
+  background: #fff;
+  color: var(--fs-blue);
+  border: 3px solid var(--fs-blue);
+}
+.festa .fs-wide {
+  width: 100%;
+}
+.festa .fs-link {
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: var(--fs-blue);
+  text-decoration: underline;
+  font-weight: 700;
+}
+.festa :focus-visible {
+  outline: 3px solid var(--fs-yellow);
+  outline-offset: 3px;
+}
+.festa .fs-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--fs-jade);
+  color: #fff;
+  flex: none;
+}
+.festa .fs-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* bunting: only across the top of the game screen */
+.festa .fs-bunting {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 60px;
+  pointer-events: none;
+}
+.festa .fs-bunting svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* (1) the main screen */
+.festa .fs-main .fs-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: #fff;
+  border-radius: 10px;
+  padding: 3px 12px;
+  font-weight: 700;
+  font-size: 16px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.festa .fs-label-blue {
+  color: var(--fs-blue);
+}
+.festa .fs-label-olive {
+  color: #806400;
+}
+.festa .fs-label-jade {
+  color: var(--fs-jade);
+}
+.festa .fs-label-rust {
+  color: #b5401a;
+}
+.festa .fs-label-pink {
+  color: var(--fs-pink);
+}
+.festa .fs-title-card {
+  position: absolute;
+  right: 40px;
+  bottom: 40px;
+  width: min(592px, calc(100% - 32px));
+  text-align: left;
+  border: 0;
+  background: #fff;
+  border-radius: var(--fs-radius);
+  padding: 28px 28px 24px;
+  box-shadow: 0 18px 50px rgba(40, 20, 40, 0.28);
+  display: grid;
+  gap: 6px;
+}
+.festa .fs-tap {
+  color: var(--fs-coral);
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+/* (2) the start card */
+.festa .fs-start {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(1100px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 1fr 378px;
+}
+.festa .fs-start-main {
+  padding: 44px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.festa .fs-goal {
+  color: var(--fs-coral);
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 1.3;
+}
+.festa .fs-field-label {
+  font-weight: 700;
+  margin-top: 14px;
+}
+.festa .fs-field {
+  width: min(460px, 100%);
+  height: 56px;
+  border-radius: 14px;
+  border: 3px solid var(--fs-blue);
+  padding: 0 16px;
+  font-size: 18px;
+  background: #fff;
+  color: var(--fs-ink);
+}
+.festa .fs-field-want {
+  border-color: var(--fs-coral);
+}
+.festa .fs-start-buttons {
+  margin-top: 26px;
+  gap: 22px;
+}
+.festa .fs-play {
+  min-width: 160px;
+}
+.festa .fs-start-board {
+  background: var(--fs-grey);
+  border-radius: 0 var(--fs-radius) var(--fs-radius) 0;
+  padding: 36px 24px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.festa .fs-top5 {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+.festa .fs-top-row,
+.festa .fs-board-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-weight: 700;
+}
+.festa .fs-rank {
+  color: var(--fs-coral);
+  width: 26px;
+  text-align: center;
+}
+.festa .fs-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.festa .fs-board-note {
+  color: var(--fs-ink-2);
+  font-size: 15px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+/* (3) the tutorial */
+.festa .fs-pill {
+  position: absolute;
+  left: 28px;
+  top: 70px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #fff;
+  border-radius: 999px;
+  padding: 10px 18px;
+  box-shadow: 0 10px 30px rgba(40, 20, 40, 0.25);
+}
+.festa .fs-pill strong {
+  font-size: 21px;
+  font-weight: 800;
+}
+.festa .fs-pill span {
+  color: var(--fs-ink-2);
+}
+.festa .fs-tut-actions {
+  position: absolute;
+  right: 28px;
+  top: 80px;
+  width: min(478px, calc(100% - 56px));
+  padding: 26px 24px;
+  display: grid;
+  gap: 12px;
+}
+.festa .fs-tut-step {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  background: var(--fs-grey);
+  border-radius: 16px;
+  padding: 12px 14px;
+  border: 3px solid transparent;
+}
+.festa .fs-tut-step strong {
+  display: block;
+  font-size: 19px;
+}
+.festa .fs-tut-step small {
+  color: var(--fs-ink-2);
+  font-size: 14px;
+}
+.festa .fs-num {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #e2e6f2;
+  color: var(--fs-ink-2);
+  font-weight: 800;
+  flex: none;
+}
+.festa .fs-tut-step.fs-done .fs-num {
+  background: var(--fs-jade);
+  color: #fff;
+}
+.festa .fs-tut-step.fs-now {
+  background: var(--fs-yellow-soft);
+  border-color: var(--fs-yellow);
+}
+.festa .fs-tut-step.fs-now .fs-num {
+  background: var(--fs-coral);
+  color: #fff;
+}
+
+/* (4) the HUD and the build card */
+.festa .fs-hud {
+  position: absolute;
+  right: 22px;
+  top: 66px;
+  width: 330px;
+  background: #fff;
+  border-radius: var(--fs-radius);
+  box-shadow: 0 18px 50px rgba(40, 20, 40, 0.28);
+  overflow: hidden;
+}
+.festa .fs-hud-head {
+  background: var(--fs-blue);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 8px 18px;
+}
+.festa .fs-hud-head > span:first-child {
+  flex: 1;
+}
+.festa .fs-hud-action {
+  font-size: 30px;
+  font-weight: 800;
+}
+.festa .fs-hud-head small {
+  font-size: 17px;
+  font-weight: 600;
+}
+.festa .fs-hud-pts {
+  font-weight: 700;
+  font-size: 19px;
+}
+.festa .fs-help {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: transparent;
+  color: #fff;
+  font-weight: 800;
+  font-size: 19px;
+  padding: 0;
+}
+.festa .fs-hud-body {
+  padding: 14px 18px 18px;
+  display: grid;
+  gap: 12px;
+}
+.festa .fs-steps {
+  display: flex;
+  gap: 4px;
+}
+.festa .fs-step {
+  flex: 1;
+  height: 16px;
+  border-radius: 5px;
+  background: #e8ebf5;
+}
+.festa .fs-step-flood {
+  background: #b9d6fb;
+  height: 22px;
+  margin-top: -3px;
+}
+.festa .fs-step-done {
+  background: var(--fs-jade);
+}
+.festa .fs-step-flood.fs-step-done {
+  background: var(--fs-sky);
+}
+.festa .fs-step-now {
+  background: var(--fs-coral);
+}
+.festa .fs-next {
+  background: var(--fs-yellow-soft);
+  color: #7a5a00;
+  font-weight: 700;
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+.festa .fs-hud-boxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.festa .fs-box {
+  background: var(--fs-pink-soft);
+  border-radius: 14px;
+  padding: 8px 12px;
+  color: #8c2a4c;
+  display: grid;
+}
+.festa .fs-box span {
+  font-size: 14px;
+}
+.festa .fs-box b {
+  font-size: 24px;
+  color: var(--fs-pink);
+  line-height: 1.2;
+}
+.festa .fs-box-safe {
+  background: var(--fs-jade-soft);
+  color: #0f6d53;
+}
+.festa .fs-box-safe b {
+  color: var(--fs-jade);
+}
+.festa .fs-build {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 408px;
+  max-width: calc(100% - 32px);
+  padding: 22px 18px 18px;
+  display: grid;
+  gap: 10px;
+}
+.festa .fs-option {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  border: 3px solid var(--fs-jade);
+  background: var(--fs-jade-soft);
+  border-radius: 16px;
+  padding: 10px 14px;
+}
+.festa .fs-option strong {
+  display: block;
+  font-size: 21px;
+  line-height: 1.15;
+}
+.festa .fs-option small {
+  color: var(--fs-ink-2);
+  font-size: 15px;
+}
+.festa .fs-option-khazan .fs-icon {
+  background: #a8860b;
+}
+.festa .fs-option-khazan {
+  border-color: #c9a227;
+  background: #fbf3d8;
+}
+.festa .fs-option-desilt .fs-icon {
+  background: var(--fs-blue);
+}
+.festa .fs-option-desilt {
+  border-color: var(--fs-sky);
+  background: #e9f2fe;
+}
+.festa .fs-preview {
+  color: var(--fs-jade);
+  font-weight: 700;
+  font-size: 17px;
+}
+.festa .fs-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  background: #fff;
+  border-radius: 16px;
+  padding: 12px 20px;
+  box-shadow: 0 10px 30px rgba(40, 20, 40, 0.3);
+  font-weight: 600;
+  max-width: min(560px, calc(100% - 32px));
+}
+
+/* Maya: head and torso, bottom left, in a blue rounded frame with a white border */
+.festa .fm-maya {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  pointer-events: none;
+  max-width: calc(100% - 44px);
+}
+.festa .fm-maya-frame {
+  width: 148px;
+  height: 182px;
+  background: var(--fs-blue);
+  border: 5px solid #fff;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(20, 20, 50, 0.35);
+  flex: none;
+}
+.festa .fm-maya-frame svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.festa .fm-maya-bubble {
+  background: #fff;
+  border-radius: 20px;
+  padding: 14px 20px;
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.5;
+  max-width: 456px;
+  box-shadow: 0 10px 30px rgba(20, 20, 50, 0.3);
+  margin-bottom: 22px;
+}
+.festa .fm-maya.fm-maya-right {
+  left: auto;
+  right: 0;
+}
+.festa .fm-maya.fm-maya-right .fm-maya-bubble {
+  border-radius: 20px 0 0 20px;
+  max-width: 280px;
+}
+
+/* (5) the three actions card */
+.festa .fs-actions-over {
+  position: absolute;
+  inset: 0;
+  background: #f0c2ac;
+  overflow: auto;
+  pointer-events: auto;
+}
+.festa .fs-actions {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 36px 40px 40px;
+  display: grid;
+  gap: 18px;
+}
+.festa .fs-action-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+}
+.festa .fs-action-card {
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.festa .fs-action-card img {
+  width: 100%;
+  aspect-ratio: 436 / 260;
+  object-fit: cover;
+  display: block;
+  background: #6b4f4f;
+}
+.festa .fs-action-card > div {
+  padding: 18px 20px 22px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.festa .fs-chip {
+  justify-self: start;
+  background: var(--fs-jade-soft);
+  color: var(--fs-jade);
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 2px 10px;
+}
+.festa .fs-already {
+  padding: 14px 18px;
+  color: var(--fs-ink-2);
+}
+.festa .fs-already b {
+  color: var(--fs-ink);
+}
+.festa .fs-close {
+  justify-self: start;
+}
+
+/* (6) and (7) the result cards */
+.festa .fs-nothing {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: min(420px, calc(100% - 56px));
+  overflow: hidden;
+}
+.festa .fs-nothing img {
+  width: 100%;
+  aspect-ratio: 420 / 262;
+  object-fit: cover;
+  display: block;
+}
+.festa .fs-nothing figcaption {
+  padding: 14px 16px 16px;
+  color: var(--fs-ink-2);
+  font-size: 16px;
+}
+.festa .fs-nothing strong {
+  color: var(--fs-ink);
+}
+.festa .fs-result {
+  position: absolute;
+  right: 36px;
+  top: 48px;
+  width: min(510px, calc(100% - 72px));
+  max-height: calc(100% - 64px);
+  overflow: auto;
+}
+.festa .fs-result-head {
+  background: var(--fs-sky);
+  color: #fff;
+  font-weight: 700;
+  padding: 14px 24px;
+  border-radius: var(--fs-radius) var(--fs-radius) 0 0;
+}
+.festa .fs-result-1 .fs-result-head {
+  background: var(--fs-purple);
+}
+.festa .fs-result-body {
+  padding: 18px 24px 22px;
+  display: grid;
+  gap: 12px;
+}
+.festa .fs-stars {
+  display: flex;
+  gap: 6px;
+}
+.festa .fs-star {
+  width: 32px;
+  height: 32px;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  background: #e5e2d6;
+}
+.festa .fs-star-on {
+  background: #f5b80b;
+}
+.festa .fs-kept {
+  font-size: 18px;
+  font-weight: 600;
+}
+.festa .fs-kept b {
+  color: var(--fs-jade);
+  font-size: 26px;
+  font-weight: 800;
+}
+.festa .fs-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--fs-pink-soft);
+  overflow: hidden;
+}
+.festa .fs-bar i {
+  display: block;
+  height: 100%;
+  background: var(--fs-jade);
+  border-radius: 6px;
+}
+.festa .fs-festa-line {
+  font-weight: 600;
+  font-size: 18px;
+}
+.festa .fs-kept-box {
+  background: var(--fs-grey);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+}
+.festa .fs-kept-box h3 {
+  font-size: 16px;
+  font-weight: 800;
+}
+.festa .fs-kept-box p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--fs-ink-2);
+}
+.festa .fs-kept-box b {
+  color: var(--fs-ink);
+  text-align: right;
+}
+
+/* (8) and (9) the last cards */
+.festa .fs-last {
+  position: absolute;
+  left: 44px;
+  top: 40px;
+  width: min(636px, calc(100% - 88px));
+  max-height: calc(100% - 64px);
+  overflow: auto;
+  padding: 30px 28px 24px;
+  display: grid;
+  gap: 14px;
+}
+.festa .fs-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.festa .fs-tiles > div {
+  background: var(--fs-grey);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: grid;
+}
+.festa .fs-tiles span {
+  color: var(--fs-ink-2);
+  font-size: 14px;
+}
+.festa .fs-tiles b {
+  font-size: 26px;
+  font-weight: 800;
+}
+.festa .fs-fact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--fs-jade-soft);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+.festa .fs-fact .fs-icon {
+  width: 32px;
+  height: 32px;
+}
+.festa .fs-advice {
+  background: var(--fs-yellow-soft);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 6px;
+}
+.festa .fs-advice h3 {
+  color: #7a5a00;
+  font-size: 18px;
+  font-weight: 800;
+}
+.festa .fs-questions {
+  display: grid;
+  gap: 8px;
+}
+.festa .fs-questions h3 {
+  font-size: 17px;
+  font-weight: 800;
+}
+.festa .fs-q {
+  color: var(--fs-ink-2);
+  font-size: 15px;
+}
+.festa .fs-scale {
+  display: flex;
+  gap: 10px;
+}
+.festa .fs-num-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 3px solid var(--fs-line);
+  background: #fff;
+  font-weight: 800;
+  font-size: 18px;
+}
+.festa .fs-num-btn:hover {
+  border-color: var(--fs-blue);
+}
+.festa .fs-last-buttons .fs-btn {
+  padding: 10px 12px;
+}
+
+/* (10) the board */
+.festa .fs-board {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(640px, calc(100% - 32px));
+  max-height: calc(100% - 64px);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+}
+.festa .fs-board-head {
+  background: var(--fs-blue);
+  color: #fff;
+  padding: 20px 28px 14px;
+}
+.festa .fs-board-head p {
+  font-weight: 600;
+}
+.festa .fs-board-head h1 {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.festa .fs-board-body {
+  padding: 18px 24px 22px;
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.festa .fs-board-list {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  overflow: auto;
+  align-content: start;
+}
+.festa .fs-board-row {
+  background: var(--fs-grey);
+  min-height: 48px;
+}
+.festa .fs-board-row.fs-you {
+  background: var(--fs-yellow-soft);
+  outline: 3px solid var(--fs-yellow);
+  outline-offset: -3px;
+}
+.festa .fs-row-stars {
+  color: #e2a906;
+  letter-spacing: 1px;
+}
+.festa .fs-pts {
+  min-width: 56px;
+  text-align: right;
+}
+.festa .fs-board-gap {
+  text-align: center;
+  color: var(--fs-ink-2);
+}
+.festa .fs-back {
+  justify-self: start;
+}
+
+/* the idle warning and the kiosk */
+.festa .fs-idle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(30, 20, 40, 0.45);
+}
+.festa .fs-idle .fs-card {
+  padding: 28px 32px;
+  display: grid;
+  gap: 8px;
+  max-width: 440px;
+}
+.festa.fs-cursor-off,
+.festa.fs-cursor-off * {
+  cursor: none !important;
+}
+
+/* smaller screens (desktop first; these keep the cards on screen at 1280x600 and 1366x768) */
+@media (max-height: 800px) {
+  .festa .fs-start-main {
+    padding: 28px 32px;
+    gap: 6px;
+  }
+  .festa .fs-goal {
+    font-size: 20px;
+  }
+  .festa .fm-maya-frame {
+    width: 120px;
+    height: 148px;
+  }
+  .festa .fm-maya-bubble {
+    font-size: 16px;
+    padding: 10px 16px;
+  }
+  .festa .fs-hud-action {
+    font-size: 26px;
+  }
+  .festa .fs-last {
+    padding: 22px 24px 18px;
+    gap: 10px;
+    top: 24px;
+  }
+  .festa .fs-result {
+    top: 24px;
+  }
+  .festa .fs-nothing {
+    top: 24px;
+  }
+  .festa .fs-actions {
+    padding: 24px 32px;
+  }
+}
+@media (max-width: 980px) {
+  .festa .fs-start {
+    grid-template-columns: 1fr;
+  }
+  .festa .fs-start-board {
+    border-radius: 0 0 var(--fs-radius) var(--fs-radius);
+  }
+  .festa .fs-action-cards {
+    grid-template-columns: 1fr;
+  }
+  .festa .fs-nothing {
+    display: none;
+  }
+}
