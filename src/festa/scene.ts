@@ -1,0 +1,1184 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { TILE_RADIUS, buildingRandom, footprintOf, type ActionKind, type FestaSceneData } from "@core/festa/board";
+
+/**
+ * Section 42.3: the Festa do Povo edition's realistic board, ported from the bundle's viewer
+ * (tools/festa/pipeline/viewer/main.js) in its sunset light, the locked look. Every house, block, tree and person is
+ * placed from scene.json, so every render is the same. The game drives it: hover and select tiles, show a build on its
+ * tile, raise a flood from the core's depth field, keep or clear the Festa crowd, and take a picture of the view.
+ */
+
+export interface FestaSceneOptions {
+  scene: FestaSceneData;
+  heights: Float32Array;
+  groundUrl: string;
+  /** ?lite=1: no shadows, half the trees and half the crowd. */
+  lite: boolean;
+}
+
+const EX = 1.6; // vertical exaggeration, as the viewer
+const HR = TILE_RADIUS;
+
+type Item = Record<number, unknown> & unknown[];
+
+export class FestaScene {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly controls: OrbitControls;
+  private readonly scene = new THREE.Scene();
+  private readonly data: FestaSceneData;
+  private readonly heights: Float32Array;
+  private readonly SX: number;
+  private readonly SZ: number;
+  private readonly lite: boolean;
+  private dirty = true;
+  private frame = 0;
+  private disposed = false;
+  private animations: ((now: number) => boolean)[] = [];
+  private readonly builds = new Map<number, THREE.Object3D>();
+  private hoverMesh: THREE.Mesh | null = null;
+  private selectMesh: THREE.Group | null = null;
+  private floodMesh: THREE.Mesh | null = null;
+  private crowd: THREE.Group | null = null;
+  private crowdHidden: Uint8Array | null = null;
+  private readonly ripple: THREE.Texture;
+  private readonly abort = new AbortController();
+  /** Called after each frame drawn, with how long the frame took (ms), for the frame time report. */
+  onFrame: ((ms: number) => void) | null = null;
+
+  constructor(private readonly host: HTMLElement, opts: FestaSceneOptions, ground: THREE.Texture) {
+    this.data = opts.scene;
+    this.heights = opts.heights;
+    this.lite = opts.lite;
+    const { W, H, PX, PZ } = this.data;
+    this.SX = W * PX;
+    this.SZ = H * PZ;
+    const renderer = new THREE.WebGLRenderer({ antialias: !opts.lite, preserveDrawingBuffer: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.lite ? 1 : 1.5));
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.shadowMap.enabled = !opts.lite;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.3;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.className = "festa-canvas";
+    host.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    const C = this.data.fest.centre;
+    this.camera = new THREE.PerspectiveCamera(34, host.clientWidth / Math.max(1, host.clientHeight), 2, 9000);
+    this.camera.position.set(C[0] - 520, 640, C[1] + 760);
+    this.controls = new OrbitControls(this.camera, renderer.domElement);
+    this.controls.target.set(C[0] + 160, 0, C[1] - 60);
+    this.controls.enableDamping = false;
+    this.controls.screenSpacePanning = false;
+    this.controls.minDistance = 160;
+    this.controls.maxDistance = 2600;
+    this.controls.minPolarAngle = 0.15;
+    // Never under the ground: the camera stays well above the horizon.
+    this.controls.maxPolarAngle = 1.15;
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    this.controls.zoomToCursor = true;
+    this.controls.addEventListener("change", () => {
+      const t = this.controls.target;
+      const cx = Math.min(this.SX, Math.max(0, t.x));
+      const cz = Math.min(this.SZ, Math.max(0, t.z));
+      if (cx !== t.x || cz !== t.z || t.y !== 0) {
+        this.camera.position.x += cx - t.x;
+        this.camera.position.z += cz - t.z;
+        this.camera.position.y -= t.y;
+        t.set(cx, 0, cz);
+      }
+      if (this.camera.position.y < 40) this.camera.position.y = 40;
+      this.dirty = true;
+    });
+    this.controls.update();
+
+    this.ripple = this.makeRipple();
+    this.buildWorld(ground);
+    window.addEventListener("resize", () => this.resize(), { signal: this.abort.signal });
+    const loop = (now: number) => {
+      if (this.disposed) return;
+      this.frame = requestAnimationFrame(loop);
+      this.animations = this.animations.filter((a) => a(now));
+      if (this.animations.length) this.dirty = true;
+      if (!this.dirty) return;
+      this.dirty = false;
+      const t0 = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      this.onFrame?.(performance.now() - t0);
+    };
+    this.frame = requestAnimationFrame(loop);
+  }
+
+  /** Ground height at a point, metres (before the exaggeration). */
+  hAt(x: number, z: number): number {
+    const { W, H, PX, PZ } = this.data;
+    const gx = Math.min(W - 1, Math.max(0, Math.round(x / PX)));
+    const gz = Math.min(H - 1, Math.max(0, Math.round(z / PZ)));
+    return this.heights[gz * W + gx];
+  }
+
+  /** Asks for a frame (for callers that changed something the scene cannot see). */
+  invalidate(): void {
+    this.dirty = true;
+  }
+
+  resize(): void {
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  /** Draws every frame for this long (ms), for the frame time measurement. */
+  spin(ms: number): void {
+    const end = performance.now() + ms;
+    this.animations.push((now) => now < end);
+  }
+
+  private makeRipple(): THREE.Texture {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(256, 256);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let y = 0; y < 256; y++)
+      for (let x = 0; x < 256; x++) {
+        const nx = Math.sin(x * 0.22 + Math.sin(y * 0.1) * 2) * 0.5 + Math.sin((x + y) * 0.14) * 0.3 + (rnd() - 0.5) * 0.25;
+        const ny = Math.cos(y * 0.18 + Math.sin(x * 0.08) * 2) * 0.5 + Math.cos((x - y) * 0.12) * 0.3 + (rnd() - 0.5) * 0.25;
+        const i = (y * 256 + x) * 4;
+        img.data[i] = 128 + nx * 50;
+        img.data[i + 1] = 128 + ny * 50;
+        img.data[i + 2] = 255;
+        img.data[i + 3] = 255;
+      }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(this.SX / 140, this.SZ / 140);
+    return t;
+  }
+
+  private inst<T>(geometry: THREE.BufferGeometry, material: THREE.Material, items: T[], fn: (it: T, d: THREE.Object3D) => string | void, parent: THREE.Object3D = this.scene): THREE.InstancedMesh {
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const m = new THREE.InstancedMesh(geometry, material, Math.max(1, items.length));
+    m.count = items.length;
+    items.forEach((it, i) => {
+      dummy.position.set(0, 0, 0);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      const c = fn(it, dummy);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+      if (c) m.setColorAt(i, col.set(c));
+    });
+    m.castShadow = !this.lite;
+    m.receiveShadow = !this.lite;
+    parent.add(m);
+    return m;
+  }
+
+  private buildWorld(gtex: THREE.Texture): void {
+    const { scene, data, heights, SX, SZ } = this;
+    const { W, H } = data;
+    const hAt = (x: number, z: number) => this.hAt(x, z);
+    // sky: a gradient dome, navy above, violet, coral and a thin amber band at the horizon; it lights the water too
+    const SKY = ["#33468f", "#8a64ad", "#f0907c", "#ffc77e"];
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: { a: { value: new THREE.Color(SKY[0]) }, b: { value: new THREE.Color(SKY[1]) }, c: { value: new THREE.Color(SKY[2]) }, d: { value: new THREE.Color(SKY[3]) }, e: { value: new THREE.Color("#e9b9a6") } },
+      vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader:
+        "uniform vec3 a,b,c,d,e; varying vec3 vP; void main(){ float y = vP.y; vec3 col = y > 0.35 ? mix(b, a, clamp((y-0.35)/0.5,0.,1.)) : y > 0.08 ? mix(c, b, (y-0.08)/0.27) : (y > 0.0 ? mix(d, c, clamp(y/0.08,0.,1.)) : mix(d, e, clamp(-y/0.06,0.,1.))); gl_FragColor = vec4(col,1.0); }"
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(8500, 32, 16), skyMat);
+    const skyScene = new THREE.Scene();
+    skyScene.add(skyDome.clone());
+    scene.background = new THREE.Color("#e9b9a6");
+    scene.fog = new THREE.Fog(new THREE.Color("#9b7fa6"), 2600, 9000);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    scene.environment = pmrem.fromScene(skyScene, 0.04).texture;
+    pmrem.dispose();
+    scene.environmentIntensity = 0.55;
+    skyDome.position.set(SX / 2, 0, SZ / 2);
+    scene.add(skyDome);
+
+    scene.add(new THREE.HemisphereLight("#d4b2e0", "#3e2c3c", 1.25));
+    const F = data.fest;
+    const sun = new THREE.DirectionalLight("#ffa070", 2.9);
+    sun.target.position.set(F.centre[0], 0, F.centre[1]);
+    sun.position.set(F.centre[0] - 900, 420, F.centre[1] - 120);
+    sun.castShadow = !this.lite;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -420;
+    sc.right = 420;
+    sc.top = 420;
+    sc.bottom = -420;
+    sc.near = 10;
+    sc.far = 3000;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.6;
+    scene.add(sun, sun.target);
+
+    // ground
+    const geo = new THREE.PlaneGeometry(SX, SZ, W - 1, H - 1);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(SX / 2, 0, SZ / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, heights[i] * EX);
+    geo.computeVertexNormals();
+    gtex.colorSpace = THREE.SRGBColorSpace;
+    gtex.anisotropy = 8;
+    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95 }));
+    ground.receiveShadow = !this.lite;
+    scene.add(ground);
+    // diorama skirt so the board edge looks solid
+    {
+      const skirtM = new THREE.MeshStandardMaterial({ color: "#5a4636", roughness: 1, side: THREE.DoubleSide });
+      const base = -12 * EX;
+      const sides = [[0, 0, SX, 0], [SX, 0, SX, SZ], [SX, SZ, 0, SZ], [0, SZ, 0, 0]];
+      for (const [x0, z0, x1, z1] of sides) {
+        const n = 200;
+        const v: number[] = [];
+        const idx: number[] = [];
+        for (let i = 0; i <= n; i++) {
+          const t = i / n;
+          const x = x0 + (x1 - x0) * t;
+          const z = z0 + (z1 - z0) * t;
+          const top = Math.max(hAt(Math.min(SX - 1, x), Math.min(SZ - 1, z)), -0.05) * EX;
+          v.push(x, top, z, x, base, z);
+          if (i < n) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        scene.add(new THREE.Mesh(g, skirtM));
+      }
+    }
+    // water
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(SX, SZ),
+      new THREE.MeshPhysicalMaterial({ color: "#3b5d8c", roughness: 0.06, metalness: 0.05, normalMap: this.ripple, normalScale: new THREE.Vector2(0.32, 0.32), transparent: true, opacity: 0.96, envMapIntensity: 1.6, clearcoat: 0.6, clearcoatRoughness: 0.1 })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(SX / 2, -0.05 * EX, SZ / 2);
+    water.receiveShadow = !this.lite;
+    scene.add(water);
+
+    this.buildBuildings();
+    this.buildNature();
+    this.buildStreets();
+    this.buildFesta();
+    this.buildBridge();
+    this.buildGrid();
+  }
+
+  private buildBuildings(): void {
+    const { data } = this;
+    const flat = data.buildings.filter((b) => b[6] === "flat").map((b) => [...b] as unknown as Item & { setback?: boolean });
+    const hip = data.buildings.filter((b) => b[6] === "hip").map((b) => [...b] as unknown as Item & { roof?: string; annex?: boolean });
+    const HS = (b: Item, k: number) => buildingRandom(b as unknown as { 0: number; 1: number }, k);
+    const pick = <T,>(arr: T[], r: number) => arr[Math.floor(r * arr.length) % arr.length];
+    const HOUSE_WALLS = ["#e9c46a", "#d9a441", "#6fa3c7", "#f2efe6", "#e07a5f", "#9cc5a1", "#c9b7e0", "#f4e3b2", "#5b8fc9", "#e8b4a0", "#b7d36b", "#f6f1e3", "#d98f6f", "#8fc1b5"];
+    const HOUSE_ROOFS = ["#9c4a32", "#b0582f", "#8e4029", "#c0673d", "#7d3a26", "#a85a3c", "#6f6a66", "#8a8178", "#b8734f"];
+    const raw = data.buildings.filter((b) => b[6] === "hip");
+    hip.forEach((b, i) => {
+      const r = HS(b, 1);
+      const st = r < 0.2 ? 1 : r < 0.85 ? 2 : 3; // storeys: mostly two, some one, a few three
+      b[4] = st * 3.3 + 0.6 + HS(b, 2) * 0.8;
+      const fp = footprintOf(raw[i]); // the same footprint the flood rules read
+      b[2] = fp.w;
+      b[3] = fp.d;
+      b[7] = pick(HOUSE_WALLS, HS(b, 5));
+      b[8] = pick(HOUSE_ROOFS, HS(b, 6));
+      const rr = HS(b, 7);
+      b.roof = rr < 0.5 ? "hip" : rr < 0.82 ? "gable" : "flat";
+      b.annex = HS(b, 8) < 0.3;
+    });
+    const OFFICE_WALLS = ["#f2c38f", "#9fc6dd", "#a9d3b0", "#e9a99b", "#f3dd8a", "#f1e4c8", "#c7b8e0", "#e6e3dc", "#8fb9c9", "#f0b6a2", "#d9e3a0", "#f6f1e7"];
+    for (const b of flat) {
+      const r = HS(b, 11);
+      b[4] = r < 0.3 ? 7 + HS(b, 12) * 4 : r < 0.85 ? 12 + HS(b, 12) * 9 : 23 + HS(b, 12) * 10; // low, mid and a few tall blocks
+      if (b[10] !== "glass") b[7] = pick(OFFICE_WALLS, HS(b, 13));
+      if (b[10] === "office") b[10] = pick(["office", "strip", "balc", "band"], HS(b, 14));
+      b.setback = b[10] !== "glass" && b[10] !== "podium" && (b[4] as number) > 11 && HS(b, 15) < 0.35;
+    }
+    let lit = 3;
+    const litRnd = () => ((lit = (lit * 16807) % 2147483647) / 2147483647);
+    const tex = (draw: (g: CanvasRenderingContext2D) => void, rx = 2, ry = 2) => {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      draw(c.getContext("2d")!);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      return t;
+    };
+    const LIT = 0.5;
+    type Win = (lit: boolean) => THREE.Texture;
+    const winGrid: Win = (on) => tex((g) => { g.fillStyle = on ? "#000" : "#fff"; g.fillRect(0, 0, 64, 64); for (let y = 4; y < 64; y += 16) for (let x = 4; x < 64; x += 12) { g.fillStyle = on ? (litRnd() < LIT ? "#ffcf7a" : "#000") : "#4f5b66"; g.fillRect(x, y, 6, 8); } });
+    const winBand: Win = (on) => tex((g) => { g.fillStyle = on ? "#000" : "#fff"; g.fillRect(0, 0, 64, 64); for (let y = 6; y < 64; y += 16) { g.fillStyle = on ? (litRnd() < LIT ? "#ffd58a" : "#120d05") : "#3d5866"; g.fillRect(0, y, 64, 7); } }, 1, 2);
+    const winGlass: Win = (on) => tex((g) => { g.fillStyle = on ? "#1a1206" : "#2f6670"; g.fillRect(0, 0, 64, 64); g.fillStyle = on ? "#000" : "#d8e4e6"; for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 2, 64); for (let y = 0; y < 64; y += 16) g.fillRect(0, y, 64, 2); if (on) for (let y = 2; y < 64; y += 16) for (let x = 2; x < 64; x += 16) if (litRnd() < LIT) { g.fillStyle = "#ffcf80"; g.fillRect(x, y, 14, 14); } }, 2, 2);
+    const winStrip: Win = (on) => tex((g) => { g.fillStyle = on ? "#000" : "#fff"; g.fillRect(0, 0, 64, 64); for (let x = 5; x < 64; x += 16) { g.fillStyle = on ? (litRnd() < LIT ? "#ffd58a" : "#120d05") : "#46606c"; g.fillRect(x, 2, 7, 60); } }, 2, 1);
+    const winBalc: Win = (on) => tex((g) => { g.fillStyle = on ? "#000" : "#fff"; g.fillRect(0, 0, 64, 64); for (let y = 4; y < 64; y += 16) { for (let x = 4; x < 64; x += 20) { g.fillStyle = on ? (litRnd() < LIT ? "#ffcf7a" : "#000") : "#3f5560"; g.fillRect(x, y, 12, 9); } if (!on) { g.fillStyle = "#c9c2b6"; g.fillRect(0, y + 10, 64, 3); } } });
+    const winHouse: Win = (on) => tex((g) => { g.fillStyle = on ? "#000" : "#fff"; g.fillRect(0, 0, 64, 64); for (const y of [8, 38]) for (const x of [8, 28, 48]) { if (on) { g.fillStyle = litRnd() < 0.6 ? "#ffc36e" : "#000"; g.fillRect(x, y, 9, 16); continue; } g.fillStyle = "#ffffff"; g.fillRect(x - 2, y - 2, 13, 20); g.fillStyle = "#2b3a44"; g.fillRect(x, y, 9, 16); g.fillStyle = ["#2f7d6b", "#3c6ea0", "#8a3b2c"][(x + y) % 3]; g.fillRect(x - 4, y, 3, 16); g.fillRect(x + 10, y, 3, 16); } }, 1, 1);
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    box.translate(0, 0.5, 0);
+    const wallMat = (t: Win) => new THREE.MeshStandardMaterial({ roughness: 0.85, map: t(false), emissive: "#ffffff", emissiveMap: t(true), emissiveIntensity: 0.45 });
+    const S = (k: string) => flat.filter((b) => b[10] === k);
+    const n = (v: unknown) => v as number;
+    const placeBox = (sxF: number, szF: number, hF: (b: Item) => number, y0F: (b: Item) => number = () => 0) => (b: Item, d: THREE.Object3D) => {
+      d.position.set(n(b[0]), n(b[9]) * EX + y0F(b), n(b[1]));
+      d.rotation.set(0, n(b[5]), 0);
+      d.scale.set(n(b[2]) * sxF, hF(b), n(b[3]) * szF);
+      return b[7] as string;
+    };
+    this.inst(box, wallMat(winHouse), hip, placeBox(1, 1, (b) => n(b[4])));
+    this.inst(box, wallMat(winGrid), S("office"), placeBox(1, 1, (b) => n(b[4])));
+    this.inst(box, wallMat(winBand), S("band"), placeBox(1, 1, (b) => n(b[4])));
+    this.inst(box, wallMat(winStrip), S("strip"), placeBox(1, 1, (b) => n(b[4])));
+    this.inst(box, wallMat(winBalc), S("balc"), placeBox(1, 1, (b) => n(b[4])));
+    const setb = flat.filter((b) => b.setback);
+    this.inst(box, wallMat(winGrid), setb, (b, d) => { d.position.set(n(b[0]), n(b[9]) * EX + n(b[4]), n(b[1])); d.rotation.set(0, n(b[5]), 0); d.scale.set(n(b[2]) * 0.66, 6.6, n(b[3]) * 0.66); return b[7] as string; });
+    const glassMat = new THREE.MeshPhysicalMaterial({ roughness: 0.15, metalness: 0.35, map: winGlass(false), emissive: "#ffffff", emissiveMap: winGlass(true), emissiveIntensity: 0.7, envMapIntensity: 1.4 });
+    this.inst(box, glassMat, S("glass"), (b, d) => { d.position.set(n(b[0]), n(b[9]) * EX, n(b[1])); d.rotation.set(0, n(b[5]), 0); d.scale.set(n(b[2]), n(b[4]), n(b[3])); });
+    // podium and tower (the podium's footprint is the one the flood rules read: footprintOf)
+    this.inst(box, wallMat(winBand), S("podium"), (b, d) => { d.position.set(n(b[0]), n(b[9]) * EX, n(b[1])); d.rotation.set(0, n(b[5]), 0); d.scale.set(n(b[2]) * 1.12, 7.5, n(b[3]) * 1.12); return b[7] as string; });
+    this.inst(box, wallMat(winGrid), S("podium"), placeBox(0.72, 0.72, (b) => n(b[4]) + 4, () => 7.5));
+    const roofGeo = new THREE.ConeGeometry(0.75, 1, 4, 1);
+    roofGeo.rotateY(Math.PI / 4);
+    roofGeo.translate(0, 0.5, 0);
+    const white = new THREE.MeshStandardMaterial({ color: "#f3efe6", roughness: 0.7 });
+    const local = (b: Item, d: THREE.Object3D, lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, ry = 0) => {
+      const c = Math.cos(n(b[5]));
+      const s = Math.sin(n(b[5]));
+      d.position.set(n(b[0]) + lx * c + lz * s, n(b[9]) * EX + ly, n(b[1]) - lx * s + lz * c);
+      d.rotation.set(0, n(b[5]) + ry, 0);
+      d.scale.set(sx, sy, sz);
+    };
+    const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+    this.inst(roofGeo, roofMat, hip.filter((b) => b.roof === "hip"), (b, d) => { local(b, d, 0, n(b[4]), 0, n(b[2]) * 1.02, Math.min(n(b[2]), n(b[3])) * 0.36, n(b[3]) * 1.02); return b[8] as string; });
+    const gable = new THREE.BufferGeometry();
+    gable.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, -0.5, 0.5, 0, -0.5, 0, 1, -0.5, -0.5, 0, 0.5, 0, 1, 0.5, 0.5, 0, 0.5, -0.5, 0, -0.5, 0, 1, -0.5, 0, 1, 0.5, -0.5, 0, -0.5, 0, 1, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, 0, 1, 0.5, 0.5, 0, -0.5, 0, 1, 0.5, 0, 1, -0.5], 3));
+    gable.computeVertexNormals();
+    this.inst(gable, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), hip.filter((b) => b.roof === "gable"), (b, d) => { const along = n(b[3]) > n(b[2]); local(b, d, 0, n(b[4]), 0, (along ? n(b[2]) : n(b[3])) * 1.08, Math.min(n(b[2]), n(b[3])) * 0.42, (along ? n(b[3]) : n(b[2])) * 1.06, along ? 0 : Math.PI / 2); return b[8] as string; });
+    this.inst(box, new THREE.MeshStandardMaterial({ color: "#d9cfbe", roughness: 0.9 }), hip.filter((b) => b.roof === "flat"), (b, d) => local(b, d, 0, n(b[4]), 0, n(b[2]) * 1.03, 0.9, n(b[3]) * 1.03));
+    const ann = hip.filter((b) => b.annex);
+    this.inst(box, wallMat(winHouse), ann, (b, d) => { local(b, d, n(b[2]) * 0.62, 0, n(b[3]) * 0.1, n(b[2]) * 0.55, n(b[4]) * 0.62, n(b[3]) * 0.7); return pick(HOUSE_WALLS, HS(b, 9)); });
+    this.inst(roofGeo, roofMat, ann, (b, d) => { local(b, d, n(b[2]) * 0.62, n(b[4]) * 0.62, n(b[3]) * 0.1, n(b[2]) * 0.58, n(b[2]) * 0.2, n(b[3]) * 0.74); return b[8] as string; });
+    // white cornice under the roof, and the balcão: a balcony slab with a railing on the street face
+    this.inst(box, white, hip, (b, d) => local(b, d, 0, n(b[4]) - 0.35, 0, n(b[2]) * 1.05, 0.35, n(b[3]) * 1.05));
+    const balc = hip.filter((b) => n(b[4]) > 6 && HS(b, 10) < 0.6);
+    this.inst(box, white, balc, (b, d) => local(b, d, 0, n(b[4]) * 0.52, n(b[3]) / 2 + 0.55, n(b[2]) * 0.6, 0.22, 1.1));
+    this.inst(box, new THREE.MeshStandardMaterial({ color: "#2a2d30", roughness: 0.5, metalness: 0.4 }), balc, (b, d) => local(b, d, 0, n(b[4]) * 0.52 + 0.22, n(b[3]) / 2 + 1.08, n(b[2]) * 0.6, 0.85, 0.06));
+    const tops = flat.map((b) => (b[10] === "podium" ? [b[0], b[1], n(b[2]) * 0.72, n(b[3]) * 0.72, n(b[4]) + 11.5, b[5], b[6], b[7], b[8], b[9], b[10]] : b.setback ? [b[0], b[1], n(b[2]) * 0.66, n(b[3]) * 0.66, n(b[4]) + 6.6, b[5], b[6], b[7], b[8], b[9], b[10]] : b) as Item);
+    this.inst(box, new THREE.MeshStandardMaterial({ roughness: 0.9 }), tops, (b, d) => { d.position.set(n(b[0]), n(b[9]) * EX + n(b[4]), n(b[1])); d.rotation.set(0, n(b[5]), 0); d.scale.set(n(b[2]) * 0.94, 0.6, n(b[3]) * 0.94); return b[8] as string; });
+    this.inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: "#cfd2d4", roughness: 0.7 }), tops, (b, d) => { d.position.set(n(b[0]) + n(b[2]) * 0.2, n(b[9]) * EX + n(b[4]) + 1.6, n(b[1]) - n(b[3]) * 0.15); d.rotation.set(0, n(b[5]), 0); d.scale.set(4, 2.6, 4); });
+    // Patto landmarks: the State Central Library (glass behind white fins) and the State Museum, the former EDC complex
+    const landmarks = (this.data as unknown as { landmarks?: [number, number, number, number, number, number, string, number][] }).landmarks ?? [];
+    for (const [x, z, w, dd, ht, rot, name, gh] of landmarks) {
+      const grp = new THREE.Group();
+      grp.position.set(x, gh * EX, z);
+      grp.rotation.y = rot;
+      if (name === "library") {
+        const body = new THREE.Mesh(box, glassMat);
+        body.scale.set(w, ht, dd);
+        grp.add(body);
+        const fin = new THREE.BoxGeometry(0.7, ht + 1.5, 1.2);
+        fin.translate(0, (ht + 1.5) / 2, 0);
+        const count = Math.floor(w / 6) * 2;
+        const fins = new THREE.InstancedMesh(fin, white, count);
+        let k = 0;
+        const dm = new THREE.Object3D();
+        for (let i = 0; i < Math.floor(w / 6); i++)
+          for (const sgn of [-1, 1]) {
+            dm.position.set(-w / 2 + 3 + i * 6, 0, sgn * (dd / 2 + 0.6));
+            dm.updateMatrix();
+            fins.setMatrixAt(k++, dm.matrix);
+          }
+        grp.add(fins);
+        const cap = new THREE.Mesh(box, white);
+        cap.scale.set(w + 6, 1.4, dd + 6);
+        cap.position.y = ht;
+        grp.add(cap);
+        const base = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: "#d9d2c3" }));
+        base.scale.set(w + 10, 1.2, dd + 10);
+        grp.add(base);
+      } else {
+        const m = wallMat(winBand);
+        m.color.set("#e6d8bf");
+        const a = new THREE.Mesh(box, m);
+        a.scale.set(w, ht, dd * 0.42);
+        a.position.z = -dd * 0.29;
+        grp.add(a);
+        const b = new THREE.Mesh(box, m);
+        b.scale.set(w, ht, dd * 0.42);
+        b.position.z = dd * 0.29;
+        grp.add(b);
+        const c = new THREE.Mesh(box, white);
+        c.scale.set(w * 0.3, ht + 3, dd);
+        grp.add(c);
+      }
+      grp.traverse((o) => { o.castShadow = !this.lite; o.receiveShadow = !this.lite; });
+      this.scene.add(grp);
+    }
+  }
+
+  private buildNature(): void {
+    const { data } = this;
+    const hAt = (x: number, z: number) => this.hAt(x, z);
+    const blob = new THREE.IcosahedronGeometry(1, 1);
+    const mangMat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true });
+    const MG = ["#23401f", "#2c4f26", "#1d3a1c", "#355a2b", "#2a4a22"];
+    type M = [number, number, number];
+    const mangroves = (data as unknown as { mangroves: M[] }).mangroves.filter((_, i) => !this.lite || i % 2 === 0);
+    this.inst(blob, mangMat, mangroves, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.7) * EX, m[1]); d.rotation.set(0, m[0], 0); d.scale.set(m[2] * 1.5, m[2] * 0.9, m[2] * 1.4); return MG[Math.floor(m[0] * 7 + m[1]) % MG.length]; });
+    const scrub = (data as unknown as { scrub: M[] }).scrub;
+    this.inst(blob, mangMat, scrub, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.4) * EX, m[1]); d.scale.set(m[2], m[2] * 0.6, m[2]); return "#566b3a"; });
+    type T = [number, number, number, number, number];
+    const trees = (data as unknown as { trees: T[] }).trees.filter((_, i) => !this.lite || i % 2 === 0);
+    const canopy = trees.filter((t) => t[3] === 0);
+    const palms = trees.filter((t) => t[3] === 1);
+    const trunk = new THREE.CylinderGeometry(0.18, 0.28, 1, 5);
+    trunk.translate(0, 0.5, 0);
+    this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), canopy, (t, d) => { d.position.set(t[0], t[4] * EX + t[2] * 1.3, t[1]); d.scale.set(t[2], t[2] * 0.8, t[2]); return ["#3f6b2e", "#4d7a35", "#36602a", "#56823c"][Math.floor(t[0]) % 4]; });
+    this.inst(trunk, new THREE.MeshStandardMaterial({ color: "#7b6a55" }), palms, (t, d) => { d.position.set(t[0], t[4] * EX, t[1]); d.rotation.set(0.12 * Math.sin(t[0]), 0, 0.12 * Math.cos(t[1])); d.scale.set(1, t[2] * 3.2, 1); });
+    const frond = new THREE.ConeGeometry(1, 0.6, 7, 1, true);
+    frond.rotateX(Math.PI);
+    frond.translate(0, 0.2, 0);
+    this.inst(frond, new THREE.MeshStandardMaterial({ color: "#4f7d2f", side: THREE.DoubleSide, flatShading: true }), palms, (t, d) => { d.position.set(t[0], t[4] * EX + t[2] * 3.2, t[1]); d.scale.set(t[2] * 1.1, t[2] * 0.9, t[2] * 1.1); });
+  }
+
+  private buildStreets(): void {
+    type Car = [number, number, number, string, number, number];
+    const all = (this.data as unknown as { cars: Car[] }).cars;
+    const carGeo = mergeGeometries([new THREE.BoxGeometry(4.3, 1.0, 1.8).translate(0, 0.75, 0), new THREE.BoxGeometry(2.4, 0.7, 1.6).translate(-0.2, 1.55, 0)]);
+    const cars = all.filter((c) => !c[5]);
+    const buses = all.filter((c) => c[5]);
+    this.inst(carGeo, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.4 }), cars, (c, d) => { d.position.set(c[0], c[4] * EX, c[1]); d.rotation.set(0, -c[2], 0); return c[3]; });
+    this.inst(new THREE.BoxGeometry(9, 3, 2.5).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ roughness: 0.5 }), buses, (c, d) => { d.position.set(c[0], c[4] * EX, c[1]); d.rotation.set(0, -c[2], 0); return ["#2f6fb5", "#e8e2d0", "#c8312a"][Math.floor(c[0]) % 3]; });
+    this.inst(new THREE.SphereGeometry(0.35, 6, 4), new THREE.MeshBasicMaterial({ color: "#fff3c4" }), cars, (c, d) => { d.position.set(c[0] + Math.cos(-c[2]) * 2.3, c[4] * EX + 0.8, c[1] + Math.sin(-c[2]) * 2.3); });
+  }
+
+  private buildFesta(): void {
+    const { data } = this;
+    const hAt = (x: number, z: number) => this.hAt(x, z);
+    const F = data.fest;
+    const fy = F.h * EX;
+    const T0 = F.tri.map((p) => [F.centre[0] + (p[0] - F.centre[0]) * 1.25, F.centre[1] + (p[1] - F.centre[1]) * 1.25]);
+    this.setCrowd(null);
+    type Stall = [number, number, number, string];
+    const stalls = (data as unknown as { stalls: Stall[] }).stalls;
+    const stallBody = new THREE.BoxGeometry(3.2, 2.2, 2.4);
+    stallBody.translate(0, 1.1, 0);
+    this.inst(stallBody, new THREE.MeshStandardMaterial({ color: "#f4efe4", roughness: 0.9 }), stalls, (s, d) => { d.position.set(s[0], fy, s[1]); d.rotation.set(0, -s[2], 0); });
+    const stripe = (() => {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 8;
+      const g = c.getContext("2d")!;
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = i % 2 ? "#ffffff" : "#bbbbbb";
+        g.fillRect(i * 8, 0, 8, 8);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const awn = new THREE.BoxGeometry(3.8, 0.15, 3.0);
+    awn.translate(0, 2.55, 0.2);
+    this.inst(awn, new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.6, emissive: "#331a00", emissiveIntensity: 0.5 }), stalls, (s, d) => { d.position.set(s[0], fy, s[1]); d.rotation.set(-0.12, -s[2], 0); return s[3]; });
+    // wavy stone paving of Patto Plaza under the Festa
+    {
+      const c = document.createElement("canvas");
+      c.width = c.height = 512;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#9d9a94";
+      g.fillRect(0, 0, 512, 512);
+      for (let y = -20; y < 550; y += 13) {
+        g.beginPath();
+        for (let x = 0; x <= 512; x += 4) g.lineTo(x, y + Math.sin(x * 0.04 + y * 0.1) * 7);
+        g.lineWidth = 4.5;
+        g.strokeStyle = y % 26 ? "#7d7a75" : "#b9b6af";
+        g.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      const shape = new THREE.Shape(T0.map((p) => new THREE.Vector2(p[0] - F.centre[0], -(p[1] - F.centre[1]))));
+      const pg = new THREE.ShapeGeometry(shape);
+      pg.rotateX(-Math.PI / 2);
+      const uv = pg.attributes.uv;
+      const pp = pg.attributes.position;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, pp.getX(i) / 25, pp.getZ(i) / 25);
+      const pm = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+      pm.position.set(F.centre[0], fy + 0.08, F.centre[1]);
+      pm.receiveShadow = !this.lite;
+      this.scene.add(pm);
+    }
+    // stage
+    const st = F.stage;
+    const stage = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 7), new THREE.MeshStandardMaterial({ color: "#2a2433" }));
+    deck.position.y = 0.6;
+    deck.castShadow = !this.lite;
+    stage.add(deck);
+    const truss = new THREE.MeshStandardMaterial({ color: "#9aa0a6", metalness: 0.6, roughness: 0.4 });
+    [[-5.8, -3.3], [5.8, -3.3], [-5.8, 3.3], [5.8, 3.3]].forEach(([x, z]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.35, 7, 0.35), truss); m.position.set(x, 3.5, z); stage.add(m); });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.4, 7.4), truss);
+    roof.position.y = 7;
+    stage.add(roof);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.2), new THREE.MeshBasicMaterial({ color: "#ff4fa3" }));
+    screen.position.set(0, 4.6, -3.2);
+    stage.add(screen);
+    stage.position.set(st[0], fy, st[1]);
+    stage.lookAt(F.centre[0], fy, F.centre[1]);
+    this.scene.add(stage);
+    // the red sculpture of Patto Plaza
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(5, 0.35, 8, 24, Math.PI), new THREE.MeshStandardMaterial({ color: "#c62a22", roughness: 0.4, metalness: 0.3 }));
+    arc.position.set(F.tri[0][0] - 8, fy, F.tri[0][1] + 6);
+    arc.rotation.y = 0.6;
+    arc.castShadow = !this.lite;
+    this.scene.add(arc);
+    const arc2 = arc.clone();
+    arc2.scale.setScalar(0.7);
+    arc2.rotation.y = 1.4;
+    this.scene.add(arc2);
+    // skate bowl
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(7, 5, 1.5, 24, 1, true), new THREE.MeshStandardMaterial({ color: "#b8b5ad", side: THREE.DoubleSide, roughness: 0.6 }));
+    bowl.position.set(F.tri[2][0] + 10, fy - 0.6, F.tri[2][1] - 14);
+    this.scene.add(bowl);
+    // bunting and string lights criss crossing the triangle
+    const T = F.tri;
+    const strings: [number, number][][] = [];
+    for (let k = 0; k < 9; k++) {
+      const a = T[k % 3];
+      const b = T[(k + 1) % 3];
+      const c = T[(k + 2) % 3];
+      const t = (k + 1) / 10;
+      strings.push([[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], [c[0] + (b[0] - c[0]) * (1 - t), c[1] + (b[1] - c[1]) * (1 - t)]]);
+    }
+    const flagGeo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-0.3, 0, 0, 0.3, 0, 0, 0, -0.55, 0], 3));
+    flagGeo.computeVertexNormals();
+    const flags: number[][] = [];
+    const bulbs: number[][] = [];
+    const FLAGC = ["#e63946", "#f4a261", "#2a9d8f", "#e9c46a", "#3a86ff", "#ff70a6"];
+    strings.forEach(([a, b], si) => {
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.1);
+      for (let i = 1; i < n; i++) {
+        const t = i / n;
+        const sag = Math.sin(t * Math.PI) * 1.4;
+        const p = [a[0] + (b[0] - a[0]) * t, fy + 7.5 - sag, a[1] + (b[1] - a[1]) * t, Math.atan2(b[1] - a[1], b[0] - a[0])];
+        (si % 2 ? bulbs : flags).push(p);
+        if (si % 2 === 0 && i % 2 === 0) bulbs.push([p[0], p[1] + 0.25, p[2], p[3]]);
+      }
+    });
+    this.inst(flagGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 }), flags, (f, d) => { d.position.set(f[0], f[1], f[2]); d.rotation.set(0, -f[3], 0); return FLAGC[Math.floor(f[0] * 3) % 6]; });
+    const bulbMesh = this.inst(new THREE.SphereGeometry(0.16, 6, 4), new THREE.MeshBasicMaterial({ color: "#ffd27a" }), bulbs, (b, d) => { d.position.set(b[0], b[1], b[2]); });
+    bulbMesh.castShadow = false;
+    this.inst(new THREE.CylinderGeometry(0.12, 0.12, 8, 5).translate(0, 4, 0), truss, T, (p, d) => { d.position.set(p[0], fy, p[1]); });
+    const warm: [number, number, number, number][] = [[F.centre[0], F.centre[1], 3.2, 60], [st[0], st[1], 5, 45], [T[0][0], T[0][1], 1.6, 35], [T[1][0], T[1][1], 1.6, 35], [T[2][0], T[2][1], 1.6, 35]];
+    warm.forEach(([x, z, i, d], k) => { const l = new THREE.PointLight(k === 1 ? "#ff6fb5" : "#ffc46b", i * 120, d * 2, 1.6); l.position.set(x, fy + 6, z); this.scene.add(l); });
+    ["#4fc3ff", "#ff4fa3", "#ffe14f"].forEach((c, k) => { const s = new THREE.SpotLight(c, 1500, 70, 0.35, 0.6, 1.4); s.position.set(st[0] + (k - 1) * 4, fy + 9, st[1]); s.target.position.set(F.centre[0] + (k - 1) * 6, fy, F.centre[1]); this.scene.add(s, s.target); });
+    // street lamps glow along the promenade
+    const lampGeo = new THREE.SphereGeometry(0.3, 6, 4);
+    const lampMat = new THREE.MeshBasicMaterial({ color: "#ffe0a0" });
+    const lamps = data.tiles.filter((t, k) => t[2] === "plaza" && k % 3 === 0);
+    this.inst(lampGeo, lampMat, lamps, (t, d) => { d.position.set(t[0], hAt(t[0], t[1]) * EX + 5, t[1]); }).castShadow = false;
+    // a poder (the bread seller) on his cycle on the promenade, facing the Festa
+    const poder = new THREE.Group();
+    const wheelM = new THREE.MeshStandardMaterial({ color: "#111" });
+    [-0.55, 0.55].forEach((x) => { const w = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.04, 6, 16), wheelM); w.position.set(x, 0.36, 0); poder.add(w); });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: "#1b3d8f" }));
+    frame.position.y = 0.62;
+    poder.add(frame);
+    const rider = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.85, 6), new THREE.MeshStandardMaterial({ color: "#f2f2f2" }));
+    rider.position.set(-0.1, 1.2, 0);
+    poder.add(rider);
+    const rh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshStandardMaterial({ color: "#4a3020" }));
+    rh.position.set(-0.08, 1.75, 0);
+    poder.add(rh);
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.32, 10), new THREE.MeshStandardMaterial({ color: "#a8743e" }));
+    basket.position.set(-0.85, 0.85, 0);
+    poder.add(basket);
+    const px = F.centre[0] - 38;
+    const pz = F.centre[1] + 30;
+    poder.position.set(px, hAt(px, pz) * EX, pz);
+    poder.rotation.y = 0.9;
+    poder.scale.setScalar(1.5);
+    this.scene.add(poder);
+  }
+
+  /**
+   * The Festa crowd and the people on the promenade. `wet` (a depth field) clears everyone standing in more than 5 cm
+   * of water: a flooded Festa has no crowd. Null puts everyone back.
+   */
+  setCrowd(wet: Float32Array | null): void {
+    type P = [number, number, number, string, number, number];
+    const { W, H, PX, PZ } = this.data;
+    const all = (this.data as unknown as { people: P[] }).people.filter((_, i) => !this.lite || i % 2 === 0);
+    const depthAt = (p: P) => (wet ? wet[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] : 0);
+    const people = all.filter((p) => depthAt(p) <= 0.05);
+    if (this.crowd) {
+      this.scene.remove(this.crowd);
+      this.crowd.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
+    const group = new THREE.Group();
+    this.crowd = group;
+    this.scene.add(group);
+    const SKIN = ["#5a3a28", "#3b2619", "#7a5236", "#8a6142", "#4a2f20"];
+    const PANTS = ["#1f2a44", "#2b2b2b", "#4a4a52", "#30405e", "#5b4a3a", "#ececec"];
+    const hAt = (x: number, z: number) => this.hAt(x, z);
+    const base = new THREE.Matrix4();
+    const loc = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const v = new THREE.Vector3();
+    const s = new THREE.Vector3();
+    const part = (p: P, dx: number, dy: number, dz: number, rx: number, rz: number, sx: number, sy: number, sz: number, out: THREE.Matrix4) => {
+      const sway = p[4] ? 0.22 * Math.sin(p[2] * 7) : 0;
+      base.compose(v.set(p[0], hAt(p[0], p[1]) * EX, p[1]), q.setFromEuler(e.set(0, p[2], sway)), s.setScalar(p[5] / 1.75));
+      loc.compose(new THREE.Vector3(dx, dy, dz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz));
+      out.multiplyMatrices(base, loc);
+    };
+    const parts = <T,>(geometry: THREE.BufferGeometry, list: T[], fn: (it: T, m: THREE.Matrix4) => string) => {
+      const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.8 }), Math.max(1, list.length));
+      mesh.count = list.length;
+      const m = new THREE.Matrix4();
+      const c = new THREE.Color();
+      list.forEach((it, i) => { const col = fn(it, m); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(col)); });
+      mesh.castShadow = !this.lite;
+      group.add(mesh);
+    };
+    const unitBox = new THREE.BoxGeometry(1, 1, 1);
+    unitBox.translate(0, 0.5, 0);
+    const legGeo = new THREE.CylinderGeometry(0.07, 0.06, 1, 5);
+    legGeo.translate(0, -0.5, 0);
+    const armGeo = new THREE.CylinderGeometry(0.05, 0.045, 1, 5);
+    armGeo.translate(0, -0.5, 0);
+    const L2: [P, number][] = people.flatMap((p) => [[p, -1], [p, 1]] as [P, number][]);
+    parts(legGeo, L2, ([p, sd], m) => { const step = p[4] ? 0.35 * Math.sin(p[2] * 5 + sd) : 0.08 * sd; part(p, 0.1 * sd, 0.86, 0, step, 0, 1, 0.86, 1, m); return PANTS[Math.floor(p[0] * 7) % PANTS.length]; });
+    parts(unitBox, people, (p, m) => { part(p, 0, 0.84, 0, 0, 0, 0.36, 0.56, 0.22, m); return p[3]; });
+    parts(armGeo, L2, ([p, sd], m) => { const up = p[4] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12; part(p, 0.22 * sd, 1.36, 0, 0, up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    parts(new THREE.SphereGeometry(0.12, 10, 8), people, (p, m) => { part(p, 0, 1.56, 0, 0, 0, 1, 1.1, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    this.dirty = true;
+  }
+
+  private buildBridge(): void {
+    const deckM = new THREE.MeshStandardMaterial({ color: "#c9c6bf", roughness: 0.6 });
+    const land = [1350, 430];
+    const far = [1294, 0];
+    for (const off of [-11, 11]) {
+      const len = Math.hypot(far[0] - land[0], far[1] - land[1]);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(14, 1.6, len), deckM);
+      deck.position.set((land[0] + far[0]) / 2 + off, 24, (land[1] + far[1]) / 2);
+      deck.rotation.y = Math.atan2(far[0] - land[0], far[1] - land[1]);
+      deck.castShadow = !this.lite;
+      this.scene.add(deck);
+      for (let t = 0.05; t < 1; t += 0.07) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(3, 24, 3), deckM);
+        pier.position.set(land[0] + (far[0] - land[0]) * t + off, 12, land[1] + (far[1] - land[1]) * t);
+        this.scene.add(pier);
+      }
+    }
+    [0.45, 0.85].forEach((t) => {
+      const x = land[0] + (far[0] - land[0]) * t;
+      const z = land[1] + (far[1] - land[1]) * t;
+      const pyl = new THREE.Mesh(new THREE.BoxGeometry(4, 95, 4), new THREE.MeshStandardMaterial({ color: "#e9e6df" }));
+      pyl.position.set(x, 47, z);
+      pyl.castShadow = !this.lite;
+      this.scene.add(pyl);
+      const pts: THREE.Vector3[] = [];
+      for (let k = -6; k <= 6; k++) {
+        if (!k) continue;
+        pts.push(new THREE.Vector3(x, 90, z), new THREE.Vector3(x + ((far[0] - land[0]) / 900) * k * 9, 25, z + ((far[1] - land[1]) / 900) * k * 9));
+      }
+      this.scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#f4f2ee" })));
+    });
+  }
+
+  /** The faint hex grid over the play zone (the tiles' edges, from scene.json). */
+  private buildGrid(): void {
+    const grid = (this.data as unknown as { grid: [number, number, number, number, number, number][] }).grid;
+    const v: number[] = [];
+    grid.forEach((s) => v.push(s[0], Math.max(s[4], 0) * EX + 0.6, s[1], s[2], Math.max(s[5], 0) * EX + 0.6, s[3]));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+    this.scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#8fe6d2", transparent: true, opacity: 0.22 })));
+  }
+
+  private hexShape(r: number): THREE.Shape {
+    const sh = new THREE.Shape();
+    for (let i = 0; i <= 6; i++) {
+      const a = (Math.PI / 180) * (60 * i - 30);
+      const x = r * Math.cos(a);
+      const y = r * Math.sin(a);
+      if (i) sh.lineTo(x, y);
+      else sh.moveTo(x, y);
+    }
+    return sh;
+  }
+
+  private tileY(tile: number): number {
+    const t = this.data.tiles[tile];
+    return Math.max(this.hAt(t[0], t[1]), 0) * EX + 0.5;
+  }
+
+  /** The tile under a point on the canvas (client pixels), or -1. */
+  pickTile(clientX: number, clientY: number): number {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    if (d.y >= -1e-4) return -1;
+    let y = 1.5 * EX;
+    let x = 0;
+    let z = 0;
+    for (let k = 0; k < 4; k++) {
+      const t = (y - o.y) / d.y;
+      x = o.x + d.x * t;
+      z = o.z + d.z * t;
+      y = Math.max(this.hAt(x, z), 0) * EX;
+    }
+    let best = -1;
+    let bestD = HR;
+    this.data.tiles.forEach((tt, i) => {
+      const dd = Math.hypot(tt[0] - x, tt[1] - z);
+      if (dd < bestD) {
+        bestD = dd;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** The hover outline on a buildable tile (-1 for none). */
+  setHover(tile: number): void {
+    if (this.hoverMesh) {
+      this.scene.remove(this.hoverMesh);
+      this.hoverMesh.geometry.dispose();
+      this.hoverMesh = null;
+    }
+    if (tile >= 0) {
+      const t = this.data.tiles[tile];
+      const ringS = this.hexShape(HR * 1.0);
+      ringS.holes.push(new THREE.Path(this.hexShape(HR * 0.9).getPoints().reverse()));
+      const ring = new THREE.Mesh(new THREE.ShapeGeometry(ringS), new THREE.MeshBasicMaterial({ color: "#7ff0c8", transparent: true, opacity: 0.85, depthTest: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(t[0], this.tileY(tile) + 0.2, t[1]);
+      ring.renderOrder = 5;
+      this.hoverMesh = ring;
+      this.scene.add(ring);
+    }
+    this.dirty = true;
+  }
+
+  /** The selected tile's yellow hex (screen 4), or none. */
+  setSelected(tile: number): void {
+    if (this.selectMesh) {
+      this.scene.remove(this.selectMesh);
+      this.selectMesh.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.selectMesh = null;
+    }
+    if (tile >= 0) {
+      const t = this.data.tiles[tile];
+      const grp = new THREE.Group();
+      const outer = this.hexShape(HR * 1.12);
+      outer.holes.push(new THREE.Path(this.hexShape(HR * 0.86).getPoints().reverse()));
+      const dark = this.hexShape(HR * 1.18);
+      dark.holes.push(new THREE.Path(this.hexShape(HR * 0.8).getPoints().reverse()));
+      const back = new THREE.Mesh(new THREE.ShapeGeometry(dark), new THREE.MeshBasicMaterial({ color: "#3a2a12", transparent: true, opacity: 0.55, depthTest: false }));
+      const ring = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshBasicMaterial({ color: "#ffd23f", depthTest: false }));
+      const fill = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.86)), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0.18, depthTest: false, depthWrite: false }));
+      for (const [m, order] of [[back, 6], [fill, 7], [ring, 8]] as [THREE.Mesh, number][]) {
+        m.rotation.x = -Math.PI / 2;
+        m.renderOrder = order;
+        grp.add(m);
+      }
+      grp.position.set(t[0], this.tileY(tile) + 0.4, t[1]);
+      this.selectMesh = grp;
+      this.scene.add(grp);
+    }
+    this.dirty = true;
+  }
+
+  /** A ground point on screen, relative to the canvas (pixels), for the main screen's labels. */
+  screenOfPoint(x: number, z: number): { x: number; y: number } {
+    const v = new THREE.Vector3(x, Math.max(this.hAt(x, z), 0) * EX + 6, z).project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (v.z > 1) return { x: -1e4, y: -1e4 };
+    return { x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height };
+  }
+
+  /** The tutorial's glowing tile: a pulsing yellow hex (-1 for none). */
+  setGlow(tile: number): void {
+    if (this.glowMesh) {
+      this.scene.remove(this.glowMesh);
+      this.glowMesh.geometry.dispose();
+      (this.glowMesh.material as THREE.Material).dispose();
+      this.glowMesh = null;
+    }
+    if (tile >= 0) {
+      const t = this.data.tiles[tile];
+      const mat = new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0.45, depthTest: false, depthWrite: false });
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.98)), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(t[0], this.tileY(tile) + 0.3, t[1]);
+      m.renderOrder = 4;
+      this.glowMesh = m;
+      this.scene.add(m);
+      const mesh = m;
+      this.animations.push((now) => {
+        if (this.glowMesh !== mesh) return false;
+        mat.opacity = 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(now / 260));
+        return true;
+      });
+    }
+    this.dirty = true;
+  }
+
+  private glowMesh: THREE.Mesh | null = null;
+
+  /** Looks down at a point from `distance` metres, from the game view's side. */
+  lookAt(x: number, z: number, distance: number): void {
+    const dir = new THREE.Vector3(-520, 640, 760).normalize();
+    this.controls.target.set(x, 0, z);
+    this.camera.position.set(x + dir.x * distance, dir.y * distance, z + dir.z * distance);
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  /** Where a tile is on screen (client pixels), for the build card. */
+  screenOf(tile: number): { x: number; y: number } {
+    const t = this.data.tiles[tile];
+    const v = new THREE.Vector3(t[0], this.tileY(tile), t[1]).project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+  }
+
+  /** Shows a build on its tile, as the viewer draws it. */
+  addBuild(tile: number, kind: ActionKind, grow = true): void {
+    this.removeBuild(tile);
+    const t = this.data.tiles[tile];
+    const grp = new THREE.Group();
+    let seed = 12345 + tile * 7919;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const hAt = (x: number, z: number) => this.hAt(x, z);
+    if (kind === "mangrove") {
+      // restored mangrove bank: young plants on the mud, with bamboo stakes
+      const pts: [number, number, number][] = [];
+      for (let i = 0; i < 46; i++) {
+        const a = rnd() * 6.283;
+        const r = Math.sqrt(rnd()) * HR * 0.85;
+        pts.push([t[0] + Math.cos(a) * r, t[1] + Math.sin(a) * r, 0.9 + rnd() * 0.9]);
+      }
+      this.inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), pts, (p, d) => { d.position.set(p[0], (Math.max(hAt(p[0], p[1]), -0.05) + p[2] * 0.9) * EX, p[1]); d.scale.set(p[2] * 0.9, p[2] * 0.7, p[2] * 0.9); return ["#5fae5a", "#4f9d4e", "#73bf63"][Math.floor(p[0]) % 3]; }, grp);
+      this.inst(new THREE.CylinderGeometry(0.04, 0.05, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#c9b27a" }), pts.filter((_, i) => i % 2 === 0), (p, d) => { d.position.set(p[0] + 0.5, Math.max(hAt(p[0], p[1]), -0.05) * EX, p[1]); d.scale.set(1, 2.4, 1); }, grp);
+    } else if (kind === "khazan") {
+      // an earth bund round the field, water held inside, and a mano (sluice gate) facing the creek
+      const gh = hAt(t[0], t[1]) * EX;
+      const inner = new THREE.Group();
+      inner.position.set(t[0], gh, t[1]);
+      const ring = new THREE.Shape();
+      this.hexShape(HR).getPoints().forEach((p, i) => (i ? ring.lineTo(p.x, p.y) : ring.moveTo(p.x, p.y)));
+      ring.holes.push(new THREE.Path(this.hexShape(HR * 0.82).getPoints().reverse()));
+      const bund = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 2.2, bevelEnabled: true, bevelSize: 0.8, bevelThickness: 0.6, bevelSegments: 2 }), new THREE.MeshStandardMaterial({ color: "#7c6a48", roughness: 1 }));
+      bund.rotation.x = -Math.PI / 2;
+      inner.add(bund);
+      const pond = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.84)), new THREE.MeshPhysicalMaterial({ color: "#2f6a6a", roughness: 0.08, envMapIntensity: 1.5, clearcoat: 0.5 }));
+      pond.rotation.x = -Math.PI / 2;
+      pond.position.y = 1.2;
+      inner.add(pond);
+      const gate = new THREE.Group();
+      const conc = new THREE.MeshStandardMaterial({ color: "#c8c3b8", roughness: 0.8 });
+      [-1.4, 1.4].forEach((x) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.6, 1.6), conc); p.position.set(x, 1.8, 0); gate.add(p); });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.5, 1.6), conc);
+      beam.position.y = 3.7;
+      gate.add(beam);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.2, 0.25), new THREE.MeshStandardMaterial({ color: "#5a3d2a", roughness: 0.9 }));
+      panel.position.y = 1.4;
+      gate.add(panel);
+      const [cx, cz] = this.nearestCreek(t[0], t[1]);
+      const ang = Math.atan2(cx - t[0], cz - t[1]);
+      gate.position.set(Math.sin(ang) * HR * 0.92, 0, Math.cos(ang) * HR * 0.92);
+      gate.rotation.y = ang;
+      gate.scale.setScalar(1.6);
+      inner.add(gate);
+      grp.add(inner);
+    } else {
+      // desilting: the darker cleared creek, and a small dredger with its grab over the water and silt piled on the bank
+      const cleared = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.95)), new THREE.MeshBasicMaterial({ color: "#06202c", transparent: true, opacity: 0.38, depthWrite: false }));
+      cleared.rotation.x = -Math.PI / 2;
+      cleared.position.set(t[0], -0.05 * EX + 0.08, t[1]);
+      grp.add(cleared);
+      const dir = this.creekDirection(t[0], t[1]);
+      const boat = new THREE.Group();
+      boat.position.set(t[0], 0, t[1]);
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 12), new THREE.MeshStandardMaterial({ color: "#2f5d73", roughness: 0.6 }));
+      hull.position.y = 0.4;
+      boat.add(hull);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(3, 2.4, 3), new THREE.MeshStandardMaterial({ color: "#e8b13a", roughness: 0.5 }));
+      cab.position.set(0, 2.2, 2.5);
+      boat.add(cab);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 9), new THREE.MeshStandardMaterial({ color: "#e8b13a" }));
+      arm.position.set(0, 4.2, -3.5);
+      arm.rotation.x = -0.35;
+      boat.add(arm);
+      const grab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), new THREE.MeshStandardMaterial({ color: "#3a3a3a", metalness: 0.5 }));
+      grab.position.set(0, 1.4, -8);
+      boat.add(grab);
+      boat.rotation.y = dir;
+      grp.add(boat);
+      const side = [Math.cos(dir), -Math.sin(dir)];
+      const heaps = [0, 1, 2].map((i) => [t[0] - side[0] * 22 + Math.sin(dir) * (i - 1) * 6, t[1] - side[1] * 22 + Math.cos(dir) * (i - 1) * 6, 2.2 + i * 0.4]);
+      this.inst(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#5b4a35", roughness: 1 }), heaps, (h, d) => { d.position.set(h[0], Math.max(hAt(h[0], h[1]), 0) * EX, h[1]); d.scale.set(h[2] * 1.6, h[2] * 0.6, h[2] * 1.3); }, grp);
+    }
+    grp.traverse((o) => { o.castShadow = !this.lite; o.receiveShadow = !this.lite; });
+    // a build grows in over half a second
+    if (grow) {
+      grp.scale.set(1, 0.01, 1);
+      const start = performance.now();
+      this.animations.push((now) => {
+        const k = Math.min(1, (now - start) / 500);
+        grp.scale.set(1, 0.01 + 0.99 * (1 - Math.pow(1 - k, 3)), 1);
+        return k < 1;
+      });
+    }
+    this.builds.set(tile, grp);
+    this.scene.add(grp);
+    this.dirty = true;
+  }
+
+  removeBuild(tile: number): void {
+    const g = this.builds.get(tile);
+    if (!g) return;
+    this.scene.remove(g);
+    g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    this.builds.delete(tile);
+    this.dirty = true;
+  }
+
+  clearBuilds(): void {
+    for (const tile of [...this.builds.keys()]) this.removeBuild(tile);
+  }
+
+  /** Hides or shows every build (for the "With nothing built" picture). */
+  setBuildsVisible(on: boolean): void {
+    for (const g of this.builds.values()) g.visible = on;
+    this.dirty = true;
+  }
+
+  private nearestCreek(x: number, z: number): [number, number] {
+    let best: [number, number] = [x, z];
+    let bd = Infinity;
+    const c = this.data.creek;
+    for (let k = 0; k + 1 < c.length; k++) {
+      const [ax, az] = c[k];
+      const [bx, bz] = c[k + 1];
+      const vx = bx - ax;
+      const vz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+      const px = ax + t * vx;
+      const pz = az + t * vz;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bd) {
+        bd = d;
+        best = [px, pz];
+      }
+    }
+    return best;
+  }
+
+  private creekDirection(x: number, z: number): number {
+    const c = this.data.creek;
+    let bk = 0;
+    let bd = Infinity;
+    for (let k = 0; k + 1 < c.length; k++) {
+      const d = Math.hypot((c[k][0] + c[k + 1][0]) / 2 - x, (c[k][1] + c[k + 1][1]) / 2 - z);
+      if (d < bd) {
+        bd = d;
+        bk = k;
+      }
+    }
+    return Math.atan2(c[bk + 1][0] - c[bk][0], c[bk + 1][1] - c[bk][1]);
+  }
+
+  /**
+   * The flood water from the core's depth field, as the viewer draws it: deeper is darker blue, the edge a pale silty
+   * line. `rise` (0 to 1) is how far up it has come. Null clears it.
+   */
+  setFlood(depth: Float32Array | null, rise = 1): void {
+    if (this.floodMesh) {
+      this.scene.remove(this.floodMesh);
+      this.floodMesh.geometry.dispose();
+      (this.floodMesh.material as THREE.Material).dispose();
+      this.floodMesh = null;
+    }
+    this.dirty = true;
+    if (!depth) return;
+    const { W, H, PX, PZ } = this.data;
+    const heights = this.heights;
+    const st = 2;
+    const nx = Math.floor((W - 1) / st) + 1;
+    const nz = Math.floor((H - 1) / st) + 1;
+    const pos = new Float32Array(nx * nz * 3);
+    const colr = new Float32Array(nx * nz * 3);
+    const wet = new Uint8Array(nx * nz);
+    const hv = new Float32Array(nx * nz);
+    const dv = new Float32Array(nx * nz);
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const g = j * st * W + i * st;
+        const k = j * nx + i;
+        dv[k] = depth[g];
+        hv[k] = heights[g];
+        wet[k] = depth[g] > 0.03 ? 1 : 0;
+      }
+    const deep = new THREE.Color("#2a6fa8");
+    const mid = new THREE.Color("#4fa8d6");
+    const silt = new THREE.Color("#bfe6f5");
+    const cc = new THREE.Color();
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        const d = dv[k];
+        pos[k * 3] = i * st * PX;
+        pos[k * 3 + 2] = j * st * PZ;
+        if (d < 0.25) cc.copy(silt).lerp(mid, d / 0.25);
+        else cc.copy(mid).lerp(deep, Math.min(1, (d - 0.25) / 1.2));
+        colr[k * 3] = cc.r;
+        colr[k * 3 + 1] = cc.g;
+        colr[k * 3 + 2] = cc.b;
+      }
+    const idx: number[] = [];
+    for (let j = 0; j < nz - 1; j++)
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i;
+        const b = a + 1;
+        const c = a + nx;
+        const d = c + 1;
+        if (wet[a] + wet[b] + wet[c] + wet[d] > 0) idx.push(a, c, b, b, c, d);
+      }
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    fg.setAttribute("color", new THREE.BufferAttribute(colr, 3));
+    const uvs = new Float32Array(nx * nz * 2);
+    for (let k = 0; k < nx * nz; k++) {
+      uvs[k * 2] = pos[k * 3] / 140;
+      uvs[k * 2 + 1] = pos[k * 3 + 2] / 140;
+    }
+    fg.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    fg.setIndex(idx);
+    const rp = this.ripple.clone();
+    rp.repeat.set(1, 1);
+    rp.needsUpdate = true;
+    const mesh = new THREE.Mesh(fg, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.2, metalness: 0, normalMap: rp, normalScale: new THREE.Vector2(0.25, 0.25), transparent: true, opacity: 0.86, envMapIntensity: 1.8, clearcoat: 0.8, clearcoatRoughness: 0.05, emissive: "#1d5f8a", emissiveIntensity: 0.45 }));
+    mesh.receiveShadow = !this.lite;
+    this.floodMesh = mesh;
+    this.scene.add(mesh);
+    const lev = new Float32Array(nx * nz);
+    const level = (r: number) => {
+      for (let k = 0; k < nx * nz; k++) lev[k] = wet[k] ? hv[k] + dv[k] * r : NaN;
+      // a dry vertex takes the level of its wet neighbours, so the surface meets the ground in a clean shoreline
+      for (let j = 0; j < nz; j++)
+        for (let i = 0; i < nx; i++) {
+          const k = j * nx + i;
+          if (wet[k]) continue;
+          let s = 0;
+          let n = 0;
+          if (i > 0 && wet[k - 1]) { s += lev[k - 1]; n++; }
+          if (i < nx - 1 && wet[k + 1]) { s += lev[k + 1]; n++; }
+          if (j > 0 && wet[k - nx]) { s += lev[k - nx]; n++; }
+          if (j < nz - 1 && wet[k + nx]) { s += lev[k + nx]; n++; }
+          lev[k] = n ? s / n - 0.05 : -5;
+        }
+      for (let k = 0; k < nx * nz; k++) pos[k * 3 + 1] = lev[k] * EX + 0.12;
+      fg.attributes.position.needsUpdate = true;
+      fg.computeVertexNormals();
+      this.dirty = true;
+    };
+    level(rise);
+    (mesh.userData as { level: (r: number) => void }).level = level;
+  }
+
+  /** Raises the flood already set from nothing to its full depth over `ms`; resolves when it is up. */
+  riseFlood(ms = 3000): Promise<void> {
+    const mesh = this.floodMesh;
+    if (!mesh) return Promise.resolve();
+    const level = (mesh.userData as { level: (r: number) => void }).level;
+    const start = performance.now();
+    return new Promise((resolve) => {
+      let last = -1;
+      this.animations.push((now) => {
+        const k = Math.min(1, (now - start) / ms);
+        const r = k < 1 ? k * k * (3 - 2 * k) : 1;
+        if (Math.abs(r - last) > 0.015 || k >= 1) {
+          last = r;
+          level(Math.max(0.02, r));
+        }
+        if (k >= 1) resolve();
+        return k < 1;
+      });
+    });
+  }
+
+  /** The current view as a picture (for the "With nothing built" pictures), at a small size. */
+  snapshot(width = 640): string {
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = Math.round((width * src.height) / src.width);
+    c.getContext("2d")!.drawImage(src, 0, 0, c.width, c.height);
+    this.dirty = true;
+    return c.toDataURL("image/jpeg", 0.82);
+  }
+
+  /** Moves the camera to a named view: the game view, or close to the Festa for the last cards. */
+  view(name: "game" | "fest" | "creek"): void {
+    const C = this.data.fest.centre;
+    if (name === "game") {
+      this.camera.position.set(C[0] - 520, 640, C[1] + 760);
+      this.controls.target.set(C[0] + 160, 0, C[1] - 60);
+    } else if (name === "creek") {
+      this.camera.position.set(C[0] - 230, 250, C[1] + 360);
+      this.controls.target.set(C[0] + 30, 0, C[1] - 70);
+    } else {
+      this.camera.position.set(C[0] - 150, 70, C[1] + 70);
+      this.controls.target.set(C[0] + 8, 0, C[1] - 4);
+    }
+    this.controls.update();
+    this.dirty = true;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.frame);
+    this.abort.abort();
+    this.controls.dispose();
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
+    });
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}
