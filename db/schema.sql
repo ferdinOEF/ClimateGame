@@ -97,3 +97,20 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count integer NOT NULL DEFAULT 0,
   PRIMARY KEY (ip_hash, kind, window_start)
 );
+
+-- Section 42: the Festa do Povo edition's own board (#/festa), the same shape as `board`, one row per name. Its own
+-- table, never joined to the Panjim tables. NOT made by the functions on their own: tools/buildApi.ts leaves this block
+-- out of Panjim's bundle, and the Festa's bundle (tools/festa/buildApi.ts) creates nothing. The owner applies it once
+-- (`npm run db:migrate`, or this block in the Neon console); until then the Festa board reads as offline.
+CREATE TABLE IF NOT EXISTS festa_board (
+  id uuid PRIMARY KEY,
+  season text NOT NULL,
+  name text NOT NULL,
+  points integer NOT NULL,
+  stars integer NOT NULL,
+  edit_token text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  tag text
+);
+
+CREATE INDEX IF NOT EXISTS festa_board_points ON festa_board (points DESC);

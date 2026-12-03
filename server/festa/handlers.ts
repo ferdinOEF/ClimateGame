@@ -1,0 +1,145 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { bestPerName, denseRank, nameKey } from "@core/boardRank";
+import { checkName } from "@core/nameFilter";
+import { ACTIONS, resolveDay, type FestaDay } from "@core/festa/rules";
+import { seasonOf, tagOf, type ServerEnv, type Sql } from "../db";
+import { underLimit, type Ctx as PanjimCtx, type Reply } from "../handlers";
+
+/**
+ * Section 42.6: the Festa board, GET and POST /api/festa-board, as plain functions of a request (the Vercel adapter
+ * is server/festa/index.ts). Its own table, festa_board (db/schema.sql), the same shape as Panjim's board and the same
+ * rules: a client never sends a score, only its builds (tile indices in action order); the server replays them with
+ * src/core/festa and stores the points it gets; one row a name, its best day; a tagged post (a test session, or a
+ * Preview deployment's DEFAULT_TAG) is stored and never ranked.
+ *
+ * The day is also written to Panjim's `runs` table (its own id, tagged "Festa") so the four questions after it can go
+ * to Panjim's feedback endpoint, which takes a form only for a run it has recorded; Panjim's board reads no runs row.
+ */
+export interface FestaCtx {
+  sql: Sql | null;
+  env: ServerEnv;
+  ip: string;
+  now: Date;
+  /** The Festa day (the board with nothing built), made once per function instance. */
+  day: () => FestaDay;
+}
+
+interface Row {
+  id: string;
+  name: string;
+  points: number;
+  stars: number;
+  createdAt: number;
+}
+
+export interface FestaRowOut {
+  rank: number;
+  name: string;
+  points: number;
+  stars: number;
+}
+
+const ok = (body: Record<string, unknown>): Reply => ({ status: 200, body });
+const fail = (status: number, error: string): Reply => ({ status, body: { error } });
+const OFFLINE: Reply = { status: 200, body: { offline: true } };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A build list as sent: at most 15 whole numbers, no tile twice. Whether each is a tile that takes an action is the replay's question. */
+export function parseFestaBuilds(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length > ACTIONS) return null;
+  if (!raw.every((t) => typeof t === "number" && Number.isInteger(t) && t >= 0 && t < 100000)) return null;
+  return new Set(raw).size === raw.length ? (raw as number[]) : null;
+}
+
+async function rows(sql: Sql): Promise<Row[]> {
+  const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>(
+    "SELECT id, name, points, stars, created_at FROM festa_board WHERE tag IS NULL ORDER BY points DESC, created_at ASC"
+  );
+  return bestPerName(r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })));
+}
+
+const outRow = (all: readonly Row[], r: Row): FestaRowOut => ({ rank: denseRank(r.points, all), name: r.name, points: r.points, stars: r.stars });
+
+/** The place `points` gets (dense), the top 10, and the rows just around it (two above, the own row, two below). */
+async function placeOf(sql: Sql, points: number, own: string | null): Promise<{ rank: number; top: FestaRowOut[]; around: FestaRowOut[] }> {
+  const all = await rows(sql);
+  const rank = denseRank(points, all);
+  const top = all.slice(0, 10).map((r) => outRow(all, r));
+  const at = own ? all.findIndex((r) => r.id === own) : all.findIndex((r) => r.points <= points);
+  const from = Math.max(0, (at < 0 ? all.length : at) - 2);
+  const around = all.slice(from, from + 5).map((r) => outRow(all, r));
+  return { rank, top, around };
+}
+
+/** GET /api/festa-board: the top 10; with `?points=N`, the place N would get and the rows around it. */
+export async function getFestaBoard(ctx: FestaCtx, query: Record<string, string | undefined>): Promise<Reply> {
+  if (!ctx.sql) return OFFLINE;
+  if (query.points !== undefined) {
+    const points = Number(query.points);
+    if (!Number.isFinite(points) || points < 0 || points > 1_000_000) return fail(400, "bad points");
+    return ok({ ...(await placeOf(ctx.sql, Math.round(points), null)), points: Math.round(points) });
+  }
+  const all = await rows(ctx.sql);
+  return ok({ rows: all.slice(0, 10).map((r) => outRow(all, r)) });
+}
+
+async function rowsNamed(sql: Sql, name: string): Promise<Row[]> {
+  const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>("SELECT id, name, points, stars, created_at FROM festa_board WHERE tag IS NULL");
+  const key = nameKey(name);
+  return r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })).filter((x) => nameKey(x.name) === key);
+}
+
+async function oneRowFor(sql: Sql, name: string): Promise<Row | null> {
+  const same = await rowsNamed(sql, name);
+  const [best] = bestPerName(same);
+  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM festa_board WHERE id = $1", [r.id]);
+  return best ?? null;
+}
+
+/**
+ * POST /api/festa-board: `{ runId, name, builds, tag }` for a finished day (15 builds). The server replays the builds
+ * and keeps the points it gets. Without a name the day is only recorded (for the questions after it) and gets the place
+ * its points would have, `unnamed: true`. One post a day (runId).
+ */
+export async function postFestaBoard(ctx: FestaCtx, body: Record<string, unknown>): Promise<Reply> {
+  if (!ctx.sql) return OFFLINE;
+  const runId = typeof body.runId === "string" && UUID.test(body.runId) ? body.runId.toLowerCase() : null;
+  const builds = parseFestaBuilds(body.builds);
+  if (!runId || !builds) return fail(400, "bad day");
+  if (builds.length !== ACTIONS) return fail(400, "unfinished");
+  const day = ctx.day();
+  if (builds.some((t) => !day.board.tiles[t]?.action)) return fail(400, "bad builds");
+  const rawName = typeof body.name === "string" ? body.name.trim() : "";
+  const name = rawName ? checkName(rawName) : null;
+  if (name && !name.ok) return fail(400, name.reason === "refused" ? "name refused" : "bad name");
+  if (!(await underLimit(ctx as unknown as PanjimCtx, "board"))) return fail(429, "limit");
+  const result = resolveDay(day, builds);
+  const testTag = tagOf(body, ctx.env);
+  // The day, in Panjim's runs table under its own id, tagged "Festa" (never on Panjim's board), so the questions can follow.
+  // One post a day, claimed as Panjim claims a run (its on_board flag is set once), before anything else is written.
+  await ctx.sql.query(
+    "INSERT INTO runs (id, finished, points, stars, builds, ended_at, tag) VALUES ($1, true, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+    [runId, result.points, [result.floods[0].stars, result.floods[1].stars], JSON.stringify(builds), ctx.now.toISOString(), testTag ? `Festa_${testTag}`.slice(0, 30) : "Festa"]
+  );
+  const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag LIKE 'Festa%' RETURNING id", [runId]);
+  if (claimed.length === 0) return fail(409, "already posted");
+  const stars = result.stars;
+  const day0 = `${ctx.now.toISOString().slice(0, 10)}T00:00:00.000Z`;
+  if (!name) return ok({ ...(await placeOf(ctx.sql, result.points, null)), points: result.points, unnamed: true });
+  if (testTag) {
+    await ctx.sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [randomUUID(), seasonOf(ctx.env), name.name, result.points, stars, `tagged:${randomBytes(24).toString("base64url")}`, day0, testTag]);
+    return ok({ tagged: true, points: result.points, name: name.name });
+  }
+  const known = await oneRowFor(ctx.sql, name.name);
+  if (known && known.points >= result.points) return ok({ ...(await placeOf(ctx.sql, known.points, known.id)), points: known.points, name: known.name, kept: true });
+  let id: string;
+  if (known) {
+    id = known.id;
+    await ctx.sql.query("UPDATE festa_board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND points < $2", [name.name, result.points, stars, day0, id]);
+  } else {
+    id = randomUUID();
+    await ctx.sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, seasonOf(ctx.env), name.name, result.points, stars, randomBytes(24).toString("base64url"), day0]);
+  }
+  const kept = (await oneRowFor(ctx.sql, name.name)) ?? { id, points: result.points, name: name.name };
+  return ok({ ...(await placeOf(ctx.sql, kept.points, kept.id)), points: kept.points, name: kept.name });
+}

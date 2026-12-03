@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:emulated": "vite --mode emulated",
-    "build": "tsc -b && vite build && tsx tools/buildApi.ts",
+    "build": "tsc -b && vite build && tsx tools/buildApi.ts && tsx tools/festa/buildApi.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -34,6 +34,8 @@
     "test:help": "tsx tools/helpFit.ts",
     "playthrough": "tsx tools/playthrough21.ts",
     "build:api": "tsx tools/buildApi.ts",
+    "build:api:festa": "tsx tools/festa/buildApi.ts",
+    "bestplan:festa": "tsx tools/festa/bestPlan.ts restarts=16 random=200",
     "db:migrate": "tsx tools/dbMigrate.ts",
     "export:feedback": "tsx tools/exportFeedback.ts",
     "tag": "tsx tools/tag.ts"
