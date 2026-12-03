@@ -19,3 +19,7 @@ ui-debug.log
 
 # Section 35.4: npm run export:feedback writes its CSV files here
 exports/
+
+# Section 42: the unpacked Festa bundle (its pipeline lives in tools/festa/, its screens in docs/design/festa/)
+festa_bundle/
+tools/festa/pipeline/work/

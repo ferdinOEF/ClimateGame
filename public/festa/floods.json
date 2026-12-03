@@ -1,0 +1,22 @@
+{
+ "tide": {
+  "wet_km2": 1.193,
+  "fest_wet_share": 0.35,
+  "max_depth": 2.38
+ },
+ "tide_kept": {
+  "wet_km2": 0.972,
+  "fest_wet_share": 0.0,
+  "max_depth": 2.38
+ },
+ "flood2": {
+  "wet_km2": 2.007,
+  "fest_wet_share": 1.0,
+  "max_depth": 3.05
+ },
+ "flood2_kept": {
+  "wet_km2": 1.785,
+  "fest_wet_share": 0.0,
+  "max_depth": 3.05
+ }
+}
