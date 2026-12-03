@@ -18,6 +18,8 @@ export interface FestaPlace {
   /** The name's better day stays on the board; `points` and `rank` are that row's. */
   kept?: boolean;
   tagged?: boolean;
+  /** The day is recorded, but the board could not be read or written (festa_board not applied yet). */
+  boardOffline?: boolean;
 }
 
 const TIMEOUT_MS = 15000;

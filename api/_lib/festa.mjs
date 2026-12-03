@@ -807,27 +807,24 @@ var ELEMENT_DEFS = elements_default;
 var ELEMENT_BY_ID = new Map(ELEMENT_DEFS.map((e) => [e.id, e]));
 
 // server/handlers.ts
-var LIMITS = { board: 120, rename: 120, feedback: 120, run: 400 };
 function ipHash(env, ip) {
   const salt = env.RATE_SALT?.trim() || createHash("sha256").update(`riptide|${env.DATABASE_URL ?? env.POSTGRES_URL ?? ""}`).digest("hex");
   return createHash("sha256").update(`${salt}|${ip}`).digest("hex");
-}
-async function underLimit(ctx, kind) {
-  const sql = ctx.sql;
-  const hour = new Date(Math.floor(ctx.now.getTime() / 36e5) * 36e5);
-  const dayAgo = new Date(ctx.now.getTime() - 864e5);
-  await sql.query("DELETE FROM rate_limits WHERE window_start < $1", [dayAgo.toISOString()]);
-  const rows2 = await sql.query(
-    "INSERT INTO rate_limits (ip_hash, kind, window_start, count) VALUES ($1, $2, $3, 1) ON CONFLICT (ip_hash, kind, window_start) DO UPDATE SET count = rate_limits.count + 1 RETURNING count",
-    [ipHash(ctx.env, ctx.ip), kind, hour.toISOString()]
-  );
-  return Number(rows2[0]?.count ?? 0) <= LIMITS[kind];
 }
 
 // server/festa/handlers.ts
 var ok = (body) => ({ status: 200, body });
 var fail = (status, error) => ({ status, body: { error } });
 var OFFLINE = { status: 200, body: { offline: true } };
+var FESTA_LIMIT = 120;
+async function underFestaLimit(ctx) {
+  const hour = new Date(Math.floor(ctx.now.getTime() / 36e5) * 36e5);
+  const rows2 = await ctx.sql.query(
+    "INSERT INTO rate_limits (ip_hash, kind, window_start, count) VALUES ($1, 'festa_board', $2, 1) ON CONFLICT (ip_hash, kind, window_start) DO UPDATE SET count = rate_limits.count + 1 RETURNING count",
+    [ipHash(ctx.env, ctx.ip), hour.toISOString()]
+  );
+  return Number(rows2[0]?.count ?? 0) <= FESTA_LIMIT;
+}
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function parseFestaBuilds(raw) {
   if (!Array.isArray(raw) || raw.length > ACTIONS) return null;
@@ -882,34 +879,44 @@ async function postFestaBoard(ctx, body) {
   const rawName = typeof body.name === "string" ? body.name.trim() : "";
   const name = rawName ? checkName(rawName) : null;
   if (name && !name.ok) return fail(400, name.reason === "refused" ? "name refused" : "bad name");
-  if (!await underLimit(ctx, "board")) return fail(429, "limit");
+  if (!await underFestaLimit(ctx)) return fail(429, "limit");
   const result = resolveDay(day, builds);
   const testTag = tagOf(body, ctx.env);
+  const festaTag = testTag ? `Festa_${testTag}`.slice(0, 30) : "Festa";
   await ctx.sql.query(
     "INSERT INTO runs (id, finished, points, stars, builds, ended_at, tag) VALUES ($1, true, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
-    [runId, result.points, [result.floods[0].stars, result.floods[1].stars], JSON.stringify(builds), ctx.now.toISOString(), testTag ? `Festa_${testTag}`.slice(0, 30) : "Festa"]
+    [runId, result.points, [result.floods[0].stars, result.floods[1].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
   );
-  const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag LIKE 'Festa%' RETURNING id", [runId]);
+  const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag = $2 RETURNING id", [runId, festaTag]);
   if (claimed.length === 0) return fail(409, "already posted");
-  const stars = result.stars;
+  try {
+    return await boardPart(ctx, name, testTag, result.points, result.stars);
+  } catch (error) {
+    console.error("festa board offline", error instanceof Error ? error.message : error);
+    return ok({ recorded: true, boardOffline: true, points: result.points });
+  }
+}
+async function boardPart(ctx, name, testTag, points, stars) {
+  const sql = ctx.sql;
+  const result = { points };
   const day0 = `${ctx.now.toISOString().slice(0, 10)}T00:00:00.000Z`;
-  if (!name) return ok({ ...await placeOf(ctx.sql, result.points, null), points: result.points, unnamed: true });
+  if (!name) return ok({ ...await placeOf(sql, result.points, null), points: result.points, unnamed: true });
   if (testTag) {
-    await ctx.sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [randomUUID2(), seasonOf(ctx.env), name.name, result.points, stars, `tagged:${randomBytes2(24).toString("base64url")}`, day0, testTag]);
+    await sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [randomUUID2(), seasonOf(ctx.env), name.name, result.points, stars, `tagged:${randomBytes2(24).toString("base64url")}`, day0, testTag]);
     return ok({ tagged: true, points: result.points, name: name.name });
   }
-  const known = await oneRowFor(ctx.sql, name.name);
-  if (known && known.points >= result.points) return ok({ ...await placeOf(ctx.sql, known.points, known.id), points: known.points, name: known.name, kept: true });
+  const known = await oneRowFor(sql, name.name);
+  if (known && known.points >= result.points) return ok({ ...await placeOf(sql, known.points, known.id), points: known.points, name: known.name, kept: true });
   let id;
   if (known) {
     id = known.id;
-    await ctx.sql.query("UPDATE festa_board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND points < $2", [name.name, result.points, stars, day0, id]);
+    await sql.query("UPDATE festa_board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND points < $2", [name.name, result.points, stars, day0, id]);
   } else {
     id = randomUUID2();
-    await ctx.sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, seasonOf(ctx.env), name.name, result.points, stars, randomBytes2(24).toString("base64url"), day0]);
+    await sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, seasonOf(ctx.env), name.name, result.points, stars, randomBytes2(24).toString("base64url"), day0]);
   }
-  const kept = await oneRowFor(ctx.sql, name.name) ?? { id, points: result.points, name: name.name };
-  return ok({ ...await placeOf(ctx.sql, kept.points, kept.id), points: kept.points, name: kept.name });
+  const kept = await oneRowFor(sql, name.name) ?? { id, points: result.points, name: name.name };
+  return ok({ ...await placeOf(sql, kept.points, kept.id), points: kept.points, name: kept.name });
 }
 
 // server/festa/index.ts

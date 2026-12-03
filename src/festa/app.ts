@@ -96,6 +96,9 @@ export class FestaApp {
   private place: FestaPlace | null | "pending" = null;
   private answers: Record<string, number> = {};
   private feedbackSent = false;
+  /** The day's post to the board, by the day's id: one post a day, and a late reply never lands on a later day. */
+  private dayPost: { runId: string; reply: Promise<FestaPlace | null> } | null = null;
+  private closeHelp: (() => void) | null = null;
   private tutorial: { tiles: number[]; step: number } | null = null;
   private readonly kiosk: boolean;
   private readonly lite: boolean;
@@ -233,6 +236,7 @@ export class FestaApp {
 
   private clearLayer(): void {
     this.closeCard();
+    this.closeHelp?.();
     this.layer.replaceChildren();
     this.layer.className = "fs-layer";
   }
@@ -315,6 +319,8 @@ export class FestaApp {
     this.name = null;
     this.runId = newRunId();
     this.playedTutorial = false;
+    this.tutorial = null;
+    this.scene.setGlow(-1);
     this.scene.clearBuilds();
     this.scene.setFlood(null);
     this.scene.setCrowd(null);
@@ -652,10 +658,15 @@ export class FestaApp {
     this.maya.show(true);
     this.maya.place("right");
     this.maya.say(day.festDry ? "happy" : "greet", day.festDry ? T.MAYA.happyDry : T.MAYA.close);
-    if (this.place === null) {
+    if (!this.dayPost || this.dayPost.runId !== this.runId) {
+      const runId = this.runId;
+      const reply = postFestaDay(runId, this.name, [...this.plan], this.test);
+      this.dayPost = { runId, reply };
       this.place = "pending";
-      void postFestaDay(this.runId, this.name, this.plan, this.test).then((p) => {
-        this.place = p;
+      void reply.then((p) => {
+        if (this.runId !== runId) return;
+        // Recorded, but the board itself could not be read (festa_board not applied yet): the board box says offline.
+        this.place = p && !p.boardOffline ? p : null;
         if (this.screen === "last") this.renderPlace();
       });
     }
@@ -721,16 +732,16 @@ export class FestaApp {
   private sendFeedback(): void {
     if (this.feedbackSent || !Object.keys(this.answers).length) return;
     this.feedbackSent = true;
-    const send = () => postFestaFeedback(this.runId, this.answers, feedbackTag(this.test));
-    // The feedback endpoint takes a form for a day the server has recorded: wait for the day's post.
-    if (this.place === "pending") {
-      const wait = window.setInterval(() => {
-        if (this.place !== "pending") {
-          window.clearInterval(wait);
-          if (this.place) send();
-        }
-      }, 300);
-    } else if (this.place) send();
+    // This day's id and answers now, sent once the server has recorded the day (Panjim's feedback endpoint takes a form
+    // only for a day it has recorded), however long that takes and whatever screen comes next.
+    const runId = this.runId;
+    const answers = { ...this.answers };
+    const tag = feedbackTag(this.test);
+    const post = this.dayPost;
+    if (!post || post.runId !== runId) return;
+    void post.reply.then((r) => {
+      if (r) postFestaFeedback(runId, answers, tag);
+    });
   }
 
   private nextPlayer(): void {
@@ -751,6 +762,8 @@ export class FestaApp {
     const day = resolveDay(this.day, this.plan);
     const p = this.place && this.place !== "pending" ? this.place : await festaPlace(day.points);
     const top = p?.top ?? (await festaTop());
+    // An idle reset (or any other screen) while the board was asked: nothing to draw.
+    if (this.screen !== "board") return;
     const mine = this.name && p && !p.tagged ? p.rank : -1;
     const row = (r: FestaRow, you: boolean) =>
       `<li class="fs-board-row ${you ? "fs-you" : ""}"><span class="fs-rank">${r.rank}</span><span class="fs-name">${you ? `${esc(T.YOU)} ` : ""}${esc(r.name)}</span><span class="fs-row-stars" aria-label="${r.stars} of 6 stars">${"★".repeat(Math.max(0, Math.min(6, r.stars)))}</span><span class="fs-pts">${fmt(r.points)}</span></li>`;
@@ -797,7 +810,10 @@ export class FestaApp {
     const close = () => {
       over.remove();
       window.removeEventListener("keydown", onKey);
+      if (this.closeHelp === close) this.closeHelp = null;
     };
+    this.closeHelp?.();
+    this.closeHelp = close;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
     };
@@ -812,6 +828,7 @@ export class FestaApp {
 
   // ---------------------------------------------------------------- the stall (Section 42.7)
 
+  /** Section 42.7, the stall (#/festa?kiosk=1): full screen on the first tap, the cursor hidden after 5 s still, the idle reset. */
   private startKiosk(): void {
     this.root.classList.add("fs-kiosk");
     let timer = 0;
@@ -822,6 +839,14 @@ export class FestaApp {
     };
     for (const ev of ["pointermove", "pointerdown", "keydown"]) window.addEventListener(ev, wake, { passive: true });
     wake();
+    this.startIdle();
+  }
+
+  private stopIdle: (() => void) | null = null;
+
+  /** After 3 minutes with no input (a 30 s "Still there?" first), back to the start card for the next player. */
+  private startIdle(): void {
+    this.stopIdle?.();
     const idle = new IdleReset(
       () => {
         this.sendFeedback();
@@ -830,23 +855,14 @@ export class FestaApp {
         void this.refreshTop();
         this.showStart();
         // A new clock for the next player.
-        window.setTimeout(() => this.restartIdle(), 0);
+        window.setTimeout(() => this.startIdle(), 0);
       },
-      () => this.screen === "flood" || this.screen === "start",
+      () => this.screen === "flood",
       undefined,
       Date.now(),
       (left) => (left === null ? this.hideIdleWarn() : this.showIdleWarn(left))
     );
     this.stopIdle = watchIdle(idle);
-  }
-
-  private stopIdle: (() => void) | null = null;
-
-  private restartIdle(): void {
-    this.stopIdle?.();
-    this.stopIdle = null;
-    this.root.classList.remove("fs-kiosk");
-    this.startKiosk();
   }
 
   private showIdleWarn(left: number): void {

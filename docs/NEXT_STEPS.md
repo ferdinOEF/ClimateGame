@@ -12,6 +12,22 @@ play before adding or expanding content.
 Don't start the next item until the current one's "Verify" step is
 actually done and noted in the Log (date + one line), not just assumed.
 
+## After Section 42 (the Festa do Povo edition; from docs/QA_REPORT.md)
+
+- Not merged: branch `section-42-festa`, master untouched at `846d3dd`. Merge only on the owner's word.
+- The owner applies the migration once: the `festa_board` block at the end of db/schema.sql (`npm run db:migrate`, or
+  that block in the Neon console). Preview and Production share one database, so it was not run from here. Until then
+  the Festa board reads as offline (runs and feedback are still saved).
+- The tag `pre-section-42` exists only in the working clone (its push failed); `backup/pre-section-42` is pushed.
+- The stall laptop's model, graphics card and screen size were never given. Frame times were measured on software GL
+  only (full about 2.9 s a frame, lite about 1.2 s at 1920x1080): open `#/festa?kiosk=1` on that laptop before the
+  Festa, and use `?lite=1` if it stutters.
+- For the owner: desilting alone nearly wins (1,980 of 2,290 points, 8 and 23 homes lost); mangroves or khazans alone do
+  far less. Leave it, or weaken desilting (any narrower setting tried lost the perfect day)?
+- For the owner: Maya's locked "So close! Want another go?" shows on every flooded day, even with no home kept.
+- For the owner: the last card asks Panjim's four questions as they are; the first names dunes, which the Festa has none of. Festa words for them?
+- Small: two first posts at the same moment under one new name can both pass the name check.
+
 ## After Section 41.6 (from docs/QA_REPORT.md)
 
 - Done: merged as `02bb185` on the owner's word (`git merge --no-ff`); Vercel's production deployment of it is Ready

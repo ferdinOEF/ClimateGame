@@ -20,14 +20,23 @@ function serviceWorker(): Plugin {
     name: "riptide-service-worker",
     apply: "build",
     generateBundle(_options, bundle) {
+      // Section 42: the Festa edition's own chunk (src/festa/app.ts, loaded only at #/festa) and its styles and fonts
+      // are not Panjim's: they stay out of Panjim's offline list.
+      const festa = new Set<string>();
+      for (const item of Object.values(bundle)) {
+        if (item.type !== "chunk" || !item.facadeModuleId?.replace(/\\/g, "/").endsWith("/src/festa/app.ts")) continue;
+        festa.add(item.fileName);
+        const meta = (item as { viteMetadata?: { importedCss: Set<string>; importedAssets: Set<string> } }).viteMetadata;
+        meta?.importedCss.forEach((f) => festa.add(f));
+        meta?.importedAssets.forEach((f) => festa.add(f));
+      }
       const built = Object.keys(bundle)
-        .filter((file) => !file.endsWith(".map") && !/firebase/.test(file))
+        .filter((file) => !file.endsWith(".map") && !/firebase/.test(file) && !festa.has(file) && !/baloo-2/.test(file))
         .map((file) => `/${file}`);
       const fromPublic = publicFiles(path.resolve(__dirname, "public")).filter((file) => !file.startsWith("/branding/") || /oneearth-foundation-256\.webp$|gokhush-charitable-trust\.svg$/.test(file))
         // Section 37.0: the sounds' MP3 copies (for a browser without Ogg) are cached when first fetched, not here.
         .filter((file) => !(file.startsWith("/sound/") && file.endsWith(".mp3")))
-        // Section 42: the Festa edition's board files (public/festa/, about 11 MB) are not Panjim's; they stay out of
-        // Panjim's offline list, so this list is the same as before for Panjim.
+        // Section 42: the Festa edition's board files (public/festa/, about 11 MB) are not Panjim's either.
         .filter((file) => !file.startsWith("/festa/"));
       const files = [...new Set(["/", ...built, ...fromPublic])].sort();
       // The version follows the contents too: a public picture retaken under the same name is fetched afresh.

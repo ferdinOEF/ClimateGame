@@ -98,3 +98,17 @@ describe("the Festa board's server", () => {
     expect(panjimSchema(schema)).toContain("CREATE TABLE IF NOT EXISTS rate_limits");
   });
 });
+
+describe("the Festa board before festa_board is applied", () => {
+  it("records the day (so its questions can follow) and answers the board as offline", async () => {
+    const db = memoryDb();
+    for (const statement of (await import("../../server/db")).schemaStatements(panjimSchema(fs.readFileSync("db/schema.sql", "utf8")))) await db.query(statement);
+    const reply = await postFestaBoard(ctxFor(db), { runId: uuid(20), name: "Ana", builds: best });
+    expect(reply.body).toMatchObject({ recorded: true, boardOffline: true });
+    const fb = await postFeedback({ sql: db, env: { RATE_SALT: "s" }, ip: "10.2.0.2", now: new Date("2026-12-05T18:00:00Z"), model: PANJIM_POINTS_MODEL }, { runId: uuid(20), answers: { q1: 3 }, tag: "Festa" });
+    expect(fb.body).toEqual({ saved: true });
+    // A Panjim test run whose tag starts "Festa" is never claimed as a Festa day.
+    await db.query("INSERT INTO runs (id, tag) VALUES ($1, 'FestaTesters')", [uuid(21)]);
+    expect((await postFestaBoard(ctxFor(db), { runId: uuid(21), name: "", builds: best })).status).toBe(409);
+  }, 120_000);
+});

@@ -76,6 +76,14 @@ changing anything. `docs/QA_REPORT.md` holds the latest QA evidence.
   player sees (the name card's Top 10, the last card's board box, their offline and empty states); no reply from
   `/api/board` carries the stored label. One board: old and new rows together, no reset. Test tags
   (`?tag=FestTesters`) are a different thing and stay.
+- **The Festa do Povo edition** (Section 42). Its own route, `#/festa` (`?kiosk=1` for the stall, `?lite=1` for weak
+  laptops), with no button on the Panjim menu; its own code, `src/festa/` (renderer, screens, words in `copy.ts`) and
+  `src/core/festa/` (rules, floods, points; no renderer, DOM or network); its own board, `festa_board`, which the owner
+  applies (Panjim's bundle leaves it out). No date anywhere a player sees (no day, month, year or clock; past floods
+  told without dates; `tests/festa/copy.test.ts`). Panjim stays untouched: a change for the Festa must be a no-op for
+  Panjim, and Panjim's tests, best plan and `api/_lib/server.mjs` stay as they are. The Festa's perfect day is pinned
+  by `tests/festa/bestPlan.test.ts`: after any change to a Festa rule or the board, search again
+  (`npm run bestplan:festa`).
 - **Desktop browsers first** (Chrome, Edge, Firefox, Safari; mouse, wheel,
   keyboard; 1080p to 4K; test at 1920x1080 at least). Never make desktop worse
   to help phones.

@@ -1,3 +1,20 @@
+## Section 42 — the Festa do Povo edition — NOT MERGED (branch `section-42-festa`)
+
+Branch from master `846d3dd` (safety copy: `backup/pre-section-42`, same point). A one day game on the real ground
+around Patto Plaza and the Ourem creek, at `#/festa` only (`?kiosk=1` for the stall, `?lite=1` for weak laptops), with
+no button on the Panjim menu. Its own code (`src/festa/`, `src/core/festa/`), its own board (`festa_board`, not yet
+applied) and its own function (`api/festa-board.js`). Panjim unchanged: its server bundle is byte for byte master's,
+its best plan and bots match master. QA in docs/QA_REPORT.md ("Section 42").
+- 42.0 The bundle: the pipeline in tools/festa/, the board files in public/festa/, the locked screens in docs/design/festa/.
+- 42.1 The rules: fifteen actions (mangrove on a bank, khazan, desilt the creek), a high tide after action 5, the tide,
+  river and rain after action 15; a flood falls with distance from the water, each build lowers it nearby.
+- 42.2 A perfect day: 0 of 68 and 0 of 131 homes lost, the Festa dry, 2,290 points (docs/qa/section42/best_plan.md,
+  tuning.md); `npm run bestplan:festa`.
+- 42.3 The board drawn in sunset light (src/festa/scene.ts). 42.4 The screens and the loop. 42.5 The tutorial (three
+  taps, then a small tide). 42.6 The Festa board (server, API, board screens; offline until the table exists).
+- 42.7 The stall and QA: kiosk mode (full screen, cursor hidden, no links, the idle reset after 3 minutes); the
+  reviewer's fixes (one post per run, feedback after the run row, a board that is offline still records the run).
+
 ## Section 41.6 — the owner's answers, a tagless board, full QA, every home saveable — MERGED (`02bb185`)
 
 Branch from master `ad727b0` (Section 41 merged and live; safety copy: `backup/pre-section-41.6`, same point). The

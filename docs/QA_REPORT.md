@@ -3404,3 +3404,78 @@ through the Vercel connector. Production was loaded from this laptop by plain re
 all"; `GET /api/board` answers 10 rows, each with `season` "", and no top level label. Nothing was posted. Not done:
 a play through on the live site, Firefox, Safari by hand. No schema change, so no migration. `BOARD_SEASON` is still
 set on Vercel and may be removed (docs/DEPLOY.md). Undo with `git revert -m 1 02bb185`.
+
+## Section 42: the Festa do Povo edition (branch `section-42-festa`, not merged)
+
+From master `846d3dd`; safety copy `backup/pre-section-42` (same point, pushed). The tag `pre-section-42` exists in this
+clone only: its push failed ("remote end hung up"). One commit a step, each pushed: `c336c63` 42.0 the bundle, `15f10f1`
+42.1 the rules, `336b48a` 42.2 a perfect Festa day, `a7c741b` 42.3 the realistic Festa board, `2524b94` 42.4 the screens
+and loop, `5772f46` 42.5 the tutorial, `ffc778f` 42.6 the Festa board, then 42.7 the stall and QA. master untouched.
+Ran in a Linux cloud container with Chromium on SwiftShader (software GL); no real graphics card, no Windows laptop.
+
+### The map and the rules (42.1, 42.2)
+
+- 3,159 hex tiles of 28 m; 1,013 buildable: bank 58 (mangrove), khazan 866, creek 89. The rest: land 1,126, marsh 296,
+  mangrove 624, pond 49, plaza 50, water 1. 4,345 buildings drawn, 299 within 150 m of the creek.
+- 131 homes by the creek (house 118, office 6, glass 3, podium 2, band 2). With nothing built: 68 wet in the high tide,
+  131 in the second flood. The Festa ground (176 cells): dry in the high tide, 100% under water in the second flood.
+- docs/qa/section42/best_plan.md: the best plan loses 0 of 68 and 0 of 131, the Festa dry, 6 of 6 stars, 2,290 points.
+  Nothing built: 0 points. 200 random runs: median 80 points, worst 0, Festa dry in 7 of 200. One kind only:
+  mangroves 6 and 100 lost (1,230 points), khazans 56 and 104 (390), desilting 8 and 23 (1,980).
+  `tests/festa/bestPlan.test.ts` replays the plan.
+- docs/qa/section42/tuning.md: every tuned number, one change a row. Final: high tide 2.1 m, second flood 3.0 m;
+  mangrove reach 200 m, caps 1.4 and 1.1 m, strength 0.75; khazan 300 m, 1.0 and 1.4 m, 0.55; desilting 400 m, 0.8 and
+  1.5 m, 0.5, creek width 200 m. A narrower desilting setting lost the perfect day.
+
+### The gate
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npx vitest run` | 122 files, 1,070 passed, 6 skipped (Festa: rules, preview equals resolution, best plan, copy, tutorial, server, API bundle) |
+| `npm run build` | clean; `api/_lib/server.mjs` byte for byte master's (md5 f5a10cf…); `api/_lib/festa.mjs` current; `dist/sw.js` lists no Festa chunk, font or `/festa/` file |
+| Panjim best plan | `tests/bestPlan.test.ts` unchanged and passing |
+| Panjim bots, 20 seeds | `npm run bots` on the branch and on a master worktree: the reports are identical (empty diff) |
+| Panjim in the browser, two builds | dist (`vite preview`), `?qa=1&tag=FestTesters`, 1366x768 and 1920x1080: the menu shows one button, "Play Panjim", no link to the Festa; name card, How to play, the guided start's dune at -4,18 and pandanus at -3,17; 0 console errors |
+| The Festa, best plan | 1920x1080 (lite) and 1366x768 (lite, on dist): tutorial by real taps on the glowing tiles, the fourth action by a real tap on its tile, the others through the same build card (`openBuildCard`); the high tide, the second flood, the last card (dry), the board; 0 console errors with `/api/festa-board` answered by the test |
+| The Festa, a losing run | 1366x768: fifteen khazans on the first khazan tiles; 0 of 131 kept, the Festa under water; 0 console errors |
+| Kiosk, `#/festa?kiosk=1` | the kiosk class set, 0 links on the page, the cursor hidden after 5 s, "Still there?" at the idle limit, then back to the start card; 0 console errors (the clock moved forward in the page) |
+| Reviewer subagent | 0 BLOCKER, 2 MAJOR (fixed: a second POST of one run on "Try again" or the board; feedback sent before the run row existed), 7 MINOR (6 fixed; the race of two first posts under one new name is left, below) |
+
+Screenshots in docs/qa/section42/, each beside its locked screen (`*_beside.jpg`, left the locked screen, right the
+build).
+
+### Frame times
+
+SwiftShader software GL at 1920x1080, so not what a graphics card gives:
+
+| Mode | Frame interval (mean) | `renderer.render` call (mean) |
+|---|---|---|
+| Full | about 2,939 ms | 5.3 ms |
+| `?lite=1` | about 1,244 ms | 2.3 ms |
+
+The page renders on demand, so a still board draws nothing. The stall laptop's model, graphics card and screen size were
+not given; measure there before the Festa (`?lite=1` if it stutters).
+
+### The migration
+
+`festa_board` is the last block of db/schema.sql. It is NOT applied: Preview and Production share one Neon database,
+and Panjim's bundle leaves the block out, so nothing makes the table on its own. Until the owner applies it
+(`npm run db:migrate`, or that block in the Neon console), `/api/festa-board` answers "offline": the last card says the
+board is offline, the run is still recorded in `runs` (tag "Festa") and the feedback is still saved.
+
+### Copy differences from the locked screens
+
+- Screen 6 (the high tide): the caption drops "and half the Festa ground"; in this model the high tide does not reach it.
+- The last card: the mockup's one sample question is replaced by Panjim's four questions (the same feedback endpoint).
+- The tutorial's mangrove line is exactly "In this game they work at once. Real mangroves take years to grow."
+- Added: "Tap anywhere to start", the board's offline and empty notes, "Not on the board", "Offline", "Back to the
+  game", the rest of the tutorial steps and Maya's lines, the build card's preview variants.
+- Kept as locked: Maya's "So close! Want another go?" on every flooded day, even when no home was kept.
+
+### Known issues
+
+- Two first posts at the same moment under one new name can both pass the name check (MINOR, reviewer #9).
+- Desilting alone saves almost as much as the best plan (1,980 of 2,290 points); the other kinds alone do far less.
+- The last card asks Panjim's four questions word for word (the same feedback endpoint); the first names "mangroves, dunes and khazans", and the Festa has no dunes.
+- `pre-section-42` tag not on the remote.
