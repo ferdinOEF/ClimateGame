@@ -1,0 +1,357 @@
+{
+ "note": "Section 42.2: the best Festa plan the search found. Tile indices into public/festa/scene.json tiles, in action order. tests/festa/bestPlan.test.ts replays it.",
+ "rules": {
+  "hazards": [
+   {
+    "level": 2.1,
+    "fallPer100m": 1
+   },
+   {
+    "level": 3,
+    "fallPer100m": 0.45
+   }
+  ],
+  "effects": {
+   "mangrove": {
+    "radius": 200,
+    "cap": [
+     1.4,
+     1.1
+    ],
+    "strength": 0.75
+   },
+   "khazan": {
+    "radius": 300,
+    "cap": [
+     1,
+     1.4
+    ],
+    "strength": 0.55
+   },
+   "desilt": {
+    "radius": 400,
+    "cap": [
+     0.8,
+     1.5
+    ],
+    "strength": 0.5,
+    "creekWidth": 200
+   }
+  }
+ },
+ "plan": [
+  225,
+  1199,
+  564,
+  1416,
+  1742,
+  1144,
+  1307,
+  1362,
+  358,
+  477,
+  299,
+  265,
+  56,
+  131,
+  224
+ ],
+ "actions": [
+  {
+   "tile": 225,
+   "action": "mangrove",
+   "x": 1036,
+   "z": 485
+  },
+  {
+   "tile": 1199,
+   "action": "mangrove",
+   "x": 868,
+   "z": 1018.4
+  },
+  {
+   "tile": 564,
+   "action": "mangrove",
+   "x": 812,
+   "z": 727.5
+  },
+  {
+   "tile": 1416,
+   "action": "desilt",
+   "x": 868,
+   "z": 1115.4
+  },
+  {
+   "tile": 1742,
+   "action": "khazan",
+   "x": 1036,
+   "z": 1260.9
+  },
+  {
+   "tile": 1144,
+   "action": "mangrove",
+   "x": 854,
+   "z": 994.2
+  },
+  {
+   "tile": 1307,
+   "action": "desilt",
+   "x": 840,
+   "z": 1066.9
+  },
+  {
+   "tile": 1362,
+   "action": "desilt",
+   "x": 854,
+   "z": 1091.2
+  },
+  {
+   "tile": 358,
+   "action": "desilt",
+   "x": 924,
+   "z": 582
+  },
+  {
+   "tile": 477,
+   "action": "desilt",
+   "x": 868,
+   "z": 679
+  },
+  {
+   "tile": 299,
+   "action": "desilt",
+   "x": 952,
+   "z": 533.5
+  },
+  {
+   "tile": 265,
+   "action": "desilt",
+   "x": 966,
+   "z": 509.2
+  },
+  {
+   "tile": 56,
+   "action": "mangrove",
+   "x": 1036,
+   "z": 388
+  },
+  {
+   "tile": 131,
+   "action": "mangrove",
+   "x": 1008,
+   "z": 436.5
+  },
+  {
+   "tile": 224,
+   "action": "desilt",
+   "x": 1008,
+   "z": 485
+  }
+ ],
+ "result": {
+  "floods": [
+   {
+    "flood": 0,
+    "atRisk": 68,
+    "flooded": 0,
+    "kept": 68,
+    "festWet": false,
+    "stars": 3,
+    "points": 680
+   },
+   {
+    "flood": 1,
+    "atRisk": 131,
+    "flooded": 0,
+    "kept": 131,
+    "festWet": false,
+    "stars": 3,
+    "points": 1610
+   }
+  ],
+  "points": 2290,
+  "stars": 6,
+  "homesDryAllDay": 131,
+  "homes": 131,
+  "festDry": true
+ },
+ "nothing": {
+  "floods": [
+   {
+    "flood": 0,
+    "atRisk": 68,
+    "flooded": 68,
+    "kept": 0,
+    "festWet": false,
+    "stars": 0,
+    "points": 0
+   },
+   {
+    "flood": 1,
+    "atRisk": 131,
+    "flooded": 131,
+    "kept": 0,
+    "festWet": true,
+    "stars": 0,
+    "points": 0
+   }
+  ],
+  "points": 0,
+  "stars": 0,
+  "homesDryAllDay": 0,
+  "homes": 131,
+  "festDry": false
+ },
+ "random": {
+  "runs": 200,
+  "seed": 42,
+  "medianPoints": 80,
+  "worstPoints": 0,
+  "bestPoints": 1330,
+  "medianLostHighTide": 68,
+  "worstLostHighTide": 68,
+  "medianLostSecond": 125,
+  "worstLostSecond": 131,
+  "festDry": 7
+ },
+ "singles": {
+  "mangrove": {
+   "plan": [
+    665,
+    1088,
+    1197,
+    179,
+    1199,
+    478,
+    826,
+    1090,
+    566,
+    522,
+    177,
+    1144,
+    131,
+    223,
+    667
+   ],
+   "result": {
+    "floods": [
+     {
+      "flood": 0,
+      "atRisk": 68,
+      "flooded": 6,
+      "kept": 62,
+      "festWet": false,
+      "stars": 3,
+      "points": 620
+     },
+     {
+      "flood": 1,
+      "atRisk": 131,
+      "flooded": 100,
+      "kept": 31,
+      "festWet": false,
+      "stars": 0,
+      "points": 610
+     }
+    ],
+    "points": 1230,
+    "stars": 3,
+    "homesDryAllDay": 31,
+    "homes": 131,
+    "festDry": true
+   }
+  },
+  "khazan": {
+   "plan": [
+    1793,
+    1692,
+    1639,
+    1743,
+    1742,
+    1744,
+    1844,
+    1693,
+    1745,
+    1694,
+    1640,
+    1794,
+    1641,
+    1895,
+    1695
+   ],
+   "result": {
+    "floods": [
+     {
+      "flood": 0,
+      "atRisk": 68,
+      "flooded": 56,
+      "kept": 12,
+      "festWet": false,
+      "stars": 0,
+      "points": 120
+     },
+     {
+      "flood": 1,
+      "atRisk": 131,
+      "flooded": 104,
+      "kept": 27,
+      "festWet": true,
+      "stars": 0,
+      "points": 270
+     }
+    ],
+    "points": 390,
+    "stars": 0,
+    "homesDryAllDay": 27,
+    "homes": 131,
+    "festDry": false
+   }
+  },
+  "desilt": {
+   "plan": [
+    300,
+    477,
+    1089,
+    1143,
+    1253,
+    1362,
+    1198,
+    1524,
+    982,
+    1034,
+    1470,
+    406,
+    1632,
+    721,
+    405
+   ],
+   "result": {
+    "floods": [
+     {
+      "flood": 0,
+      "atRisk": 68,
+      "flooded": 8,
+      "kept": 60,
+      "festWet": false,
+      "stars": 3,
+      "points": 600
+     },
+     {
+      "flood": 1,
+      "atRisk": 131,
+      "flooded": 23,
+      "kept": 108,
+      "festWet": false,
+      "stars": 2,
+      "points": 1380
+     }
+    ],
+    "points": 1980,
+    "stars": 5,
+    "homesDryAllDay": 108,
+    "homes": 131,
+    "festDry": true
+   }
+  }
+ }
+}

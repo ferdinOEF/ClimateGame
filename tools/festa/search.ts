@@ -1,0 +1,240 @@
+/**
+ * Section 42.2: a best plan search for the Festa day.
+ *
+ * The exact model (src/core/festa/rules.ts) floods the whole board, about 0.1 s a plan; a search needs many thousand
+ * plans. So the search scores plans by a sufficient test: a cell cannot be under more than 5 cm of water when the
+ * builds lower the level there by at least (its depth with nothing built) - 5 cm. A plan that keeps every home dry by
+ * that test keeps it dry in the exact model too (connection to the water can only help); the exact model then gives
+ * the real numbers. The search: greedy, one action at a time, then swaps until no swap helps.
+ */
+import type { ActionKind } from "../../src/core/festa/board";
+import { HOME_WET_DEPTH, FEST_WET_SHARE } from "../../src/core/festa/flood";
+import { ACTIONS, EFFECTS, FLOOD_AFTER, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
+
+interface Target {
+  flood: FloodIndex;
+  /** Cell indices into the search's own cell list, and the drop each needs. */
+  cells: Int32Array;
+  need: Float32Array;
+  weight: number;
+  /** For the Festa: how many cells may stay wet. */
+  allowWet: number;
+  /** For a home: how much water (metres, summed over its cells) may stay. */
+  budget: number;
+}
+
+export interface SearchSpace {
+  day: FestaDay;
+  candidates: number[];
+  /** Per candidate, per cell: what the tile gives at that cell (its strength times the falloff, before caps). */
+  give: Map<number, { cells: Int32Array; a: Float32Array }>;
+  targets: Target[];
+  cellCount: number;
+}
+
+function falloff(distance: number, radius: number): number {
+  const t = distance / radius;
+  return t >= 1 ? 0 : 1 - t * t;
+}
+
+export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace {
+  const board = day.board;
+  const cellIndex = new Map<number, number>();
+  const cellList: number[] = [];
+  const idOf = (c: number) => {
+    let id = cellIndex.get(c);
+    if (id === undefined) {
+      id = cellList.length;
+      cellIndex.set(c, id);
+      cellList.push(c);
+    }
+    return id;
+  };
+  const targets: Target[] = [];
+  for (const flood of [0, 1] as FloodIndex[]) {
+    const depth = day.base[flood].depth;
+    for (const h of day.atRisk[flood]) {
+      const cells: number[] = [];
+      const need: number[] = [];
+      let land = 0;
+      for (const c of board.footprints[h]) {
+        if (board.water0[c]) continue;
+        land++;
+        if (depth[c] <= 0) continue;
+        cells.push(idOf(c));
+        need.push(depth[c]);
+      }
+      // A home is dry when its mean depth is at most HOME_WET_DEPTH: the water left over its land cells, summed, at most this.
+      if (cells.length) targets.push({ flood, cells: Int32Array.from(cells), need: Float32Array.from(need), weight: POINTS_PER_HOME, allowWet: 0, budget: HOME_WET_DEPTH * land - 1e-5 });
+    }
+    {
+      const cells: number[] = [];
+      const need: number[] = [];
+      for (const c of board.festCells) {
+        if (board.water0[c] || depth[c] <= HOME_WET_DEPTH) continue;
+        cells.push(idOf(c));
+        need.push(depth[c] - HOME_WET_DEPTH + 1e-4);
+      }
+      const allowWet = Math.floor(FEST_WET_SHARE * board.festCells.length);
+      if (cells.length > allowWet) targets.push({ flood, cells: Int32Array.from(cells), need: Float32Array.from(need), weight: flood === 1 ? POINTS_FESTA_DRY : 0, allowWet, budget: 0 });
+    }
+  }
+  const candidates: number[] = [];
+  const give = new Map<number, { cells: Int32Array; a: Float32Array }>();
+  board.tiles.forEach((t, i) => {
+    if (!t.action || (onlyKinds && !onlyKinds.includes(t.action))) return;
+    const e = EFFECTS[t.action];
+    const cells: number[] = [];
+    const a: number[] = [];
+    cellList.forEach((c, id) => {
+      const x = (c % board.W) * board.PX;
+      const z = Math.floor(c / board.W) * board.PZ;
+      let v = e.strength * falloff(Math.hypot(x - t.x, z - t.z), e.radius);
+      if (v > 0 && e.creekWidth) v *= Math.max(0, 1 - board.distCreek[c] / e.creekWidth);
+      if (v > 0) {
+        cells.push(id);
+        a.push(v);
+      }
+    });
+    if (cells.length) {
+      candidates.push(i);
+      give.set(i, { cells: Int32Array.from(cells), a: Float32Array.from(a) });
+    }
+  });
+  return { day, candidates, give, targets, cellCount: cellList.length };
+}
+
+/** The search's score of a plan: points by the sufficient test, plus a little for progress towards each home. */
+export function proxyScore(space: SearchSpace, plan: readonly number[]): { points: number; score: number; dry: [number, number]; festDry: [boolean, boolean] } {
+  const n = space.cellCount;
+  const drops: [Float32Array, Float32Array] = [new Float32Array(n), new Float32Array(n)];
+  for (const flood of [0, 1] as FloodIndex[]) {
+    const floodAt = FLOOD_AFTER[flood];
+    for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
+      const remain = new Float32Array(n).fill(1);
+      let any = false;
+      plan.forEach((tile, index) => {
+        const action = index + 1;
+        if (action > floodAt || tile < 0) return;
+        const t = space.day.board.tiles[tile];
+        if (t.action !== kind) return;
+        const g = space.give.get(tile);
+        if (!g) return;
+        any = true;
+        const half = kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1;
+        for (let k = 0; k < g.cells.length; k++) remain[g.cells[k]] *= 1 - g.a[k] * half;
+      });
+      if (any) {
+        const cap = EFFECTS[kind].cap[flood];
+        const d = drops[flood];
+        for (let i = 0; i < n; i++) d[i] += cap * (1 - remain[i]);
+      }
+    }
+  }
+  let points = 0;
+  let shaping = 0;
+  const dry: [number, number] = [0, 0];
+  const festDry: [boolean, boolean] = [false, false];
+  for (const t of space.targets) {
+    const d = drops[t.flood];
+    let wet = 0;
+    let worst = 1;
+    let progress = 0;
+    let left = 0;
+    let total = 0;
+    for (let k = 0; k < t.cells.length; k++) {
+      const r = d[t.cells[k]] / t.need[k];
+      if (r < 1) wet++;
+      worst = Math.min(worst, r);
+      progress += Math.min(1, r);
+      left += Math.max(0, t.need[k] - d[t.cells[k]]);
+      total += t.need[k];
+    }
+    const ok = t.allowWet || !t.budget ? wet <= t.allowWet : left <= t.budget;
+    if (!t.allowWet && t.budget) worst = Math.max(0, 1 - (left - t.budget) / Math.max(1e-6, total - t.budget));
+    if (ok) {
+      points += t.weight;
+      // The Festa in the high tide earns no points, but the search should still want it dry.
+      if (t.allowWet && t.flood === 0) shaping += 30;
+      if (t.allowWet) festDry[t.flood] = true;
+      else dry[t.flood]++;
+    } else {
+      shaping += t.allowWet ? (Math.max(t.weight, 30) * 0.5 * progress) / t.cells.length : t.weight * 0.5 * Math.max(0, worst);
+    }
+  }
+  return { points, score: points + shaping, dry, festDry };
+}
+
+/** Greedy, then swaps and moves, until nothing improves. Returns the best plan found (tile indices in action order). */
+export function searchPlan(space: SearchSpace, options: { passes?: number; start?: number[]; length?: number; restarts?: number; seed?: number } = {}): number[] {
+  const restarts = options.restarts ?? 1;
+  let best: number[] = [];
+  let bestScore = -Infinity;
+  let seed = options.seed ?? 1;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let r = 0; r < restarts; r++) {
+    const plan = improvePlan(space, greedyPlan(space, options, r === 0 ? null : rand), options.passes ?? 6);
+    const s = proxyScore(space, plan).score;
+    if (s > bestScore) {
+      bestScore = s;
+      best = plan;
+    }
+  }
+  return best;
+}
+
+/** One action at a time, the tile that helps most (or, with `rand`, one of the three that help most). */
+function greedyPlan(space: SearchSpace, options: { start?: number[]; length?: number }, rand: (() => number) | null): number[] {
+  const cands = space.candidates;
+  const plan: number[] = options.start ? [...options.start] : [];
+  while (plan.length < (options.length ?? ACTIONS)) {
+    const top: { c: number; s: number }[] = [];
+    for (const c of cands) {
+      if (plan.includes(c)) continue;
+      const s = proxyScore(space, [...plan, c]).score;
+      top.push({ c, s });
+    }
+    if (!top.length) break;
+    top.sort((a, b) => b.s - a.s);
+    plan.push(rand ? top[Math.floor(rand() * Math.min(3, top.length))].c : top[0].c);
+  }
+  return plan;
+}
+
+function improvePlan(space: SearchSpace, start: number[], passes: number): number[] {
+  const cands = space.candidates;
+  let plan = start;
+  let current = proxyScore(space, plan).score;
+  for (let pass = 0; pass < passes; pass++) {
+    let improved = false;
+    for (let i = 0; i < plan.length; i++) {
+      // Replace action i by another tile.
+      for (const c of cands) {
+        if (plan.includes(c)) continue;
+        const trial = [...plan];
+        trial[i] = c;
+        const s = proxyScore(space, trial).score;
+        if (s > current + 1e-6) {
+          plan = trial;
+          current = s;
+          improved = true;
+        }
+      }
+      // Move action i to another place in the order (which flood it meets, how fresh a desilt is).
+      for (let j = 0; j < plan.length; j++) {
+        if (j === i) continue;
+        const trial = [...plan];
+        const [t] = trial.splice(i, 1);
+        trial.splice(j, 0, t);
+        const s = proxyScore(space, trial).score;
+        if (s > current + 1e-6) {
+          plan = trial;
+          current = s;
+          improved = true;
+        }
+      }
+    }
+    if (!improved) break;
+  }
+  return plan;
+}
