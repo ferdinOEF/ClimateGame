@@ -7,9 +7,9 @@
  * that test keeps it dry in the exact model too (connection to the water can only help); the exact model then gives
  * the real numbers. The search: greedy, one action at a time, then swaps until no swap helps.
  */
-import type { ActionKind } from "../../src/core/festa/board";
+import { ACTION_KINDS, buildKind, buildOf, buildTile, type ActionKind } from "../../src/core/festa/board";
 import { HOME_WET_DEPTH, FEST_WET_SHARE } from "../../src/core/festa/flood";
-import { ACTIONS, EFFECTS, FLOOD_AFTER, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
+import { ACTIONS, EFFECTS, FLOOD_AFTER, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, giveAt, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
 
 interface Target {
   flood: FloodIndex;
@@ -25,16 +25,12 @@ interface Target {
 
 export interface SearchSpace {
   day: FestaDay;
+  /** Builds (tile indices, or tile indices plus WALL for walls). */
   candidates: number[];
-  /** Per candidate, per cell: what the tile gives at that cell (its strength times the falloff, before caps). */
+  /** Per candidate, per cell: what the build gives at that cell (its strength times the falloff, before caps). */
   give: Map<number, { cells: Int32Array; a: Float32Array }>;
   targets: Target[];
   cellCount: number;
-}
-
-function falloff(distance: number, radius: number): number {
-  const t = distance / radius;
-  return t >= 1 ? 0 : 1 - t * t;
 }
 
 export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace {
@@ -82,23 +78,22 @@ export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace
   const candidates: number[] = [];
   const give = new Map<number, { cells: Int32Array; a: Float32Array }>();
   board.tiles.forEach((t, i) => {
-    if (!t.action || (onlyKinds && !onlyKinds.includes(t.action))) return;
-    const e = EFFECTS[t.action];
-    const cells: number[] = [];
-    const a: number[] = [];
-    cellList.forEach((c, id) => {
-      const x = (c % board.W) * board.PX;
-      const z = Math.floor(c / board.W) * board.PZ;
-      let v = e.strength * falloff(Math.hypot(x - t.x, z - t.z), e.radius);
-      if (v > 0 && e.creekWidth) v *= Math.max(0, 1 - board.distCreek[c] / e.creekWidth);
-      if (v > 0) {
-        cells.push(id);
-        a.push(v);
+    for (const kind of t.actions) {
+      if (onlyKinds && !onlyKinds.includes(kind)) continue;
+      const cells: number[] = [];
+      const a: number[] = [];
+      cellList.forEach((c, id) => {
+        const v = giveAt(board, kind, i, c, (c % board.W) * board.PX, Math.floor(c / board.W) * board.PZ);
+        if (v > 0) {
+          cells.push(id);
+          a.push(v);
+        }
+      });
+      if (cells.length) {
+        const b = buildOf(i, kind);
+        candidates.push(b);
+        give.set(b, { cells: Int32Array.from(cells), a: Float32Array.from(a) });
       }
-    });
-    if (cells.length) {
-      candidates.push(i);
-      give.set(i, { cells: Int32Array.from(cells), a: Float32Array.from(a) });
     }
   });
   return { day, candidates, give, targets, cellCount: cellList.length };
@@ -110,15 +105,14 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
   const drops: [Float32Array, Float32Array] = [new Float32Array(n), new Float32Array(n)];
   for (const flood of [0, 1] as FloodIndex[]) {
     const floodAt = FLOOD_AFTER[flood];
-    for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
+    for (const kind of ACTION_KINDS) {
       const remain = new Float32Array(n).fill(1);
       let any = false;
-      plan.forEach((tile, index) => {
+      plan.forEach((build, index) => {
         const action = index + 1;
-        if (action > floodAt || tile < 0) return;
-        const t = space.day.board.tiles[tile];
-        if (t.action !== kind) return;
-        const g = space.give.get(tile);
+        if (action > floodAt || build < 0) return;
+        if (buildKind(space.day.board, build) !== kind) return;
+        const g = space.give.get(build);
         if (!g) return;
         any = true;
         const half = kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1;
@@ -165,6 +159,12 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
   return { points, score: points + shaping, dry, festDry };
 }
 
+/** True when the plan already builds on c's tile (leaving out action `skip`, the one being replaced). */
+function taken(plan: readonly number[], c: number, skip = -1): boolean {
+  const tile = buildTile(c);
+  return plan.some((b, i) => i !== skip && buildTile(b) === tile);
+}
+
 /** Greedy, then swaps and moves, until nothing improves. Returns the best plan found (tile indices in action order). */
 export function searchPlan(space: SearchSpace, options: { passes?: number; start?: number[]; length?: number; restarts?: number; seed?: number } = {}): number[] {
   const restarts = options.restarts ?? 1;
@@ -190,7 +190,7 @@ function greedyPlan(space: SearchSpace, options: { start?: number[]; length?: nu
   while (plan.length < (options.length ?? ACTIONS)) {
     const top: { c: number; s: number }[] = [];
     for (const c of cands) {
-      if (plan.includes(c)) continue;
+      if (taken(plan, c)) continue;
       const s = proxyScore(space, [...plan, c]).score;
       top.push({ c, s });
     }
@@ -210,7 +210,7 @@ function improvePlan(space: SearchSpace, start: number[], passes: number): numbe
     for (let i = 0; i < plan.length; i++) {
       // Replace action i by another tile.
       for (const c of cands) {
-        if (plan.includes(c)) continue;
+        if (taken(plan, c, i)) continue;
         const trial = [...plan];
         trial[i] = c;
         const s = proxyScore(space, trial).score;

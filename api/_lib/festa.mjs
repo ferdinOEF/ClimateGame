@@ -4,11 +4,27 @@
 import { gunzipSync } from "node:zlib";
 
 // src/core/festa/board.ts
+var ACTION_KINDS = ["mangrove", "wall", "khazan", "desilt"];
+var ACTION_TILE = { mangrove: "bank", wall: "bank", khazan: "khazan", desilt: "creek" };
 function actionForTile(type) {
   if (type === "bank") return "mangrove";
   if (type === "khazan") return "khazan";
   if (type === "creek") return "desilt";
   return null;
+}
+function actionsForTile(type) {
+  return Object.keys(ACTION_TILE).filter((k) => ACTION_TILE[k] === type).sort((a, b) => ACTION_KINDS.indexOf(a) - ACTION_KINDS.indexOf(b));
+}
+var WALL = 1 << 16;
+function buildTile(build) {
+  return build >= WALL ? build - WALL : build;
+}
+function buildKind(board, build) {
+  if (build < 0) return null;
+  const t = board.tiles[buildTile(build)];
+  if (!t || !t.action) return null;
+  if (build >= WALL) return t.type === ACTION_TILE.wall ? "wall" : null;
+  return t.action;
 }
 var HOMES_BY_CREEK = 150;
 var HOME_GROUND_MIN = 0.5;
@@ -121,15 +137,23 @@ function prepareBoard(scene, heights) {
   const distWater = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) distWater[i] = cells[i] * PX;
   const distCreek = new Float32Array(W * H);
+  const creekSide = new Int8Array(W * H);
   const creek = scene.creek;
   for (let gz = 0; gz < H; gz++) {
     for (let gx = 0; gx < W; gx++) {
       let best = Infinity;
+      let side = 1;
       for (let k = 0; k + 1 < creek.length; k++) {
         const dd = segmentDistance(gx * PX, gz * PZ, creek[k][0], creek[k][1], creek[k + 1][0], creek[k + 1][1]);
-        if (dd < best) best = dd;
+        if (dd < best) {
+          best = dd;
+          const vx = creek[k + 1][0] - creek[k][0];
+          const vz = creek[k + 1][1] - creek[k][1];
+          side = vx * (gz * PZ - creek[k][1]) - vz * (gx * PX - creek[k][0]) >= 0 ? 1 : -1;
+        }
       }
       distCreek[gz * W + gx] = best;
+      creekSide[gz * W + gx] = side;
     }
   }
   const footprints = scene.buildings.map((b) => cellsUnder(footprintOf(b), W, H, PX, PZ));
@@ -142,7 +166,7 @@ function prepareBoard(scene, heights) {
       if (gx >= 0 && gx < W && gz >= 0 && gz < H && pointInTriangle(gx * PX, gz * PZ, tri)) fest.push(gz * W + gx);
     }
   }
-  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type) }));
+  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type), actions: actionsForTile(type) }));
   const inPlayZone = new Uint8Array(scene.buildings.length);
   scene.buildings.forEach((b, i) => {
     const gx = Math.min(W - 1, Math.max(0, Math.round(b[0] / PX)));
@@ -155,7 +179,7 @@ function prepareBoard(scene, heights) {
     for (const c of cells2) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
 }
 
 // src/core/festa/flood.ts
@@ -225,31 +249,51 @@ var HAZARDS = [
 var EFFECTS = {
   mangrove: { radius: 200, cap: [1.4, 1.1], strength: 0.75 },
   khazan: { radius: 300, cap: [1, 1.4], strength: 0.55 },
-  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 }
+  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 },
+  wall: { radius: 75, cap: [1.6, 1.6], strength: 0.95, behind: 6 }
 };
 var SILT_BACK_AFTER = 8;
 var POINTS_PER_HOME = 10;
 var POINTS_FESTA_DRY = 300;
 var STAR_SHARES = [0.3, 0.55, 0.85];
+function cannotBuild(board, plan, build) {
+  if (!buildKind(board, build)) return "notBuildable";
+  const tile = buildTile(build);
+  if (plan.some((b) => b >= 0 && buildTile(b) === tile)) return "taken";
+  if (plan.length >= ACTIONS) return "noActionsLeft";
+  return null;
+}
 function falloff(distance, radius) {
   const t = distance / radius;
   return t >= 1 ? 0 : 1 - t * t;
+}
+function giveAt(board, kind, tile, i, x, z) {
+  const e = EFFECTS[kind];
+  const t = board.tiles[tile];
+  let a = e.strength * falloff(Math.hypot(x - t.x, z - t.z), e.radius);
+  if (a <= 0) return 0;
+  if (e.creekWidth) a *= Math.max(0, 1 - board.distCreek[i] / e.creekWidth);
+  if (e.behind !== void 0) {
+    const own = Math.min(board.H - 1, Math.max(0, Math.round(t.z / board.PZ))) * board.W + Math.min(board.W - 1, Math.max(0, Math.round(t.x / board.PX)));
+    if (board.creekSide[i] !== board.creekSide[own] || board.distCreek[i] < board.distCreek[own] - e.behind) return 0;
+  }
+  return a;
 }
 function dropField(board, plan, flood) {
   const { W, H, PX, PZ } = board;
   const n = W * H;
   const drop = new Float32Array(n);
   const floodAt = FLOOD_AFTER[flood];
-  for (const kind of ["mangrove", "khazan", "desilt"]) {
+  for (const kind of ACTION_KINDS) {
     const e = EFFECTS[kind];
     const cap = e.cap[flood];
     let remain = null;
-    plan.forEach((tile, index) => {
+    plan.forEach((build, index) => {
       const action = index + 1;
+      if (buildKind(board, build) !== kind || action > floodAt) return;
+      const tile = buildTile(build);
       const t = board.tiles[tile];
-      if (!t || t.action !== kind || action > floodAt) return;
-      let s = e.strength;
-      if (kind === "desilt" && floodAt - action > SILT_BACK_AFTER) s *= 0.5;
+      const half = kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1;
       remain ??= new Float32Array(n).fill(1);
       const x0 = Math.max(0, Math.floor((t.x - e.radius) / PX));
       const x1 = Math.min(W - 1, Math.ceil((t.x + e.radius) / PX));
@@ -258,10 +302,8 @@ function dropField(board, plan, flood) {
       for (let gz = z0; gz <= z1; gz++) {
         for (let gx = x0; gx <= x1; gx++) {
           const i = gz * W + gx;
-          let a = s * falloff(Math.hypot(gx * PX - t.x, gz * PZ - t.z), e.radius);
-          if (a <= 0) continue;
-          if (e.creekWidth) a *= Math.max(0, 1 - board.distCreek[i] / e.creekWidth);
-          remain[i] *= 1 - a;
+          const a = giveAt(board, kind, tile, i, gx * PX, gz * PZ) * half;
+          if (a > 0) remain[i] *= 1 - a;
         }
       }
     });
@@ -828,8 +870,8 @@ async function underFestaLimit(ctx) {
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function parseFestaBuilds(raw) {
   if (!Array.isArray(raw) || raw.length > ACTIONS) return null;
-  if (!raw.every((t) => typeof t === "number" && Number.isInteger(t) && t >= 0 && t < 1e5)) return null;
-  return new Set(raw).size === raw.length ? raw : null;
+  if (!raw.every((t) => typeof t === "number" && Number.isInteger(t) && t >= 0 && t < 2 * WALL)) return null;
+  return new Set(raw.map((t) => buildTile(t))).size === raw.length ? raw : null;
 }
 async function rows(sql) {
   const r = await sql.query(
@@ -875,7 +917,7 @@ async function postFestaBoard(ctx, body) {
   if (!runId || !builds) return fail(400, "bad day");
   if (builds.length !== ACTIONS) return fail(400, "unfinished");
   const day = ctx.day();
-  if (builds.some((t) => !day.board.tiles[t]?.action)) return fail(400, "bad builds");
+  if (builds.some((b, i) => cannotBuild(day.board, builds.slice(0, i), b) !== null)) return fail(400, "bad builds");
   const rawName = typeof body.name === "string" ? body.name.trim() : "";
   const name = rawName ? checkName(rawName) : null;
   if (name && !name.ok) return fail(400, name.reason === "refused" ? "name refused" : "bad name");

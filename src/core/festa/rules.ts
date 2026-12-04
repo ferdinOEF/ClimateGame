@@ -1,4 +1,4 @@
-import { TILE_RADIUS, type ActionKind, type FestaBoard } from "./board";
+import { ACTION_KINDS, buildKind, buildTile, type ActionKind, type FestaBoard } from "./board";
 import { FEST_WET_SHARE, floodDepth, festWetShare, footprintWet, type Hazard } from "./flood";
 
 /**
@@ -33,6 +33,11 @@ export interface ActionEffect {
   strength: number;
   /** Desilting acts along the creek: its effect fades to nothing this far from the creek (metres). */
   creekWidth?: number;
+  /**
+   * A wall acts only behind it (Section 43.2): on its own side of the creek, on ground no nearer the creek's centre line
+   * than its tile less this many metres. Water still gets round its ends: past its reach it does nothing.
+   */
+  behind?: number;
 }
 
 /**
@@ -42,7 +47,8 @@ export interface ActionEffect {
 export const EFFECTS: Record<ActionKind, ActionEffect> = {
   mangrove: { radius: 200, cap: [1.4, 1.1], strength: 0.75 },
   khazan: { radius: 300, cap: [1.0, 1.4], strength: 0.55 },
-  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 }
+  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 },
+  wall: { radius: 75, cap: [1.6, 1.6], strength: 0.95, behind: 6 }
 };
 
 /** Desilting done more than this many actions before a flood gives half its effect (silt builds back). */
@@ -57,11 +63,14 @@ export const STAR_SHARES = [0.3, 0.55, 0.85] as const;
 /** A plan: the tile index (into scene.tiles) built at action 1, 2, 3... */
 export type Plan = readonly number[];
 
-/** Why a tile cannot take an action now, or null when it can. */
-export function cannotBuild(board: FestaBoard, plan: Plan, tile: number): "notBuildable" | "taken" | "noActionsLeft" | null {
-  const t = board.tiles[tile];
-  if (!t || !t.action) return "notBuildable";
-  if (plan.includes(tile)) return "taken";
+/**
+ * Why a build (a tile index, or a tile index plus WALL for a wall: board.ts) cannot be made now, or null when it can.
+ * A tile takes one build: a bank with mangroves on it takes no wall, and the other way round.
+ */
+export function cannotBuild(board: FestaBoard, plan: Plan, build: number): "notBuildable" | "taken" | "noActionsLeft" | null {
+  if (!buildKind(board, build)) return "notBuildable";
+  const tile = buildTile(build);
+  if (plan.some((b) => b >= 0 && buildTile(b) === tile)) return "taken";
   if (plan.length >= ACTIONS) return "noActionsLeft";
   return null;
 }
@@ -70,6 +79,24 @@ export function cannotBuild(board: FestaBoard, plan: Plan, tile: number): "notBu
 function falloff(distance: number, radius: number): number {
   const t = distance / radius;
   return t >= 1 ? 0 : 1 - t * t;
+}
+
+/**
+ * What one build of `kind` on `tile` gives at grid cell `i` (centre x, z), before the caps: its strength, the falloff
+ * with distance, desilting's fade away from the creek, a wall's "behind it only". The search (tools/festa/search.ts)
+ * calls this too, so the two cannot drift apart.
+ */
+export function giveAt(board: FestaBoard, kind: ActionKind, tile: number, i: number, x: number, z: number): number {
+  const e = EFFECTS[kind];
+  const t = board.tiles[tile];
+  let a = e.strength * falloff(Math.hypot(x - t.x, z - t.z), e.radius);
+  if (a <= 0) return 0;
+  if (e.creekWidth) a *= Math.max(0, 1 - board.distCreek[i] / e.creekWidth);
+  if (e.behind !== undefined) {
+    const own = Math.min(board.H - 1, Math.max(0, Math.round(t.z / board.PZ))) * board.W + Math.min(board.W - 1, Math.max(0, Math.round(t.x / board.PX)));
+    if (board.creekSide[i] !== board.creekSide[own] || board.distCreek[i] < board.distCreek[own] - e.behind) return 0;
+  }
+  return a;
 }
 
 /**
@@ -82,16 +109,16 @@ export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex): Flo
   const n = W * H;
   const drop = new Float32Array(n);
   const floodAt = FLOOD_AFTER[flood];
-  for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
+  for (const kind of ACTION_KINDS) {
     const e = EFFECTS[kind];
     const cap = e.cap[flood];
     let remain: Float32Array | null = null;
-    plan.forEach((tile, index) => {
+    plan.forEach((build, index) => {
       const action = index + 1;
+      if (buildKind(board, build) !== kind || action > floodAt) return;
+      const tile = buildTile(build);
       const t = board.tiles[tile];
-      if (!t || t.action !== kind || action > floodAt) return;
-      let s = e.strength;
-      if (kind === "desilt" && floodAt - action > SILT_BACK_AFTER) s *= 0.5;
+      const half = kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1;
       remain ??= new Float32Array(n).fill(1);
       const x0 = Math.max(0, Math.floor((t.x - e.radius) / PX));
       const x1 = Math.min(W - 1, Math.ceil((t.x + e.radius) / PX));
@@ -100,10 +127,8 @@ export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex): Flo
       for (let gz = z0; gz <= z1; gz++) {
         for (let gx = x0; gx <= x1; gx++) {
           const i = gz * W + gx;
-          let a = s * falloff(Math.hypot(gx * PX - t.x, gz * PZ - t.z), e.radius);
-          if (a <= 0) continue;
-          if (e.creekWidth) a *= Math.max(0, 1 - board.distCreek[i] / e.creekWidth);
-          remain[i] *= 1 - a;
+          const a = giveAt(board, kind, tile, i, gx * PX, gz * PZ) * half;
+          if (a > 0) remain[i] *= 1 - a;
         }
       }
     });
@@ -290,8 +315,8 @@ export function whatKeptWaterOut(day: FestaDay, plan: Plan, flood: FloodIndex): 
   const upTo = plan.slice(0, FLOOD_AFTER[flood]);
   const all = resolveHomes(day, upTo, flood);
   const rows: KeptRow[] = [];
-  for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
-    const mine = upTo.filter((t) => day.board.tiles[t]?.action === kind);
+  for (const kind of ACTION_KINDS) {
+    const mine = upTo.filter((b) => buildKind(day.board, b) === kind);
     if (!mine.length) continue;
     // Leave the kind out but keep every other build at its own action number.
     const o = resolveFlood(day.board, withoutKind(upTo, day, kind), flood, [...day.atRisk[flood]]);
@@ -304,5 +329,5 @@ export function whatKeptWaterOut(day: FestaDay, plan: Plan, flood: FloodIndex): 
 
 /** A plan with one kind's tiles taken out and the others kept at their own action numbers (a gap tile, -1, builds nothing). */
 function withoutKind(plan: Plan, day: FestaDay, kind: ActionKind): number[] {
-  return plan.map((t) => (day.board.tiles[t]?.action === kind ? -1 : t));
+  return plan.map((b) => (buildKind(day.board, b) === kind ? -1 : b));
 }

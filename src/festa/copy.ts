@@ -83,6 +83,15 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     rule: "In this game they work at once. Real mangroves take years to grow.",
     short: "On a creek bank. Roots slow the water down."
   },
+  wall: {
+    verb: "Build a wall",
+    sub: "Holds the water back behind it",
+    button: "Build here",
+    where: "On a creek bank",
+    body: "A low wall of laterite blocks on the bank holds the creek back from the street right behind it.",
+    rule: "In this game a wall holds the water back right behind it, but water can still get round its ends.",
+    short: "On a creek bank. Holds the water back behind it."
+  },
   khazan: {
     verb: "Build a khazan",
     sub: "The field stores flood water",
@@ -113,9 +122,11 @@ export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: A
 }
 export const TAKEN = "Already built here";
 export const NOT_BUILDABLE = "Nothing can be built here. Try a creek bank, khazan land or the creek.";
+/** The build card on a bank (Section 43.2): two choices, each one action. */
+export const CHOOSE = "Choose one. Each is one action.";
 
 // (5) the three actions card
-export const BUILDS_KICKER = "Three actions, each in its own place";
+export const BUILDS_KICKER = "Four actions. A creek bank takes mangroves or a wall";
 export const BUILDS_TITLE = "What you can do";
 export const ALREADY_THERE = "Already there:";
 export const ALREADY_THERE_LINE = "the mangrove marsh and the bits of mangrove on the plaza bank protect from the start.";
@@ -136,6 +147,7 @@ export const FLOODED = "flooded";
 export const WHAT_KEPT = "What kept the water out";
 export const YOUR: Record<ActionKind, [string, string]> = {
   mangrove: ["Your mangrove", "Your mangroves"],
+  wall: ["Your wall", "Your walls"],
   khazan: ["Your khazan", "Your khazans"],
   desilt: ["Your desilted creek", "Your desilted creek"]
 };

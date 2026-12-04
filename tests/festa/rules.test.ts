@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadFestaDay, readField } from "../../tools/festa/loadBoard";
-import { distanceTransform, actionForTile, HOME_GROUND_MIN, HOMES_BY_CREEK } from "@core/festa/board";
+import { distanceTransform, actionForTile, buildKind, buildOf, HOME_GROUND_MIN, HOMES_BY_CREEK, WALL } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import {
   ACTIONS,
@@ -111,6 +111,56 @@ describe("tiles and actions", () => {
     const dl = dropField(board, late, 1)[i] - dropField(board, filler.slice(0, 14), 1)[i];
     expect(dl).toBeGreaterThan(0);
     expect(de).toBeLessThan(dl * 0.6);
+  });
+});
+
+describe("Section 43.2: a wall on a bank", () => {
+  const bank = byAction("mangrove")[60];
+  const t = board.tiles[bank];
+  const { W, PX, PZ } = board;
+  const cell = (x: number, z: number) => Math.round(z / PZ) * W + Math.round(x / PX);
+
+  it("a bank offers mangroves or a wall; no other tile takes a wall; a tile takes one build", () => {
+    expect(t.actions).toEqual(["mangrove", "wall"]);
+    expect(buildKind(board, buildOf(bank, "wall"))).toBe("wall");
+    expect(buildKind(board, bank)).toBe("mangrove");
+    const k = byAction("khazan")[3];
+    expect(cannotBuild(board, [], k + WALL)).toBe("notBuildable");
+    expect(cannotBuild(board, [bank], bank + WALL)).toBe("taken");
+    expect(cannotBuild(board, [bank + WALL], bank)).toBe("taken");
+    expect(cannotBuild(board, [], bank + WALL)).toBeNull();
+  });
+
+  it("holds the water back strongly right behind it, over a short stretch, and nowhere across the creek", () => {
+    const wall = dropField(board, [bank + WALL], 0);
+    const mang = dropField(board, [bank], 0);
+    const own = cell(t.x, t.z);
+    // Behind it: away from the creek, on its own side.
+    let behind = -1;
+    let across = -1;
+    let far = -1;
+    for (let i = 0; i < wall.length; i++) {
+      const x = (i % W) * PX;
+      const z = Math.floor(i / W) * PZ;
+      const d = Math.hypot(x - t.x, z - t.z);
+      if (behind < 0 && d < 25 && board.creekSide[i] === board.creekSide[own] && board.distCreek[i] > board.distCreek[own] + 8) behind = i;
+      if (across < 0 && d < 60 && board.creekSide[i] !== board.creekSide[own] && board.distCreek[i] > 10) across = i;
+      if (far < 0 && d > 100 && d < 130 && board.creekSide[i] === board.creekSide[own]) far = i;
+    }
+    expect(behind).toBeGreaterThanOrEqual(0);
+    expect(wall[behind]).toBeGreaterThan(mang[behind]);
+    expect(wall[across]).toBe(0);
+    expect(wall[far]).toBe(0);
+    // Mangroves reach further.
+    expect(mang[far]).toBeGreaterThan(0);
+  });
+
+  it("what kept the water out has a row for walls", () => {
+    const banks = byAction("mangrove");
+    const plan = [banks[10] + WALL, banks[11] + WALL, banks[12]];
+    const rows = whatKeptWaterOut(day, plan, 0);
+    expect(rows.map((r) => r.kind).sort()).toEqual(["mangrove", "wall"]);
+    expect(rows.find((r) => r.kind === "wall")!.tiles).toBe(2);
   });
 });
 

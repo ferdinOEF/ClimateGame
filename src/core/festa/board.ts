@@ -23,17 +23,53 @@ export interface FestaSceneData {
   creek: [number, number][];
 }
 
-export type ActionKind = "mangrove" | "khazan" | "desilt";
+export type ActionKind = "mangrove" | "khazan" | "desilt" | "wall";
 
-/** The tile type each action needs (Section 42.1): a bank, khazan land, the creek. Nothing else is buildable. */
-export const ACTION_TILE: Record<ActionKind, string> = { mangrove: "bank", khazan: "khazan", desilt: "creek" };
+/** Every action, in the order the cards list them. */
+export const ACTION_KINDS: readonly ActionKind[] = ["mangrove", "wall", "khazan", "desilt"];
 
-/** The tile type an action is built on, back to the action. */
+/**
+ * The tile type each action needs (Section 42.1; Section 43.2 added the wall): a bank takes mangroves or a wall, khazan
+ * land a khazan, the creek desilting. Nothing else is buildable.
+ */
+export const ACTION_TILE: Record<ActionKind, string> = { mangrove: "bank", wall: "bank", khazan: "khazan", desilt: "creek" };
+
+/** The tile type an action is built on, back to its first action (a bank's first is mangroves). */
 export function actionForTile(type: string): ActionKind | null {
   if (type === "bank") return "mangrove";
   if (type === "khazan") return "khazan";
   if (type === "creek") return "desilt";
   return null;
+}
+
+/** Every action a tile type takes (a bank: mangroves or a wall). */
+export function actionsForTile(type: string): ActionKind[] {
+  return (Object.keys(ACTION_TILE) as ActionKind[]).filter((k) => ACTION_TILE[k] === type).sort((a, b) => ACTION_KINDS.indexOf(a) - ACTION_KINDS.indexOf(b));
+}
+
+/**
+ * A build, as a plan holds it (Section 43.2): the tile index for the tile's first action, the tile index plus WALL for a
+ * wall on a bank. One number a build keeps the plan, the server's replay and the stored rows as they were.
+ */
+export const WALL = 1 << 16;
+
+/** The tile a build stands on. */
+export function buildTile(build: number): number {
+  return build >= WALL ? build - WALL : build;
+}
+
+/** The build that puts `kind` on `tile`. */
+export function buildOf(tile: number, kind: ActionKind): number {
+  return kind === "wall" ? tile + WALL : tile;
+}
+
+/** What a build is, or null when its tile cannot take it (or it is a gap, -1). */
+export function buildKind(board: { tiles: { type: string; action: ActionKind | null }[] }, build: number): ActionKind | null {
+  if (build < 0) return null;
+  const t = board.tiles[buildTile(build)];
+  if (!t || !t.action) return null;
+  if (build >= WALL) return t.type === ACTION_TILE.wall ? "wall" : null;
+  return t.action;
 }
 
 /**
@@ -82,6 +118,8 @@ export interface FestaBoard {
   distWater: Float32Array;
   /** Distance in metres from the creek's centre line. */
   distCreek: Float32Array;
+  /** Which side of the creek's centre line each cell is on (1 or -1; Section 43.2, for a wall's "behind"). */
+  creekSide: Int8Array;
   /** Every building's grid cells (index = the building's place in scene.buildings). */
   footprints: Int32Array[];
   /** 1 for a building by the creek (HOMES_BY_CREEK). */
@@ -94,7 +132,7 @@ export interface FestaBoard {
   onLand: Uint8Array;
   /** The cells inside the Festa ground triangle. */
   festCells: Int32Array;
-  tiles: { x: number; z: number; type: string; action: ActionKind | null }[];
+  tiles: { x: number; z: number; type: string; action: ActionKind | null; actions: ActionKind[] }[];
   scene: FestaSceneData;
 }
 
@@ -199,15 +237,23 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
   const distWater = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) distWater[i] = cells[i] * PX;
   const distCreek = new Float32Array(W * H);
+  const creekSide = new Int8Array(W * H);
   const creek = scene.creek;
   for (let gz = 0; gz < H; gz++) {
     for (let gx = 0; gx < W; gx++) {
       let best = Infinity;
+      let side = 1;
       for (let k = 0; k + 1 < creek.length; k++) {
         const dd = segmentDistance(gx * PX, gz * PZ, creek[k][0], creek[k][1], creek[k + 1][0], creek[k + 1][1]);
-        if (dd < best) best = dd;
+        if (dd < best) {
+          best = dd;
+          const vx = creek[k + 1][0] - creek[k][0];
+          const vz = creek[k + 1][1] - creek[k][1];
+          side = vx * (gz * PZ - creek[k][1]) - vz * (gx * PX - creek[k][0]) >= 0 ? 1 : -1;
+        }
       }
       distCreek[gz * W + gx] = best;
+      creekSide[gz * W + gx] = side;
     }
   }
   const footprints = scene.buildings.map((b) => cellsUnder(footprintOf(b), W, H, PX, PZ));
@@ -220,7 +266,7 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
       if (gx >= 0 && gx < W && gz >= 0 && gz < H && pointInTriangle(gx * PX, gz * PZ, tri)) fest.push(gz * W + gx);
     }
   }
-  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type) }));
+  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type), actions: actionsForTile(type) }));
   const inPlayZone = new Uint8Array(scene.buildings.length);
   scene.buildings.forEach((b, i) => {
     const gx = Math.min(W - 1, Math.max(0, Math.round(b[0] / PX)));
@@ -233,5 +279,5 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
     for (const c of cells) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
 }

@@ -15,7 +15,7 @@ import { loadFestaDay } from "./loadBoard";
 import { buildSpace, searchPlan } from "./search";
 import { mulberry } from "./random";
 import { ACTIONS, EFFECTS, HAZARDS, maxPoints, resolveDay, type DayResult, type FestaDay } from "../../src/core/festa/rules";
-import type { ActionKind } from "../../src/core/festa/board";
+import { ACTION_KINDS, buildKind, buildOf, buildTile } from "../../src/core/festa/board";
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../docs/qa/section42");
 
@@ -24,15 +24,19 @@ export function describe(r: DayResult): string {
   return `high tide ${a.flooded} of ${a.atRisk} lost, second flood ${b.flooded} of ${b.atRisk} lost; Festa ${a.festWet ? "wet" : "dry"} then ${b.festWet ? "wet" : "dry"}; ${r.stars} of 6 stars, ${r.points} points`;
 }
 
+/** A random day: any buildable tile, and on a bank either of its two actions, 15 times (no tile twice). */
 export function randomPlan(day: FestaDay, rand: () => number): number[] {
   const buildable = day.board.tiles.map((t, i) => (t.action ? i : -1)).filter((i) => i >= 0);
   const plan: number[] = [];
   while (plan.length < ACTIONS) {
     const t = buildable[Math.floor(rand() * buildable.length)];
-    if (!plan.includes(t)) plan.push(t);
+    const kinds = day.board.tiles[t].actions;
+    if (!plan.some((b) => buildTile(b) === t)) plan.push(buildOf(t, kinds[Math.floor(rand() * kinds.length)]));
   }
   return plan;
 }
+
+export const KIND_NAME = { mangrove: "mangroves", wall: "walls", khazan: "khazans", desilt: "desilting" } as const;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split("=")));
@@ -57,23 +61,23 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const med = (a: number[]) => a[a.length >> 1];
   log(`- ${runs} random runs (seed 42): points median ${med(pts)}, worst ${pts[0]}, best ${pts[pts.length - 1]}; homes lost in the high tide median ${med(lost1)}, worst ${lost1[lost1.length - 1]}; in the second flood median ${med(lost2)}, worst ${lost2[lost2.length - 1]}; the Festa dry in ${festDry} of ${runs}.`);
   const singles: Record<string, { plan: number[]; result: DayResult }> = {};
-  for (const kind of ["mangrove", "khazan", "desilt"] as ActionKind[]) {
+  for (const kind of ACTION_KINDS) {
     const plan = searchPlan(buildSpace(day, [kind]), { passes: 4, restarts: 3 });
     const result = resolveDay(day, plan);
     singles[kind] = { plan, result };
-    log(`- Only ${kind === "desilt" ? "desilting" : kind === "khazan" ? "khazans" : "mangroves"} (the best plan of that kind alone): ${describe(result)}.`);
+    log(`- Only ${KIND_NAME[kind]} (the best plan of that kind alone): ${describe(result)}.`);
   }
   const t0 = Date.now();
   const plan = searchPlan(buildSpace(day), { passes: 8, restarts });
   const best = resolveDay(day, plan);
   log(`- The best plan (${restarts} restarts, ${((Date.now() - t0) / 1000).toFixed(0)} s): ${describe(best)}.`);
-  log(`  Its actions: ${plan.map((t, i) => `${i + 1} ${day.board.tiles[t].action} (tile ${t})`).join(", ")}.`);
+  log(`  Its actions: ${plan.map((b, i) => `${i + 1} ${buildKind(day.board, b)} (tile ${buildTile(b)})`).join(", ")}.`);
   fs.mkdirSync(OUT, { recursive: true });
   const record = {
-    note: "Section 42.2: the best Festa plan the search found. Tile indices into public/festa/scene.json tiles, in action order. tests/festa/bestPlan.test.ts replays it.",
+    note: "Section 42.2 (Section 43): the best Festa plan the search found. Builds in action order: a tile index into public/festa/scene.json tiles, or a tile index plus 65536 for a wall on a bank. tests/festa/bestPlan.test.ts replays it.",
     rules: { hazards: HAZARDS, effects: EFFECTS },
     plan,
-    actions: plan.map((t) => ({ tile: t, action: day.board.tiles[t].action, x: day.board.tiles[t].x, z: day.board.tiles[t].z })),
+    actions: plan.map((b) => ({ build: b, tile: buildTile(b), action: buildKind(day.board, b), x: day.board.tiles[buildTile(b)].x, z: day.board.tiles[buildTile(b)].z })),
     result: best,
     nothing,
     random: { runs, seed: 42, medianPoints: med(pts), worstPoints: pts[0], bestPoints: pts[pts.length - 1], medianLostHighTide: med(lost1), worstLostHighTide: lost1[lost1.length - 1], medianLostSecond: med(lost2), worstLostSecond: lost2[lost2.length - 1], festDry },

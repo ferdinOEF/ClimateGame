@@ -890,6 +890,43 @@ export class FestaScene {
       }
       this.inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), pts, (p, d) => { d.position.set(p[0], (Math.max(hAt(p[0], p[1]), -0.05) + p[2] * 0.9) * EX, p[1]); d.scale.set(p[2] * 0.9, p[2] * 0.7, p[2] * 0.9); return ["#5fae5a", "#4f9d4e", "#73bf63"][Math.floor(p[0]) % 3]; }, grp);
       this.inst(new THREE.CylinderGeometry(0.04, 0.05, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#c9b27a" }), pts.filter((_, i) => i % 2 === 0), (p, d) => { d.position.set(p[0] + 0.5, Math.max(hAt(p[0], p[1]), -0.05) * EX, p[1]); d.scale.set(1, 2.4, 1); }, grp);
+    } else if (kind === "wall") {
+      // Section 43.2: a low wall of red laterite blocks, about 1.2 m high, along the tile's creek side edge, with the mud
+      // below it. Blocks in three courses, each a little different in colour, as laterite is cut in Goa.
+      const [cx, cz] = this.nearestCreek(t[0], t[1]);
+      const ang = Math.atan2(cx - t[0], cz - t[1]);
+      const ux = Math.sin(ang);
+      const uz = Math.cos(ang);
+      const wx = t[0] + ux * HR * 0.72;
+      const wz = t[1] + uz * HR * 0.72;
+      const len = HR * 1.7;
+      const gy = (x: number, z: number) => Math.max(hAt(x, z), 0) * EX;
+      const mud = new THREE.Mesh(new THREE.BoxGeometry(len + 2, 0.3, 4.5), new THREE.MeshStandardMaterial({ color: "#5d4a36", roughness: 1 }));
+      mud.position.set(wx + ux * 1.6, gy(wx, wz) + 0.05, wz + uz * 1.6);
+      mud.rotation.y = ang;
+      grp.add(mud);
+      const blocks: [number, number, number, number][] = [];
+      const COURSE = 0.4 * EX;
+      for (let row = 0; row < 3; row++) {
+        const n = Math.ceil(len / 1.2);
+        for (let i = 0; i < n; i++) {
+          const along = -len / 2 + (i + (row % 2 ? 0.5 : 0.25)) * (len / n);
+          if (Math.abs(along) > len / 2 - 0.2) continue;
+          const px = wx + Math.cos(ang) * along;
+          const pz = wz - Math.sin(ang) * along;
+          blocks.push([px, gy(px, pz) + row * COURSE, pz, rnd()]);
+        }
+      }
+      const LAT = ["#a4462c", "#b6552f", "#8f3c27", "#c0603a", "#9b4a30"];
+      this.inst(new THREE.BoxGeometry(1.12, COURSE * 0.92, 0.9).translate(0, (COURSE * 0.92) / 2, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), blocks, (b, d) => {
+        d.position.set(b[0], b[1], b[2]);
+        d.rotation.set(0, ang, 0);
+        return LAT[Math.floor(b[3] * LAT.length)];
+      }, grp);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(len, 0.18, 1.05), new THREE.MeshStandardMaterial({ color: "#7c3522", roughness: 0.9 }));
+      cap.position.set(wx, gy(wx, wz) + COURSE * 3 + 0.05, wz);
+      cap.rotation.y = ang;
+      grp.add(cap);
     } else if (kind === "khazan") {
       // an earth bund round the field, water held inside, and a mano (sluice gate) facing the creek
       const gh = hAt(t[0], t[1]) * EX;

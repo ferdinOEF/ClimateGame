@@ -573,6 +573,28 @@ html.festa-page body {
   color: var(--fs-ink-2);
   font-size: 15px;
 }
+/* Section 43.2: a bank's card offers two choices, each with its own preview and button */
+.festa .fs-choice {
+  display: grid;
+  gap: 6px;
+}
+.festa .fs-build-two {
+  gap: 12px;
+}
+.festa .fs-build-two .fs-choice + .fs-choice {
+  border-top: 2px dashed var(--fs-line);
+  padding-top: 12px;
+}
+.festa .fs-choose {
+  font-weight: 600;
+}
+.festa .fs-option-wall .fs-icon {
+  background: #a4462c;
+}
+.festa .fs-option-wall {
+  border-color: #c0603a;
+  background: #fbeae2;
+}
 .festa .fs-option-khazan .fs-icon {
   background: #a8860b;
 }

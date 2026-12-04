@@ -6,7 +6,7 @@ import "@fontsource/baloo-2/latin-800.css";
 import "./festa.css";
 import * as THREE from "three";
 import { IdleReset, watchIdle } from "@app/idleReset";
-import { prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import { placeName, tryNext } from "@core/festa/advice";
 import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
@@ -29,6 +29,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const fmt = (n: number) => n.toLocaleString("en-US");
 const ICON: Record<ActionKind, string> = {
   mangrove: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11M12 11c0-4-3-6-6-6 0 4 3 6 6 6zm0 0c0-4 3-6 6-6 0 4-3 6-6 6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  wall: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M4 19v-8h16v8M4 15h16M9 11v4M15 11v4M12 15v4M7 15v4M17 15v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   khazan: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18M5 16l2-6h10l2 6M9 10V7h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   desilt: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c3-2 6 2 9 0s6 2 9 0M6 13l8-8 3 3-8 8H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 };
@@ -145,8 +146,9 @@ export class FestaApp {
     s.setFlood(null);
     s.setCrowd(null);
     const tiles = pickTutorialTiles(this.day.board);
-    (["mangrove", "khazan", "desilt"] as ActionKind[]).forEach((kind, i) => {
-      const tile = tiles[i];
+    const tileFor: Record<ActionKind, number> = { mangrove: tiles[0], wall: tiles[0], khazan: tiles[1], desilt: tiles[2] };
+    ACTION_KINDS.forEach((kind) => {
+      const tile = tileFor[kind];
       const t = this.day.board.tiles[tile];
       s.addBuild(tile, kind, false);
       s.lookAt(t.x, t.z, 150);
@@ -189,6 +191,12 @@ export class FestaApp {
     if (tile < 0) return false;
     if (this.screen === "tutorial") return !!this.tutorial && this.tutorial.step < 3 && tile === this.tutorial.tiles[this.tutorial.step];
     return this.screen === "play" && cannotBuild(this.day.board, this.plan, tile) === null;
+  }
+
+  /** The actions a tile offers now: every action it takes (a bank: mangroves or a wall); in the tutorial, its step's. */
+  private choicesFor(tile: number): ActionKind[] {
+    if (this.screen === "tutorial") return [(["mangrove", "khazan", "desilt"] as ActionKind[])[this.tutorial?.step ?? 0]];
+    return this.day.board.tiles[tile]?.actions ?? [];
   }
 
   private setHover(tile: number): void {
@@ -495,24 +503,27 @@ export class FestaApp {
 
   private openBuildCard(tile: number): void {
     this.closeCard();
-    const t = this.day.board.tiles[tile];
-    const kind = t.action as ActionKind;
-    const c = T.ACTION_COPY[kind];
     this.selected = tile;
     this.scene.setSelected(tile);
-    let preview = "";
-    if (this.screen === "play") {
-      const p = previewBuild(this.day, this.plan, tile);
-      preview = T.previewLine(p.homes, p.festa, p.flood, kind);
-    }
-    const card = document.createElement("div");
-    card.className = "fs-card fs-build";
-    card.innerHTML = `<p class="fs-small fs-place">${esc(placeName(this.day.board, tile))}</p>
-      <div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
+    const kinds = this.choicesFor(tile);
+    const options = kinds
+      .map((kind) => {
+        const c = T.ACTION_COPY[kind];
+        let preview = "";
+        if (this.screen === "play") {
+          const p = previewBuild(this.day, this.plan, buildOf(tile, kind));
+          preview = T.previewLine(p.homes, p.festa, p.flood, kind);
+        }
+        return `<div class="fs-choice"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
       ${preview ? `<p class="fs-preview">${esc(preview)}</p>` : ""}
       <p class="fs-small">${esc(c.rule)}</p>
-      <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do">${esc(c.button)}</button>`;
-    card.querySelector(".fs-do")!.addEventListener("click", () => this.build(tile));
+      <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do" data-kind="${kind}">${esc(c.button)}</button></div>`;
+      })
+      .join("");
+    const card = document.createElement("div");
+    card.className = `fs-card fs-build${kinds.length > 1 ? " fs-build-two" : ""}`;
+    card.innerHTML = `<p class="fs-small fs-place">${esc(placeName(this.day.board, tile))}</p>${kinds.length > 1 ? `<p class="fs-small fs-choose">${esc(T.CHOOSE)}</p>` : ""}${options}`;
+    card.querySelectorAll<HTMLButtonElement>(".fs-do").forEach((b) => b.addEventListener("click", () => this.build(buildOf(tile, b.dataset.kind as ActionKind))));
     this.ui.appendChild(card);
     this.card = card;
     this.placeCard();
@@ -543,21 +554,23 @@ export class FestaApp {
     this.selected = -1;
   }
 
-  private build(tile: number): void {
-    const kind = this.day.board.tiles[tile].action as ActionKind;
+  /** Makes a build: a tile index, or a tile index plus WALL for a wall (src/core/festa/board.ts). */
+  private build(build: number): void {
+    const tile = buildTile(build);
+    const kind = buildKind(this.day.board, build) as ActionKind;
     if (this.screen === "tutorial" && this.tutorial) {
       this.closeCard();
-      this.plan.push(tile);
+      this.plan.push(build);
       this.scene.addBuild(tile, kind);
       this.tutorial.step++;
       this.setHover(-1);
       this.tutorialStep();
       return;
     }
-    if (this.screen !== "play" || cannotBuild(this.day.board, this.plan, tile)) return;
-    const p = previewBuild(this.day, this.plan, tile);
+    if (this.screen !== "play" || cannotBuild(this.day.board, this.plan, build)) return;
+    const p = previewBuild(this.day, this.plan, build);
     this.closeCard();
-    this.plan.push(tile);
+    this.plan.push(build);
     this.scene.addBuild(tile, kind);
     this.setHover(-1);
     const done = this.plan.length;
@@ -799,7 +812,7 @@ export class FestaApp {
     over.setAttribute("role", "dialog");
     over.setAttribute("aria-labelledby", "fs-actions-title");
     over.innerHTML = `<div class="fs-actions"><p class="fs-kicker">${esc(T.BUILDS_KICKER)}</p><h1 class="fs-h1" id="fs-actions-title">${esc(T.BUILDS_TITLE)}</h1>
-      <div class="fs-action-cards">${(["mangrove", "khazan", "desilt"] as ActionKind[])
+      <div class="fs-action-cards">${ACTION_KINDS
         .map((k) => {
           const c = T.ACTION_COPY[k];
           return `<article class="fs-card fs-action-card"><img alt="" src="${this.actionPictures[k] ?? ""}"><div><h2 class="fs-h2">${esc(c.verb)}</h2><span class="fs-chip">${esc(c.where)}</span><p class="fs-body">${esc(c.body)}</p><p class="fs-small">${esc(c.rule)}</p></div></article>`;

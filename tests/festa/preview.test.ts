@@ -10,6 +10,7 @@ import { mulberry } from "../../tools/festa/random";
  */
 const { board, day } = loadFestaDay();
 const buildable = board.tiles.map((t, i) => (t.action ? i : -1)).filter((i) => i >= 0);
+const WALL = 1 << 16;
 
 describe("preview equals result", () => {
   it("over a random day, every preview matches the HUD after the build and the flood's result", () => {
@@ -17,8 +18,10 @@ describe("preview equals result", () => {
     const near = buildable.filter((i) => Math.hypot(board.tiles[i].x - 900, board.tiles[i].z - 900) < 500);
     const plan: number[] = [];
     while (plan.length < 15) {
-      const tile = near[Math.floor(rand() * near.length)];
-      if (plan.includes(tile)) continue;
+      const t = near[Math.floor(rand() * near.length)];
+      if (plan.some((b) => b % WALL === t)) continue;
+      // Section 43.2: on a bank, a wall half the time.
+      const tile = board.tiles[t].type === "bank" && rand() < 0.5 ? t + WALL : t;
       const p = previewBuild(day, plan, tile);
       plan.push(tile);
       const after = riskNow(day, plan, p.flood);

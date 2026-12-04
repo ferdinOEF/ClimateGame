@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { bestPerName, denseRank, nameKey } from "@core/boardRank";
 import { checkName } from "@core/nameFilter";
-import { ACTIONS, resolveDay, type FestaDay } from "@core/festa/rules";
+import { WALL, buildTile } from "@core/festa/board";
+import { ACTIONS, cannotBuild, resolveDay, type FestaDay } from "@core/festa/rules";
 import { seasonOf, tagOf, type ServerEnv, type Sql } from "../db";
 import { ipHash, type Reply } from "../handlers";
 
@@ -56,11 +57,14 @@ async function underFestaLimit(ctx: FestaCtx): Promise<boolean> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** A build list as sent: at most 15 whole numbers, no tile twice. Whether each is a tile that takes an action is the replay's question. */
+/**
+ * A build list as sent: at most 15 whole numbers (a tile index, or a tile index plus WALL for a wall: Section 43.2),
+ * no tile twice. Whether each is a build its tile takes is the replay's question.
+ */
 export function parseFestaBuilds(raw: unknown): number[] | null {
   if (!Array.isArray(raw) || raw.length > ACTIONS) return null;
-  if (!raw.every((t) => typeof t === "number" && Number.isInteger(t) && t >= 0 && t < 100000)) return null;
-  return new Set(raw).size === raw.length ? (raw as number[]) : null;
+  if (!raw.every((t) => typeof t === "number" && Number.isInteger(t) && t >= 0 && t < 2 * WALL)) return null;
+  return new Set(raw.map((t) => buildTile(t as number))).size === raw.length ? (raw as number[]) : null;
 }
 
 async function rows(sql: Sql): Promise<Row[]> {
@@ -120,7 +124,7 @@ export async function postFestaBoard(ctx: FestaCtx, body: Record<string, unknown
   if (!runId || !builds) return fail(400, "bad day");
   if (builds.length !== ACTIONS) return fail(400, "unfinished");
   const day = ctx.day();
-  if (builds.some((t) => !day.board.tiles[t]?.action)) return fail(400, "bad builds");
+  if (builds.some((b, i) => cannotBuild(day.board, builds.slice(0, i), b) !== null)) return fail(400, "bad builds");
   const rawName = typeof body.name === "string" ? body.name.trim() : "";
   const name = rawName ? checkName(rawName) : null;
   if (name && !name.ok) return fail(400, name.reason === "refused" ? "name refused" : "bad name");
