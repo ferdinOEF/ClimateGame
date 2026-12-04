@@ -256,20 +256,104 @@ ACROSS = 28.0
 Rh = ACROSS / math.sqrt(3)
 play = ((dc < 40) & (gy > 90)) | ((~west) & (h < 3.6) & (cls != 1) & (gy > 110)) | (cls == 6) | (cls == 5)
 play &= ~((cls == 1) & (dc > 6))
+# Section 43.1: the creek strip, for the creek's whole length in the play zone (the traced centre line runs from its
+# mouth at the Mandovi to its end). The middle: a continuous chain of hexes, one per step, along the centre line
+# ("creek", desilt). Either side: every hex that touches a middle tile and is not one ("bank", mangroves or a wall),
+# except a hex that overlaps the Festa ground triangle or holds a home (a building's centre inside it).
+ROWH = Rh * 1.5
+def hex_centre(r, c):
+    return c * ACROSS + (r % 2) * ACROSS / 2, r * ROWH
+def hex_of(x, z):
+    best = None
+    r0 = int(round(z / ROWH))
+    for r in (r0 - 1, r0, r0 + 1):
+        c0 = int(round((x - (r % 2) * ACROSS / 2) / ACROSS))
+        for c in (c0 - 1, c0, c0 + 1):
+            xc, zc = hex_centre(r, c)
+            d = (x - xc) ** 2 + (z - zc) ** 2
+            if best is None or d < best[0]:
+                best = (d, (r, c))
+    return best[1]
+def hex_neighbours(r, c):
+    if r % 2 == 0:
+        return [(r, c - 1), (r, c + 1), (r - 1, c - 1), (r - 1, c), (r + 1, c - 1), (r + 1, c)]
+    return [(r, c - 1), (r, c + 1), (r - 1, c), (r - 1, c + 1), (r + 1, c), (r + 1, c + 1)]
+def hex_pts(xc, zc, k=1.0):
+    return [(xc + k * Rh * math.cos(math.radians(60 * i - 30)), zc + k * Rh * math.sin(math.radians(60 * i - 30))) for i in range(6)]
+creek_m = [(x * PX, y * PZ) for x, y in json.load(open(C + "creek_grid.json"))]
+chain = []
+for (ax, az), (bx, bz) in zip(creek_m, creek_m[1:]):
+    n = max(1, int(math.hypot(bx - ax, bz - az)))
+    for i in range(n + 1):
+        hx = hex_of(ax + (bx - ax) * i / n, az + (bz - az) * i / n)
+        if chain and chain[-1] == hx:
+            continue
+        if hx in chain:  # a loop back: cut it out
+            chain = chain[: chain.index(hx) + 1]
+            continue
+        chain.append(hx)
+# One per step: drop a middle hex whose two chain neighbours already touch (the line ran along a hex edge).
+changed = True
+while changed:
+    changed = False
+    for i in range(1, len(chain) - 1):
+        if chain[i + 1] in hex_neighbours(*chain[i - 1]):
+            del chain[i]
+            changed = True
+            break
+for a_, b_ in zip(chain, chain[1:]):
+    assert b_ in hex_neighbours(*a_), "the creek chain is broken"
+chain_set = set(chain)
+def overlaps_fest(xc, zc):
+    pts = [(xc, zc)] + hex_pts(xc, zc) + hex_pts(xc, zc, 0.5)
+    if any(in_tri_any(px_, pz_) for px_, pz_ in pts):
+        return True
+    return any(point_in_hex(px_, pz_, xc, zc) for px_, pz_ in fest_m)
+def in_tri_any(px_, pz_):
+    (x1, z1), (x2, z2), (x3, z3) = fest_m
+    d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3)
+    a = ((z2 - z3) * (px_ - x3) + (x3 - x2) * (pz_ - z3)) / d
+    b_ = ((z3 - z1) * (px_ - x3) + (x1 - x3) * (pz_ - z3)) / d
+    return a >= 0 and b_ >= 0 and 1 - a - b_ >= 0
+def point_in_hex(px_, pz_, xc, zc):
+    return hex_of(px_, pz_) == hex_of(xc, zc)
+centres = {}
+for bd in buildings:
+    centres.setdefault(hex_of(bd[0], bd[1]), []).append(bd)
+bank_set = set()
+gaps = []
+for hx in chain:
+    for nb in hex_neighbours(*hx):
+        if nb in chain_set or nb in bank_set:
+            continue
+        xc, zc = hex_centre(*nb)
+        if overlaps_fest(xc, zc):
+            gaps.append(("festa", nb))
+        elif nb in centres:
+            gaps.append(("home", nb))
+        else:
+            bank_set.add(nb)
+gaps = sorted(set(gaps))
+print("creek strip: middle", len(chain), "bank", len(bank_set), "gaps", [(k, [round(v) for v in hex_centre(*h)]) for k, h in gaps])
 segs = set()
 tiles = []
 row = 0
-while row * Rh * 1.5 < H * PZ:
-    zc = row * Rh * 1.5
+while row * ROWH < H * PZ:
+    zc = row * ROWH
     col = 0
     while col * ACROSS < Wd * PX:
         xc = col * ACROSS + (row % 2) * ACROSS / 2
         gxx, gzz = int(xc / PX), int(zc / PZ)
-        if 0 <= gxx < Wd and 0 <= gzz < H and play[gzz, gxx]:
-            d = dc[gzz, gxx]
-            t = "creek" if d < 4.5 else ("bank" if d < 13 and gzz < 330 else ["land", "water", "pond", "mangrove", "mudflat", "marsh", "khazan"][cls[gzz, gxx]])
-            if festmask[gzz, gxx] or (plaza[gzz, gxx] and d < 30):
-                t = "plaza"
+        strip = (row, col) in chain_set or (row, col) in bank_set
+        if 0 <= gxx < Wd and 0 <= gzz < H and (play[gzz, gxx] or strip):
+            if (row, col) in chain_set:
+                t = "creek"
+            elif (row, col) in bank_set:
+                t = "bank"
+            else:
+                t = ["land", "water", "pond", "mangrove", "marsh", "marsh", "khazan"][cls[gzz, gxx]]  # a mud tile off the strip reads as marsh
+                if festmask[gzz, gxx] or (plaza[gzz, gxx] and dc[gzz, gxx] < 30) or ("festa", (row, col)) in gaps:
+                    t = "plaza"
             tiles.append([round(xc, 1), round(zc, 1), t])
             pts = [(round(xc + Rh * math.cos(math.radians(60 * i - 30)), 1), round(zc + Rh * math.sin(math.radians(60 * i - 30)), 1)) for i in range(6)]
             for i in range(6):

@@ -40,112 +40,112 @@
   }
  },
  "plan": [
-  225,
-  1199,
-  564,
-  1416,
-  1742,
-  1144,
-  1307,
-  1362,
-  358,
-  477,
-  299,
-  265,
-  56,
-  131,
-  224
+  108,
+  798,
+  1439,
+  1222,
+  1709,
+  202,
+  902,
+  1385,
+  27,
+  465,
+  322,
+  109,
+  381,
+  1330,
+  154
  ],
  "actions": [
   {
-   "tile": 225,
+   "tile": 108,
    "action": "mangrove",
-   "x": 1036,
-   "z": 485
+   "x": 1022,
+   "z": 412.2
   },
   {
-   "tile": 1199,
+   "tile": 798,
    "action": "mangrove",
    "x": 868,
-   "z": 1018.4
+   "z": 824.5
   },
   {
-   "tile": 564,
-   "action": "mangrove",
-   "x": 812,
-   "z": 727.5
-  },
-  {
-   "tile": 1416,
+   "tile": 1439,
    "action": "desilt",
    "x": 868,
    "z": 1115.4
   },
   {
-   "tile": 1742,
-   "action": "khazan",
-   "x": 1036,
-   "z": 1260.9
-  },
-  {
-   "tile": 1144,
+   "tile": 1222,
    "action": "mangrove",
-   "x": 854,
-   "z": 994.2
+   "x": 868,
+   "z": 1018.4
   },
   {
-   "tile": 1307,
+   "tile": 1709,
+   "action": "mangrove",
+   "x": 910,
+   "z": 1236.7
+  },
+  {
+   "tile": 202,
+   "action": "mangrove",
+   "x": 1050,
+   "z": 460.7
+  },
+  {
+   "tile": 902,
    "action": "desilt",
    "x": 840,
-   "z": 1066.9
+   "z": 873
   },
   {
-   "tile": 1362,
+   "tile": 1385,
    "action": "desilt",
    "x": 854,
    "z": 1091.2
   },
   {
-   "tile": 358,
+   "tile": 27,
    "action": "desilt",
-   "x": 924,
-   "z": 582
+   "x": 1092,
+   "z": 242.5
   },
   {
-   "tile": 477,
+   "tile": 465,
    "action": "desilt",
-   "x": 868,
-   "z": 679
+   "x": 882,
+   "z": 654.7
   },
   {
-   "tile": 299,
+   "tile": 322,
    "action": "desilt",
    "x": 952,
    "z": 533.5
   },
   {
-   "tile": 265,
+   "tile": 109,
    "action": "desilt",
-   "x": 966,
-   "z": 509.2
+   "x": 1050,
+   "z": 412.2
   },
   {
-   "tile": 56,
-   "action": "mangrove",
-   "x": 1036,
-   "z": 388
+   "tile": 381,
+   "action": "desilt",
+   "x": 924,
+   "z": 582
   },
   {
-   "tile": 131,
+   "tile": 1330,
+   "action": "desilt",
+   "x": 840,
+   "z": 1066.9
+  },
+  {
+   "tile": 154,
    "action": "mangrove",
    "x": 1008,
    "z": 436.5
-  },
-  {
-   "tile": 224,
-   "action": "desilt",
-   "x": 1008,
-   "z": 485
   }
  ],
  "result": {
@@ -205,125 +205,125 @@
  "random": {
   "runs": 200,
   "seed": 42,
-  "medianPoints": 80,
+  "medianPoints": 110,
   "worstPoints": 0,
-  "bestPoints": 1330,
-  "medianLostHighTide": 68,
+  "bestPoints": 1000,
+  "medianLostHighTide": 67,
   "worstLostHighTide": 68,
-  "medianLostSecond": 125,
+  "medianLostSecond": 124,
   "worstLostSecond": 131,
-  "festDry": 7
+  "festDry": 12
  },
  "singles": {
   "mangrove": {
    "plan": [
-    665,
-    1088,
-    1197,
-    179,
-    1199,
-    478,
-    826,
-    1090,
-    566,
-    522,
-    177,
-    1144,
-    131,
-    223,
-    667
+    1440,
+    636,
+    1761,
+    1167,
+    202,
+    1548,
+    1222,
+    688,
+    745,
+    1111,
+    1113,
+    1494,
+    589,
+    154,
+    200
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
       "atRisk": 68,
-      "flooded": 6,
-      "kept": 62,
+      "flooded": 0,
+      "kept": 68,
       "festWet": false,
       "stars": 3,
-      "points": 620
+      "points": 680
      },
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 100,
-      "kept": 31,
+      "flooded": 77,
+      "kept": 54,
       "festWet": false,
-      "stars": 0,
-      "points": 610
+      "stars": 1,
+      "points": 840
      }
     ],
-    "points": 1230,
-    "stars": 3,
-    "homesDryAllDay": 31,
+    "points": 1520,
+    "stars": 4,
+    "homesDryAllDay": 54,
     "homes": 131,
     "festDry": true
    }
   },
   "khazan": {
    "plan": [
-    1793,
-    1692,
-    1639,
-    1743,
-    1742,
-    1744,
-    1844,
-    1693,
-    1745,
-    1694,
-    1640,
-    1794,
-    1641,
-    1895,
-    1695
+    1715,
+    1767,
+    1662,
+    1716,
+    1766,
+    1663,
+    1768,
+    1718,
+    1665,
+    1238,
+    1664,
+    1292,
+    1347,
+    1717,
+    1346
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
       "atRisk": 68,
-      "flooded": 56,
-      "kept": 12,
+      "flooded": 58,
+      "kept": 10,
       "festWet": false,
       "stars": 0,
-      "points": 120
+      "points": 100
      },
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 104,
-      "kept": 27,
+      "flooded": 108,
+      "kept": 23,
       "festWet": true,
       "stars": 0,
-      "points": 270
+      "points": 230
      }
     ],
-    "points": 390,
+    "points": 330,
     "stars": 0,
-    "homesDryAllDay": 27,
+    "homesDryAllDay": 23,
     "homes": 131,
     "festDry": false
    }
   },
   "desilt": {
    "plan": [
-    300,
-    477,
-    1089,
-    1143,
-    1253,
-    1362,
-    1198,
-    1524,
-    982,
-    1034,
-    1470,
-    406,
-    1632,
-    721,
-    405
+    381,
+    1330,
+    1275,
+    465,
+    1166,
+    1439,
+    902,
+    1547,
+    1601,
+    1112,
+    1493,
+    1057,
+    500,
+    1005,
+    850
    ],
    "result": {
     "floods": [
@@ -339,16 +339,16 @@
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 23,
-      "kept": 108,
+      "flooded": 22,
+      "kept": 109,
       "festWet": false,
       "stars": 2,
-      "points": 1380
+      "points": 1390
      }
     ],
-    "points": 1980,
+    "points": 1990,
     "stars": 5,
-    "homesDryAllDay": 108,
+    "homesDryAllDay": 109,
     "homes": 131,
     "festDry": true
    }
