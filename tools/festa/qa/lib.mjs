@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 export const BASE = process.env.BASE ?? "http://localhost:5199";
 export const WALL = 1 << 16;
 
-export async function open(size, query = "lite=1") {
+export async function open(size, query = "lite=1", { clock = true } = {}) {
   const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/opt/pw-browsers/chromium", args: ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] });
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
   const errors = [];
@@ -20,7 +20,7 @@ export async function open(size, query = "lite=1") {
   page.on("pageerror", (e) => errors.push(String(e)));
   // No API under the dev server: the board answers offline, as the game expects.
   await page.route("**/api/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ offline: true }) }));
-  await page.clock.install();
+  if (clock) await page.clock.install();
   const t0 = Date.now();
   await page.goto(`${BASE}/#/festa?${query}`);
   await page.waitForSelector(".fs-title-card", { timeout: 180000 });

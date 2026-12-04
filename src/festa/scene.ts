@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CreekLife } from "./creekLife";
+import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk, sapling } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { TILE_RADIUS, buildingRandom, footprintOf, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
@@ -452,25 +453,62 @@ export class FestaScene {
     const { data } = this;
     const hAt = (x: number, z: number) => this.hAt(x, z);
     const blob = new THREE.IcosahedronGeometry(1, 1);
-    const mangMat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true });
-    const MG = ["#23401f", "#2c4f26", "#1d3a1c", "#355a2b", "#2a4a22"];
     type M = [number, number, number];
+    // Section 43.7: standing mangroves (the marsh, the creek fringe, the plaza bank): low, wide, dense crowns 2 to 5 m
+    // high, glossy olive with lighter yellow green tips, on arching prop roots into the mud and water. Three crown shapes,
+    // varied sizes; roots under every fourth one (every eighth in lite), enough to read along the water's edge.
     const mangroves = (data as unknown as { mangroves: M[] }).mangroves.filter((_, i) => !this.lite || i % 2 === 0);
-    this.inst(blob, mangMat, mangroves, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.7) * EX, m[1]); d.rotation.set(0, m[0], 0); d.scale.set(m[2] * 1.5, m[2] * 0.9, m[2] * 1.4); return MG[Math.floor(m[0] * 7 + m[1]) % MG.length]; });
+    const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.04, flatShading: true });
+    const rootMat = new THREE.MeshStandardMaterial({ color: "#7a5a3e", roughness: 0.9 });
+    const TINT = ["#ffffff", "#e8efd6", "#d7e2c0", "#f3efd8", "#cfdcb6"];
+    const size = (m: M) => {
+      const k = Math.abs(Math.sin(m[0] * 12.9898 + m[1] * 78.233)) % 1;
+      const H = 1.9 + Math.min(3, m[2]) * 0.85 + k * 0.6; // 2 to 5 m to the crown's top
+      return { H, W: H * (0.42 + k * 0.18), k };
+    };
+    const base = (m: M) => Math.max(hAt(m[0], m[1]), -0.05) * EX;
+    for (let v = 0; v < 3; v++) {
+      const set = mangroves.filter((_, i) => i % 3 === v);
+      this.inst(mangroveCrown(v), crownMat, set, (m, d) => {
+        const { H, W, k } = size(m);
+        d.position.set(m[0], base(m) + H * 0.5, m[1]);
+        d.rotation.set(0, m[0] * 3.1 + m[1], 0);
+        d.scale.set(W, (H * 0.5) / 1.2, W * (0.85 + k * 0.3));
+        return TINT[Math.floor(k * 997) % TINT.length];
+      });
+      const step = this.lite ? 8 : 4;
+      const rooted = set.filter((_, i) => i % step === 0);
+      // thin roots cast no shadow (it would cost a second pass for little to see)
+      this.inst(mangroveRoots(v), rootMat, rooted, (m, d) => {
+        const { H, W } = size(m);
+        d.position.set(m[0], base(m), m[1]);
+        d.rotation.set(0, m[1] * 2.3, 0);
+        d.scale.set(W * 0.95, (H * 0.52) / 0.62, W * 0.95);
+      }).castShadow = false;
+    }
     const scrub = (data as unknown as { scrub: M[] }).scrub;
-    this.inst(blob, mangMat, scrub, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.4) * EX, m[1]); d.scale.set(m[2], m[2] * 0.6, m[2]); return "#566b3a"; });
+    this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), scrub, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.4) * EX, m[1]); d.scale.set(m[2], m[2] * 0.6, m[2]); return "#566b3a"; });
+    // Street and garden trees: varied sizes, and about a third are coconut palms (the scene's own palms and one in three
+    // of the rest), so no tree reads as a mangrove.
     type T = [number, number, number, number, number];
     const trees = (data as unknown as { trees: T[] }).trees.filter((_, i) => !this.lite || i % 2 === 0);
-    const canopy = trees.filter((t) => t[3] === 0);
-    const palms = trees.filter((t) => t[3] === 1);
-    const trunk = new THREE.CylinderGeometry(0.18, 0.28, 1, 5);
-    trunk.translate(0, 0.5, 0);
-    this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), canopy, (t, d) => { d.position.set(t[0], t[4] * EX + t[2] * 1.3, t[1]); d.scale.set(t[2], t[2] * 0.8, t[2]); return ["#3f6b2e", "#4d7a35", "#36602a", "#56823c"][Math.floor(t[0]) % 4]; });
-    this.inst(trunk, new THREE.MeshStandardMaterial({ color: "#7b6a55" }), palms, (t, d) => { d.position.set(t[0], t[4] * EX, t[1]); d.rotation.set(0.12 * Math.sin(t[0]), 0, 0.12 * Math.cos(t[1])); d.scale.set(1, t[2] * 3.2, 1); });
-    const frond = new THREE.ConeGeometry(1, 0.6, 7, 1, true);
-    frond.rotateX(Math.PI);
-    frond.translate(0, 0.2, 0);
-    this.inst(frond, new THREE.MeshStandardMaterial({ color: "#4f7d2f", side: THREE.DoubleSide, flatShading: true }), palms, (t, d) => { d.position.set(t[0], t[4] * EX + t[2] * 3.2, t[1]); d.scale.set(t[2] * 1.1, t[2] * 0.9, t[2] * 1.1); });
+    const hash = (t: T) => Math.abs(Math.sin(t[0] * 91.7 + t[1] * 47.3)) % 1;
+    const isPalm = (t: T) => t[3] === 1 || hash(t) < 0.3;
+    const grow = (t: T) => 0.7 + ((hash(t) * 7.31) % 1) * 0.65;
+    const canopy = trees.filter((t) => !isPalm(t));
+    const palms = trees.filter(isPalm);
+    this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), canopy, (t, d) => { const g = grow(t); d.position.set(t[0], t[4] * EX + t[2] * g * 1.3, t[1]); d.scale.set(t[2] * g, t[2] * g * 0.8, t[2] * g); return ["#3f6b2e", "#4d7a35", "#36602a", "#56823c"][Math.floor(t[0]) % 4]; });
+    const palmH = (t: T) => (6 + t[2] * 1.6) * grow(t);
+    const palmYaw = (t: T) => t[0] * 1.7 + t[1] * 0.3;
+    this.inst(palmTrunk(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), palms, (t, d) => { const h = palmH(t); d.position.set(t[0], t[4] * EX, t[1]); d.rotation.set(0, palmYaw(t), 0); d.scale.set(h, h, h); });
+    this.inst(palmCrown(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, flatShading: true }), palms, (t, d) => {
+      const h = palmH(t);
+      const yaw = palmYaw(t);
+      d.position.set(t[0] + Math.cos(yaw) * 0.22 * h, t[4] * EX + h, t[1] - Math.sin(yaw) * 0.22 * h);
+      d.rotation.set(0, yaw + hash(t) * 2, 0);
+      const c = 3.2 + t[2] * 0.5 * grow(t);
+      d.scale.set(c, c, c);
+    });
   }
 
   private buildStreets(): void {
@@ -1002,15 +1040,34 @@ export class FestaScene {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const hAt = (x: number, z: number) => this.hAt(x, z);
     if (kind === "mangrove") {
-      // restored mangrove bank: young plants on the mud, with bamboo stakes
+      // Section 43.7: a restored mangrove bank: young saplings in rows on the mud, along the creek, each with a few prop
+      // roots and a bamboo stake; smaller and brighter than the standing mangroves.
+      const mud = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.88)), new THREE.MeshStandardMaterial({ color: "#5b4733", roughness: 1 }));
+      mud.rotation.x = -Math.PI / 2;
+      mud.position.set(t[0], Math.max(hAt(t[0], t[1]), -0.05) * EX + 0.06, t[1]);
+      grp.add(mud);
+      const dir = this.creekDirection(t[0], t[1]);
+      const ax = Math.sin(dir);
+      const az = Math.cos(dir);
       const pts: [number, number, number][] = [];
-      for (let i = 0; i < 46; i++) {
-        const a = rnd() * 6.283;
-        const r = Math.sqrt(rnd()) * HR * 0.85;
-        pts.push([t[0] + Math.cos(a) * r, t[1] + Math.sin(a) * r, 0.9 + rnd() * 0.9]);
+      for (let row = -4; row <= 4; row++) {
+        for (let col = -6; col <= 6; col++) {
+          const along = col * 2.6 + (row % 2 ? 1.3 : 0) + (rnd() - 0.5) * 0.6;
+          const across = row * 2.8 + (rnd() - 0.5) * 0.5;
+          const x = t[0] + ax * along + az * across;
+          const z = t[1] + az * along - ax * across;
+          if (Math.hypot(x - t[0], z - t[1]) > HR * 0.8) continue;
+          pts.push([x, z, 1.3 + rnd() * 0.7]);
+        }
       }
-      this.inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), pts, (p, d) => { d.position.set(p[0], (Math.max(hAt(p[0], p[1]), -0.05) + p[2] * 0.9) * EX, p[1]); d.scale.set(p[2] * 0.9, p[2] * 0.7, p[2] * 0.9); return ["#5fae5a", "#4f9d4e", "#73bf63"][Math.floor(p[0]) % 3]; }, grp);
-      this.inst(new THREE.CylinderGeometry(0.04, 0.05, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#c9b27a" }), pts.filter((_, i) => i % 2 === 0), (p, d) => { d.position.set(p[0] + 0.5, Math.max(hAt(p[0], p[1]), -0.05) * EX, p[1]); d.scale.set(1, 2.4, 1); }, grp);
+      const sp = sapling();
+      const place = (p: [number, number, number], d: THREE.Object3D) => {
+        d.position.set(p[0], Math.max(hAt(p[0], p[1]), -0.05) * EX + 0.06, p[1]);
+        d.rotation.set(0, dir, 0);
+        d.scale.setScalar(p[2]);
+      };
+      this.inst(sp.plant, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, flatShading: true }), pts, place, grp);
+      this.inst(sp.stake, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), pts, place, grp);
     } else if (kind === "wall") {
       // Section 43.2: a low wall of red laterite blocks, about 1.2 m high, along the tile's creek side edge, with the mud
       // below it. Blocks in three courses, each a little different in colour, as laterite is cut in Goa.

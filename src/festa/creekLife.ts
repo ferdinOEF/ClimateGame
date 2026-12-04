@@ -44,7 +44,7 @@ export class CreekLife {
     this.cum = [0];
     for (let k = 1; k < this.line.length; k++) this.cum.push(this.cum[k - 1] + Math.hypot(this.line[k][0] - this.line[k - 1][0], this.line[k][1] - this.line[k - 1][1]));
     // the murky film over the whole creek
-    const murky = new THREE.Mesh(this.ribbon(0, this.cum[this.cum.length - 1], WIDTH + 6), new THREE.MeshBasicMaterial({ color: "#6b5f38", transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+    const murky = new THREE.Mesh(this.ribbon(0, this.cum[this.cum.length - 1], WIDTH + 6), new THREE.MeshBasicMaterial({ color: "#4f5a2c", transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }));
     murky.position.y = waterY + 0.04;
     murky.renderOrder = 1;
     this.root.add(murky);

@@ -1,0 +1,20 @@
+{
+ "full": {
+  "frames": 4,
+  "interval": 2946.433333333349,
+  "render": 2.6000000000058208,
+  "calls": 110,
+  "triangles": 4348827,
+  "loadMs": 20659,
+  "errors": 0
+ },
+ "lite=1": {
+  "frames": 8,
+  "interval": 1315.8428571428606,
+  "render": 2.6750000000029104,
+  "calls": 110,
+  "triangles": 2748323,
+  "loadMs": 11512,
+  "errors": 0
+ }
+}
