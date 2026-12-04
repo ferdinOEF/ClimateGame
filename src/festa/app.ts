@@ -9,7 +9,7 @@ import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import { placeName, tryNext } from "@core/festa/advice";
-import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene } from "./scene";
@@ -554,6 +554,13 @@ export class FestaApp {
     this.selected = -1;
   }
 
+  /** Section 43.6: a desilt more than SILT_BACK_AFTER actions old shows its stretch easing back to murky. */
+  private ageSilt(): void {
+    this.plan.forEach((b, i) => {
+      if (buildKind(this.day.board, b) === "desilt") this.scene.setSiltOld(buildTile(b), this.plan.length - (i + 1) > SILT_BACK_AFTER);
+    });
+  }
+
   /** Makes a build: a tile index, or a tile index plus WALL for a wall (src/core/festa/board.ts). */
   private build(build: number): void {
     const tile = buildTile(build);
@@ -572,6 +579,7 @@ export class FestaApp {
     this.closeCard();
     this.plan.push(build);
     this.scene.addBuild(tile, kind);
+    this.ageSilt();
     this.setHover(-1);
     const done = this.plan.length;
     if ((FLOOD_AFTER as readonly number[]).includes(done)) {

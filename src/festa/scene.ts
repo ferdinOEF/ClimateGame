@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { CreekLife } from "./creekLife";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { TILE_RADIUS, buildingRandom, footprintOf, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
@@ -45,6 +46,8 @@ export class FestaScene {
   private crowd: THREE.Group | null = null;
   private crowdHidden: Uint8Array | null = null;
   private readonly ripple: THREE.Texture;
+  /** Section 43.6: the creek's murky film, and each desilted stretch's clear water and fish. */
+  private creekLife!: CreekLife;
   private readonly abort = new AbortController();
   /** Called after each frame drawn, with how long the frame took (ms), for the frame time report. */
   onFrame: ((ms: number) => void) | null = null;
@@ -106,6 +109,10 @@ export class FestaScene {
       this.frame = requestAnimationFrame(loop);
       this.animations = this.animations.filter((a) => a(now));
       if (this.animations.length) this.dirty = true;
+      if (this.creekLife.active) {
+        this.creekLife.tick(now);
+        this.dirty = true;
+      }
       if (!this.dirty) return;
       this.dirty = false;
       const t0 = performance.now();
@@ -277,6 +284,8 @@ export class FestaScene {
     water.position.set(SX / 2, -0.05 * EX, SZ / 2);
     water.receiveShadow = !this.lite;
     scene.add(water);
+    this.creekLife = new CreekLife(data.creek, -0.05 * EX, this.lite);
+    scene.add(this.creekLife.root);
 
     this.buildBuildings();
     this.buildNature();
@@ -1071,32 +1080,13 @@ export class FestaScene {
       inner.add(gate);
       grp.add(inner);
     } else {
-      // desilting: the darker cleared creek, and a small dredger with its grab over the water and silt piled on the bank
-      const cleared = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.95)), new THREE.MeshBasicMaterial({ color: "#06202c", transparent: true, opacity: 0.38, depthWrite: false }));
-      cleared.rotation.x = -Math.PI / 2;
-      cleared.position.set(t[0], -0.05 * EX + 0.08, t[1]);
-      grp.add(cleared);
-      const dir = this.creekDirection(t[0], t[1]);
-      const boat = new THREE.Group();
-      boat.position.set(t[0], 0, t[1]);
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 12), new THREE.MeshStandardMaterial({ color: "#2f5d73", roughness: 0.6 }));
-      hull.position.y = 0.4;
-      boat.add(hull);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(3, 2.4, 3), new THREE.MeshStandardMaterial({ color: "#e8b13a", roughness: 0.5 }));
-      cab.position.set(0, 2.2, 2.5);
-      boat.add(cab);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 9), new THREE.MeshStandardMaterial({ color: "#e8b13a" }));
-      arm.position.set(0, 4.2, -3.5);
-      arm.rotation.x = -0.35;
-      boat.add(arm);
-      const grab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), new THREE.MeshStandardMaterial({ color: "#3a3a3a", metalness: 0.5 }));
-      grab.position.set(0, 1.4, -8);
-      boat.add(grab);
-      boat.rotation.y = dir;
-      grp.add(boat);
-      const side = [Math.cos(dir), -Math.sin(dir)];
-      const heaps = [0, 1, 2].map((i) => [t[0] - side[0] * 22 + Math.sin(dir) * (i - 1) * 6, t[1] - side[1] * 22 + Math.cos(dir) * (i - 1) * 6, 2.2 + i * 0.4]);
-      this.inst(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#5b4a35", roughness: 1 }), heaps, (h, d) => { d.position.set(h[0], Math.max(hAt(h[0], h[1]), 0) * EX, h[1]); d.scale.set(h[2] * 1.6, h[2] * 0.6, h[2] * 1.3); }, grp);
+      // Section 43.6: desilting. The cleared stretch's clear water and fish stay (CreekLife); a small excavator on a barge
+      // dips its arm twice and piles grey brown silt on the nearer bank, then both fade out after 5 s. A still picture
+      // (grow false: the build card's) keeps them.
+      this.creekLife.add(tile, t[0], t[1], !grow);
+      const dig = this.excavator(t[0], t[1], rnd);
+      if (grow) this.digThenGo(dig);
+      else grp.add(dig.group);
     }
     grp.traverse((o) => { o.castShadow = !this.lite; o.receiveShadow = !this.lite; });
     // a build grows in over half a second
@@ -1115,6 +1105,7 @@ export class FestaScene {
   }
 
   removeBuild(tile: number): void {
+    this.creekLife.remove(tile);
     const g = this.builds.get(tile);
     if (!g) return;
     this.scene.remove(g);
@@ -1130,7 +1121,107 @@ export class FestaScene {
   /** Hides or shows every build (for the "With nothing built" picture). */
   setBuildsVisible(on: boolean): void {
     for (const g of this.builds.values()) g.visible = on;
+    this.creekLife.setStretchesVisible(on);
     this.dirty = true;
+  }
+
+  /** Section 43.6: silt builds back. A desilt more than 8 actions old shows murkier water and fewer fish. */
+  setSiltOld(tile: number, old: boolean): void {
+    this.creekLife.setOld(tile, old);
+  }
+
+  /** A small excavator on a barge over the creek at (x, z), its arm on a pivot, and a silt heap on the nearer bank. */
+  private excavator(x: number, z: number, rnd: () => number): { group: THREE.Group; arm: THREE.Group; heap: THREE.Mesh } {
+    const dir = this.creekDirection(x, z);
+    const [cx, cz] = this.nearestCreek(x, z);
+    const group = new THREE.Group();
+    const boat = new THREE.Group();
+    boat.position.set(cx, -0.05 * EX, cz);
+    boat.rotation.y = dir;
+    boat.scale.setScalar(1.5);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(6, 1.1, 11), new THREE.MeshStandardMaterial({ color: "#2f5d73", roughness: 0.6 }));
+    hull.position.y = 0.3;
+    boat.add(hull);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.2, 10.4), new THREE.MeshStandardMaterial({ color: "#6b6f72", roughness: 0.8 }));
+    deck.position.y = 0.95;
+    boat.add(deck);
+    const yellow = new THREE.MeshStandardMaterial({ color: "#e8b13a", roughness: 0.5 });
+    const tracks = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 4.2), new THREE.MeshStandardMaterial({ color: "#2e2e2e", roughness: 0.9 }));
+    tracks.position.set(0, 1.45, 1.8);
+    boat.add(tracks);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.6), yellow);
+    cab.position.set(0, 2.95, 1.8);
+    boat.add(cab);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 0.1), new THREE.MeshStandardMaterial({ color: "#26363f", roughness: 0.2 }));
+    glass.position.set(0, 3.3, 0.48);
+    boat.add(glass);
+    // the arm: a boom from the cab out over the water, a stick down, a bucket
+    const arm = new THREE.Group();
+    arm.position.set(0, 3.4, 0.8);
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 6).translate(0, 0, -3), yellow);
+    boom.rotation.x = -0.5;
+    arm.add(boom);
+    const stick = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4, 0.45).translate(0, -2, 0), yellow);
+    stick.position.set(0, 2.9, -5.3);
+    arm.add(stick);
+    const bucket = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.2), new THREE.MeshStandardMaterial({ color: "#3a3a3a", metalness: 0.4, roughness: 0.6 }));
+    bucket.position.set(0, -1.1, -5.3);
+    arm.add(bucket);
+    boat.add(arm);
+    group.add(boat);
+    // the heap on the nearer bank: towards the bank on the tile's side
+    let sx = x - cx;
+    let sz = z - cz;
+    const sl = Math.hypot(sx, sz);
+    if (sl < 2) {
+      sx = Math.cos(dir);
+      sz = -Math.sin(dir);
+    } else {
+      sx /= sl;
+      sz /= sl;
+    }
+    const hx = cx + sx * 17 + (rnd() - 0.5) * 3;
+    const hz = cz + sz * 17 + (rnd() - 0.5) * 3;
+    const heap = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#6f6656", roughness: 1 }));
+    heap.position.set(hx, Math.max(this.hAt(hx, hz), 0) * EX, hz);
+    heap.scale.set(4.2, 1.6, 3.4);
+    group.add(heap);
+    group.traverse((o) => { o.castShadow = !this.lite; });
+    return { group, arm, heap };
+  }
+
+  /** The excavator works for 5 s (the arm dips and lifts twice, the heap grows), then fades out over half a second. */
+  private digThenGo(dig: { group: THREE.Group; arm: THREE.Group; heap: THREE.Mesh }): void {
+    this.scene.add(dig.group);
+    const start = performance.now();
+    const mats: THREE.Material[] = [];
+    dig.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m) mats.push(m);
+    });
+    this.animations.push((now) => {
+      if (this.disposed) return false;
+      const ms = now - start;
+      // two dips over 0.3 to 4.3 s
+      const k = Math.min(1, Math.max(0, (ms - 300) / 4000));
+      dig.arm.rotation.x = 0.42 * Math.pow(Math.sin(k * Math.PI * 2), 2);
+      const g = Math.min(1, ms / 5000);
+      dig.heap.scale.set(4.2 * (0.25 + 0.75 * g), 1.6 * (0.1 + 0.9 * g), 3.4 * (0.25 + 0.75 * g));
+      if (ms > 5000) {
+        const f = Math.max(0, 1 - (ms - 5000) / 500);
+        for (const m of mats) {
+          m.transparent = true;
+          m.opacity = f;
+        }
+      }
+      if (ms >= 5500) {
+        this.scene.remove(dig.group);
+        dig.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        for (const m of mats) m.dispose();
+        return false;
+      }
+      return true;
+    });
   }
 
   private nearestCreek(x: number, z: number): [number, number] {
