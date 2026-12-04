@@ -1,4 +1,5 @@
 import "@fontsource/baloo-2/latin-400.css";
+import { buildSound, toggleSound, waterSound } from "./sound";
 import "@fontsource/baloo-2/latin-500.css";
 import "@fontsource/baloo-2/latin-600.css";
 import "@fontsource/baloo-2/latin-700.css";
@@ -252,6 +253,9 @@ export class FestaApp {
     this.scene.controls.addEventListener("change", () => this.placeCard());
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this.card && (this.screen === "play" || this.screen === "tutorial")) this.closeCard();
+      // Part C: S turns sound on or off, as in Panjim (not while typing a name)
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if ((e.key === "s" || e.key === "S") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound();
     });
   }
 
@@ -719,6 +723,7 @@ export class FestaApp {
       this.closeCard();
       this.plan.push(build);
       this.scene.addBuild(tile, kind);
+      buildSound();
       this.tutorial.step++;
       this.setHover(-1);
       this.tutorialStep();
@@ -729,6 +734,7 @@ export class FestaApp {
     this.closeCard();
     this.plan.push(build);
     this.scene.addBuild(tile, kind);
+    buildSound();
     this.ageSilt();
     this.setHover(-1);
     const done = this.plan.length;
@@ -761,6 +767,7 @@ export class FestaApp {
     this.scene.view("creek");
     this.scene.setFlood(outcome.depth, 0);
     const rise = this.scene.riseFlood(3000);
+    waterSound(3000);
     // Section 43.3: as the water reaches the venue the crowd walks off toward dry streets over 2 s, then is gone; a dry
     // Festa keeps its crowd, the water stopping at its edge.
     const leave = outcome.festWet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(outcome.depth, 2000).then(done), 1300)) : Promise.resolve();
@@ -812,6 +819,7 @@ export class FestaApp {
         this.screen = "drain";
         this.clearLayer();
         void this.scene.drainFlood(1500).then(() => this.backToPlay());
+        waterSound(1500, true);
       } else this.showLast();
     });
     this.layer.querySelector(".fs-again")?.addEventListener("click", () => this.tryAgain());
