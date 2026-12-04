@@ -137,6 +137,7 @@ export class FestaApp {
   private card: HTMLElement | null = null;
   /** Section 43.11: the place names shown during play (Fontainhas, Patto, the Festa, the Ourem creek, the khazan fields). */
   private places: HTMLElement;
+  private placeSpots: { text: string; tone: string; pts: { x: number; z: number }[] }[] = [];
   private selected = -1;
   private hover = -1;
   private nothingPictures: [string, string] = ["", ""];
@@ -566,19 +567,32 @@ export class FestaApp {
 
   /**
    * Section 43.11: during play and the floods, small place names on the board: the five the player needs to find their
-   * way (fixed on the board where the main screen puts them). A name off screen, or under the HUD, Maya or the build
-   * card, is hidden rather than moved, so a name always sits on its place.
+   * way. Each sits on a point of its own place (its homes, the creek's line, its tiles): the one nearest the middle of
+   * the part of that place on screen and clear of the HUD, Maya and the build card. A place with no such point has no
+   * name, so a name always sits on its place.
    */
   private syncPlaces(): void {
     const on = this.screen === "play" || this.screen === "flood" || this.screen === "drain";
     this.places.hidden = !on;
     if (!on) return;
-    if (!this.places.childElementCount) {
-      const want = new Set<string>([T.MAP_LABELS.patto, T.MAP_LABELS.khazan, T.MAP_LABELS.fontainhas, T.MAP_LABELS.festa, T.MAP_LABELS.creek]);
-      this.places.innerHTML = this.mapLabels()
-        .filter((l) => want.has(l.text))
-        .map((l) => `<span class="fs-label fs-label-${l.tone}" data-x="${l.x}" data-z="${l.z}">${esc(l.text)}</span>`)
-        .join("");
+    if (!this.placeSpots.length) {
+      // each name with the points of its place: it sits on the one of them nearest the middle of the part on screen
+      const b = this.day.board;
+      const sc = b.scene;
+      const creekMid = sc.creek[Math.floor(sc.creek.length * 0.55)];
+      const [cx, cz] = sc.fest.centre;
+      const homes = this.day.homes.map((h) => ({ x: sc.buildings[h][0], z: sc.buildings[h][1] }));
+      const side = (p: { x: number; z: number }) => Math.sign((p.x - creekMid[0]) * 1 + (p.z - creekMid[1]) * 0.2);
+      const festSide = side({ x: cx, z: cz });
+      const L = T.MAP_LABELS;
+      this.placeSpots = [
+        { text: L.patto, tone: "blue", pts: homes.filter((p) => side(p) === festSide && p.z < cz) },
+        { text: L.fontainhas, tone: "rust", pts: homes.filter((p) => side(p) !== festSide) },
+        { text: L.festa, tone: "pink", pts: [{ x: cx, z: cz - 30 }] },
+        { text: L.creek, tone: "blue", pts: sc.creek.map(([x, z]) => ({ x, z })) },
+        { text: L.khazan, tone: "olive", pts: b.tiles.filter((t) => t.type === "khazan").map((t) => ({ x: t.x, z: t.z })) }
+      ];
+      this.places.innerHTML = this.placeSpots.map((l) => `<span class="fs-label fs-label-${l.tone}">${esc(l.text)}</span>`).join("");
     }
     this.placePlaces();
   }
@@ -589,16 +603,25 @@ export class FestaApp {
     const blocks = [this.hud.hidden ? null : this.hud, this.root.querySelector<HTMLElement>(".fm-maya"), this.card]
       .filter((e): e is HTMLElement => !!e && e.offsetParent !== null)
       .map((e) => e.getBoundingClientRect());
-    for (const l of this.places.querySelectorAll<HTMLElement>(".fs-label")) {
-      const p = this.scene.screenOfPoint(Number(l.dataset.x), Number(l.dataset.z));
+    const els = this.places.querySelectorAll<HTMLElement>(".fs-label");
+    this.placeSpots.forEach((spot, i) => {
+      const l = els[i];
+      if (!l) return;
       const hw = (l.offsetWidth * this.zoom) / 2;
       const hh = (l.offsetHeight * this.zoom) / 2;
-      const box = { left: r.left + p.x - hw, right: r.left + p.x + hw, top: r.top + p.y - hh, bottom: r.top + p.y + hh };
-      const inside = box.left > r.left + 8 && box.right < r.right - 8 && box.top > r.top + 8 && box.bottom < r.bottom - 8;
-      const covered = blocks.some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top);
-      l.hidden = !inside || covered;
+      const fits = (p: { x: number; y: number }) => {
+        const box = { left: r.left + p.x - hw, right: r.left + p.x + hw, top: r.top + p.y - hh, bottom: r.top + p.y + hh };
+        if (box.left < r.left + 8 || box.right > r.right - 8 || box.top < r.top + 40 || box.bottom > r.bottom - 8) return false;
+        return !blocks.some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top);
+      };
+      const seen = spot.pts.map((p) => this.scene.screenOfPoint(p.x, p.z)).filter(fits);
+      l.hidden = !seen.length;
+      if (!seen.length) return;
+      const mx = seen.reduce((s, p) => s + p.x, 0) / seen.length;
+      const my = seen.reduce((s, p) => s + p.y, 0) / seen.length;
+      const p = seen.reduce((best, q) => (Math.hypot(q.x - mx, q.y - my) < Math.hypot(best.x - mx, best.y - my) ? q : best));
       l.style.transform = `translate(${Math.round(p.x / this.zoom)}px, ${Math.round(p.y / this.zoom)}px) translate(-50%, -50%)`;
-    }
+    });
   }
 
   private renderHud(): void {

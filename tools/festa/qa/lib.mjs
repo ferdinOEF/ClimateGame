@@ -96,8 +96,16 @@ export async function installClock(page) {
   await page.clock.install();
 }
 export async function freeze(page) {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 5);
+  // the page's clock may move on while we ask it the time: pause a little ahead, and try again if it got there first
+  for (let ahead = 50; ; ahead *= 4) {
+    const now = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(now + ahead);
+      return;
+    } catch (e) {
+      if (ahead > 5000) throw e;
+    }
+  }
 }
 export async function step(page, ms) {
   await page.clock.fastForward(ms);
