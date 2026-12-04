@@ -18,8 +18,9 @@ export async function open(size, query = "lite=1", { clock = true } = {}) {
     if (m.type() === "error") errors.push(m.text());
   });
   page.on("pageerror", (e) => errors.push(String(e)));
-  // No API under the dev server: the board answers offline, as the game expects.
-  await page.route("**/api/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ offline: true }) }));
+  // No API under the dev server: the board answers offline, as the game expects. On a deployment (LIVE=1) the real
+  // API answers.
+  if (!process.env.LIVE) await page.route("**/api/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ offline: true }) }));
   if (clock) await page.clock.install();
   const t0 = Date.now();
   await page.goto(`${BASE}/#/festa?${query}`);
