@@ -23,7 +23,7 @@ import { pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
  * draws and listens.
  */
 
-type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "result" | "last" | "board";
+type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "drain" | "result" | "last" | "board";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -576,9 +576,9 @@ export class FestaApp {
     }).join("");
     this.hud.innerHTML = `<div class="fs-hud-head"><span><b class="fs-hud-action">Action ${now}</b> <small>${esc(T.actionOf(ACTIONS))}</small></span><span class="fs-hud-pts">${fmt(this.pointsSoFar)} ${esc(T.PTS)}</span><button type="button" class="fs-help" aria-label="${esc(T.HELP_LABEL)}">${esc(T.HELP)}</button></div>
       <div class="fs-hud-body"><div class="fs-steps" aria-hidden="true">${steps}</div>
-      ${next === null || this.screen === "flood" ? "" : `<p class="fs-next">${esc(next === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
+      ${next === null || this.floodNow !== null ? "" : `<p class="fs-next">${esc(next === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
       ${flood === null ? "" : `<div class="fs-hud-boxes"><div class="fs-box"><span>${esc(T.HOMES_AT_RISK)}</span><b>${risk ? risk.homesAtRisk : 0}</b></div>
-      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? (this.screen === "flood" ? T.HUD_FLOODED : T.AT_RISK) : this.screen === "flood" ? T.HUD_DRY : T.SAFE)}</b></div></div>`}</div>`;
+      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? (this.floodNow !== null ? T.HUD_FLOODED : T.AT_RISK) : this.floodNow !== null ? T.HUD_DRY : T.SAFE)}</b></div></div>`}</div>`;
     this.hud.querySelector(".fs-help")!.addEventListener("click", () => this.showActionsCard());
   }
 
@@ -702,8 +702,8 @@ export class FestaApp {
     if (outcome.festWet) this.scene.setVenueWater(outcome.depth);
     const day = resolveDay(this.day, this.plan);
     this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
-    this.renderHud();
     this.floodNow = null;
+    this.renderHud();
     this.showResult(flood);
   }
 
@@ -742,19 +742,27 @@ export class FestaApp {
       </section>`;
     this.layer.querySelector(".fs-go")!.addEventListener("click", () => {
       if (flood === 0) {
-        this.screen = "play";
+        // Section 43.10: the first flood drains away (about 1.5 s) before the game view comes back
+        this.screen = "drain";
         this.clearLayer();
-        this.scene.setFlood(null);
-        this.scene.setCrowd(null);
-        this.scene.view("game");
-        this.hud.hidden = false;
-        this.maya.show(true);
-        this.maya.say("greet", T.MAYA.greet);
-        this.renderHud();
+        void this.scene.drainFlood(1500).then(() => this.backToPlay());
       } else this.showLast();
     });
     this.layer.querySelector(".fs-again")?.addEventListener("click", () => this.tryAgain());
     (this.layer.querySelector(".fs-go") as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  /** After the first flood has drained: the game view, the HUD and Maya again. */
+  private backToPlay(): void {
+    if (this.screen !== "drain") return;
+    this.screen = "play";
+    this.scene.setFlood(null);
+    this.scene.setCrowd(null);
+    this.scene.view("game");
+    this.hud.hidden = false;
+    this.maya.show(true);
+    this.maya.say("greet", T.MAYA.greet);
+    this.renderHud();
   }
 
   private tryAgain(): void {

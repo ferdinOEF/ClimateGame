@@ -1456,18 +1456,26 @@ export class FestaScene {
         hv[k] = heights[g];
         wet[k] = depth[g] > 0.05 ? 1 : 0;
       }
-    const deep = new THREE.Color("#2a6fa8");
-    const mid = new THREE.Color("#4fa8d6");
-    const silt = new THREE.Color("#bfe6f5");
+    // Section 43.10: darker in the channel, lighter over the streets, and a thin pale line where the water meets dry ground
+    const channel = new THREE.Color("#1f5a8f");
+    const deep = new THREE.Color("#2f78b0");
+    const mid = new THREE.Color("#5db3dc");
+    const street = new THREE.Color("#8fcbe6");
+    const edge = new THREE.Color("#e4f4f8");
     const cc = new THREE.Color();
+    const shore = (i: number, j: number) => {
+      const k = j * nx + i;
+      return (i > 0 && !wet[k - 1]) || (i < nx - 1 && !wet[k + 1]) || (j > 0 && !wet[k - nx]) || (j < nz - 1 && !wet[k + nx]);
+    };
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i;
         const d = dv[k];
         pos[k * 3] = i * st * PX;
         pos[k * 3 + 2] = j * st * PZ;
-        if (d < 0.25) cc.copy(silt).lerp(mid, d / 0.25);
-        else cc.copy(mid).lerp(deep, Math.min(1, (d - 0.25) / 1.2));
+        if (hv[k] < -0.3) cc.copy(deep).lerp(channel, Math.min(1, d / 1.5));
+        else if (wet[k] && shore(i, j)) cc.copy(edge);
+        else cc.copy(street).lerp(mid, Math.min(1, d / 0.8));
         colr[k * 3] = cc.r;
         colr[k * 3 + 1] = cc.g;
         colr[k * 3 + 2] = cc.b;
@@ -1590,6 +1598,38 @@ export class FestaScene {
           level(Math.max(0.02, r));
         }
         if (k >= 1) resolve();
+        return k < 1;
+      });
+    });
+  }
+
+  /**
+   * Section 43.10: lets the flood go back down over `ms`: the streets drain first, the creek last (the rise run
+   * backwards), then clears it. Resolves when the water is gone.
+   */
+  drainFlood(ms = 1500): Promise<void> {
+    const mesh = this.floodMesh;
+    if (!mesh) return Promise.resolve();
+    const level = (mesh.userData as { level: (r: number) => void }).level;
+    this.setVenueWater(null);
+    const start = performance.now();
+    return new Promise((resolve) => {
+      let last = 2;
+      this.animations.push((now) => {
+        const k = Math.min(1, (now - start) / ms);
+        const r = 1 - k * k * (3 - 2 * k);
+        if (this.floodMesh !== mesh) {
+          resolve();
+          return false;
+        }
+        if (Math.abs(r - last) > 0.015 || k >= 1) {
+          last = r;
+          level(Math.min(0.999, r));
+        }
+        if (k >= 1) {
+          this.setFlood(null);
+          resolve();
+        }
         return k < 1;
       });
     });

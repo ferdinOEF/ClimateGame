@@ -62,7 +62,15 @@ for (let i = 0; i < 15; i++) {
     out.hudFlood1 = await page.textContent(".fs-hud");
     await thaw(page);
     await waitResult(page);
+    // Section 43.10: after Next the first flood drains over about 1.5 s
+    await freeze(page);
     await page.click(".fs-go");
+    await step(page, 700);
+    await page.screenshot({ path: `${OUT}/drain_mid_${tag}.png` });
+    out.drainScreen = await page.evaluate(() => !document.querySelector(".fs-hud").hidden);
+    await step(page, 1200);
+    out.afterDrainHud = await page.evaluate(() => !document.querySelector(".fs-hud").hidden);
+    await thaw(page);
     await settle(page, 800);
   }
 }
