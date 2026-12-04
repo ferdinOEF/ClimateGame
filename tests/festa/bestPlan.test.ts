@@ -35,3 +35,31 @@ describe("Section 42.2: the best Festa plan", () => {
     expect(r.points).toBe(maxPoints(day));
   });
 });
+
+/**
+ * Section 43.4: it takes a mix. The best plan of each kind alone (searched with the plan above) floods the Festa in the
+ * second flood and gets at most 3 of 6 stars; with nothing built every home at risk is lost and the Festa floods.
+ */
+describe("Section 43.4: one kind alone is not enough", () => {
+  const { day } = loadFestaDay();
+  const singles = (saved as unknown as { singles: Record<string, { plan: number[] }> }).singles;
+
+  it("nothing built loses every home and floods the Festa", () => {
+    const r = resolveDay(day, []);
+    expect(r.floods[0].kept + r.floods[1].kept).toBe(0);
+    expect(r.festDry).toBe(false);
+  });
+
+  it("each kind alone, walls included, floods the Festa with at most 3 stars", () => {
+    expect(Object.keys(singles).sort()).toEqual(["desilt", "khazan", "mangrove", "wall"]);
+    for (const [kind, s] of Object.entries(singles)) {
+      const r = resolveDay(day, s.plan);
+      expect(r.festDry, kind).toBe(false);
+      expect(r.stars, kind).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("the high tide is at most 2.33 m", () => {
+    expect(HAZARDS[0].level).toBeLessThanOrEqual(2.33);
+  });
+});

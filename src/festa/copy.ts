@@ -166,7 +166,7 @@ export const STANDING_CELL: [string, string] = ["the marsh took the rest", "the 
 export const NOTHING_BUILT = "With nothing built,";
 /**
  * Changed: the locked screen 6 reads "the tide spills onto Rua de Ourem and half the Festa ground, as real high tides
- * have done." Section 42.2 tuned the high tide to 2.1 m, and with nothing built it no longer reaches the Festa ground,
+ * have done." Section 42.2 tuned the high tide to 2.1 m (Section 43.4: 1.7 m), and with nothing built it no longer reaches the Festa ground,
  * so the line follows the model.
  */
 export const nothingTide = (festWet: boolean) =>

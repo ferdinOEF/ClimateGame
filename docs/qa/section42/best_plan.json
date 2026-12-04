@@ -3,7 +3,7 @@
  "rules": {
   "hazards": [
    {
-    "level": 2.1,
+    "level": 1.7,
     "fallPer100m": 1
    },
    {
@@ -13,107 +13,79 @@
   ],
   "effects": {
    "mangrove": {
-    "radius": 200,
+    "radius": 320,
     "cap": [
      1.4,
-     1.1
+     0.72
     ],
-    "strength": 0.75
+    "strength": 0.9
    },
    "khazan": {
-    "radius": 300,
+    "radius": 520,
     "cap": [
-     1,
-     1.4
+     1.2,
+     0.9
     ],
-    "strength": 0.55
+    "strength": 0.7
    },
    "desilt": {
-    "radius": 400,
+    "radius": 500,
     "cap": [
-     0.8,
-     1.5
+     0.05,
+     0.95
     ],
-    "strength": 0.5,
-    "creekWidth": 200
+    "strength": 0.85,
+    "creekWidth": 260
    },
    "wall": {
-    "radius": 75,
+    "radius": 90,
     "cap": [
      1.6,
-     1.6
+     0.95
     ],
-    "strength": 0.95,
+    "strength": 1,
     "behind": 6
    }
   }
  },
  "plan": [
-  1386,
-  108,
-  1709,
-  745,
-  956,
-  79,
-  1439,
+  1220,
+  1766,
+  17,
   1166,
-  429,
-  322,
-  850,
-  287,
-  156,
-  154,
-  109
+  1057,
+  1662,
+  66279,
+  406,
+  499,
+  202,
+  1005,
+  66332,
+  201,
+  155,
+  56
  ],
  "actions": [
   {
-   "build": 1386,
-   "tile": 1386,
+   "build": 1220,
+   "tile": 1220,
    "action": "mangrove",
-   "x": 882,
-   "z": 1091.2
+   "x": 812,
+   "z": 1018.4
   },
   {
-   "build": 108,
-   "tile": 108,
-   "action": "mangrove",
-   "x": 1022,
-   "z": 412.2
-  },
-  {
-   "build": 1709,
-   "tile": 1709,
-   "action": "mangrove",
-   "x": 910,
-   "z": 1236.7
-  },
-  {
-   "build": 745,
-   "tile": 745,
-   "action": "mangrove",
-   "x": 854,
-   "z": 800.2
-  },
-  {
-   "build": 956,
-   "tile": 956,
-   "action": "mangrove",
-   "x": 854,
-   "z": 897.2
-  },
-  {
-   "build": 79,
-   "tile": 79,
-   "action": "desilt",
+   "build": 1766,
+   "tile": 1766,
+   "action": "khazan",
    "x": 1064,
-   "z": 388
+   "z": 1260.9
   },
   {
-   "build": 1439,
-   "tile": 1439,
+   "build": 17,
+   "tile": 17,
    "action": "desilt",
-   "x": 868,
-   "z": 1115.4
+   "x": 1092,
+   "z": 194
   },
   {
    "build": 1166,
@@ -123,65 +95,93 @@
    "z": 994.2
   },
   {
-   "build": 429,
-   "tile": 429,
-   "action": "desilt",
-   "x": 896,
-   "z": 630.5
-  },
-  {
-   "build": 322,
-   "tile": 322,
-   "action": "desilt",
-   "x": 952,
-   "z": 533.5
-  },
-  {
-   "build": 850,
-   "tile": 850,
+   "build": 1057,
+   "tile": 1057,
    "action": "desilt",
    "x": 826,
-   "z": 848.7
+   "z": 945.7
   },
   {
-   "build": 287,
-   "tile": 287,
-   "action": "mangrove",
-   "x": 938,
-   "z": 509.2
+   "build": 1662,
+   "tile": 1662,
+   "action": "khazan",
+   "x": 1092,
+   "z": 1212.4
   },
   {
-   "build": 156,
-   "tile": 156,
-   "action": "mangrove",
-   "x": 1064,
-   "z": 436.5
+   "build": 66279,
+   "tile": 743,
+   "action": "wall",
+   "x": 798,
+   "z": 800.2
   },
   {
-   "build": 154,
-   "tile": 154,
-   "action": "mangrove",
-   "x": 1008,
-   "z": 436.5
-  },
-  {
-   "build": 109,
-   "tile": 109,
+   "build": 406,
+   "tile": 406,
    "action": "desilt",
+   "x": 910,
+   "z": 606.2
+  },
+  {
+   "build": 499,
+   "tile": 499,
+   "action": "mangrove",
+   "x": 840,
+   "z": 679
+  },
+  {
+   "build": 202,
+   "tile": 202,
+   "action": "mangrove",
    "x": 1050,
-   "z": 412.2
+   "z": 460.7
+  },
+  {
+   "build": 1005,
+   "tile": 1005,
+   "action": "desilt",
+   "x": 840,
+   "z": 921.5
+  },
+  {
+   "build": 66332,
+   "tile": 796,
+   "action": "wall",
+   "x": 812,
+   "z": 824.5
+  },
+  {
+   "build": 201,
+   "tile": 201,
+   "action": "desilt",
+   "x": 1022,
+   "z": 460.7
+  },
+  {
+   "build": 155,
+   "tile": 155,
+   "action": "desilt",
+   "x": 1036,
+   "z": 436.5
+  },
+  {
+   "build": 56,
+   "tile": 56,
+   "action": "mangrove",
+   "x": 1078,
+   "z": 363.7
   }
  ],
  "result": {
   "floods": [
    {
     "flood": 0,
-    "atRisk": 68,
+    "atRisk": 20,
     "flooded": 0,
-    "kept": 68,
+    "kept": 20,
     "festWet": false,
     "stars": 3,
-    "points": 680
+    "points": 200
    },
    {
     "flood": 1,
@@ -193,7 +193,7 @@
     "points": 1610
    }
   ],
-  "points": 2290,
+  "points": 1810,
   "stars": 6,
   "homesDryAllDay": 131,
   "homes": 131,
@@ -203,8 +203,8 @@
   "floods": [
    {
     "flood": 0,
-    "atRisk": 68,
-    "flooded": 68,
+    "atRisk": 20,
+    "flooded": 20,
     "kept": 0,
     "festWet": false,
     "stars": 0,
@@ -229,198 +229,198 @@
  "random": {
   "runs": 200,
   "seed": 42,
-  "medianPoints": 50,
+  "medianPoints": 170,
   "worstPoints": 0,
-  "bestPoints": 740,
-  "medianLostHighTide": 68,
-  "worstLostHighTide": 68,
-  "medianLostSecond": 127,
+  "bestPoints": 870,
+  "medianLostHighTide": 19,
+  "worstLostHighTide": 20,
+  "medianLostSecond": 117,
   "worstLostSecond": 131,
-  "festDry": 2
+  "festDry": 5
  },
  "singles": {
   "mangrove": {
    "plan": [
-    1440,
-    1222,
-    202,
-    545,
+    1004,
+    1602,
     688,
-    1761,
-    690,
-    745,
-    466,
     798,
-    1058,
+    154,
     1220,
-    1548,
-    1167,
-    200
+    1709,
+    246,
+    321,
+    745,
+    156,
+    1494,
+    796,
+    202,
+    1548
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
-      "atRisk": 68,
+      "atRisk": 20,
       "flooded": 0,
-      "kept": 68,
+      "kept": 20,
       "festWet": false,
       "stars": 3,
-      "points": 680
+      "points": 200
      },
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 75,
-      "kept": 56,
-      "festWet": false,
-      "stars": 1,
-      "points": 860
+      "flooded": 93,
+      "kept": 38,
+      "festWet": true,
+      "stars": 0,
+      "points": 380
      }
     ],
-    "points": 1540,
-    "stars": 4,
-    "homesDryAllDay": 56,
+    "points": 580,
+    "stars": 3,
+    "homesDryAllDay": 38,
     "homes": 131,
-    "festDry": true
+    "festDry": false
    }
   },
   "wall": {
    "plan": [
-    67245,
     66756,
-    66437,
-    66123,
-    66647,
-    66439,
-    66334,
-    66540,
-    66332,
+    65784,
     66592,
     66279,
+    67245,
+    66439,
+    66123,
     67297,
-    66224,
-    65690,
-    66079
+    66647,
+    66437,
+    66334,
+    66035,
+    65644,
+    67248,
+    67348
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
-      "atRisk": 68,
-      "flooded": 22,
-      "kept": 46,
+      "atRisk": 20,
+      "flooded": 5,
+      "kept": 15,
       "festWet": false,
       "stars": 2,
-      "points": 460
+      "points": 150
      },
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 88,
-      "kept": 43,
-      "festWet": false,
-      "stars": 1,
-      "points": 730
+      "flooded": 118,
+      "kept": 13,
+      "festWet": true,
+      "stars": 0,
+      "points": 130
      }
     ],
-    "points": 1190,
-    "stars": 3,
-    "homesDryAllDay": 43,
+    "points": 280,
+    "stars": 2,
+    "homesDryAllDay": 13,
     "homes": 131,
-    "festDry": true
+    "festDry": false
    }
   },
   "khazan": {
    "plan": [
+    660,
     1715,
-    1767,
-    1662,
-    1716,
     1766,
-    1663,
-    1768,
-    1718,
-    1665,
-    1238,
-    1664,
+    1662,
     1292,
-    1347,
+    1238,
+    1716,
+    1663,
+    1767,
+    1346,
     1717,
-    1346
+    1664,
+    1400,
+    1665,
+    1768
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
-      "atRisk": 68,
-      "flooded": 58,
-      "kept": 10,
+      "atRisk": 20,
+      "flooded": 3,
+      "kept": 17,
       "festWet": false,
-      "stars": 0,
-      "points": 100
+      "stars": 3,
+      "points": 170
      },
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 108,
-      "kept": 23,
+      "flooded": 93,
+      "kept": 38,
       "festWet": true,
       "stars": 0,
-      "points": 230
+      "points": 380
      }
     ],
-    "points": 330,
-    "stars": 0,
-    "homesDryAllDay": 23,
+    "points": 550,
+    "stars": 3,
+    "homesDryAllDay": 38,
     "homes": 131,
     "festDry": false
    }
   },
   "desilt": {
    "plan": [
-    1221,
-    465,
-    323,
+    689,
     1112,
-    1166,
-    955,
-    1057,
+    1221,
     1330,
-    1385,
-    1439,
     1493,
-    1005,
-    1547,
-    544,
-    588
+    289,
+    1275,
+    406,
+    1385,
+    1166,
+    323,
+    322,
+    351,
+    381,
+    1439
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
-      "atRisk": 68,
-      "flooded": 8,
-      "kept": 60,
+      "atRisk": 20,
+      "flooded": 15,
+      "kept": 5,
       "festWet": false,
-      "stars": 3,
-      "points": 600
+      "stars": 0,
+      "points": 50
      },
      {
       "flood": 1,
       "atRisk": 131,
-      "flooded": 22,
-      "kept": 109,
-      "festWet": false,
-      "stars": 2,
-      "points": 1390
+      "flooded": 81,
+      "kept": 50,
+      "festWet": true,
+      "stars": 1,
+      "points": 500
      }
     ],
-    "points": 1990,
-    "stars": 5,
-    "homesDryAllDay": 109,
+    "points": 550,
+    "stars": 1,
+    "homesDryAllDay": 50,
     "homes": 131,
-    "festDry": true
+    "festDry": false
    }
   }
  }

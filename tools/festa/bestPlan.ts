@@ -36,6 +36,24 @@ export function randomPlan(day: FestaDay, rand: () => number): number[] {
   return plan;
 }
 
+/**
+ * Section 43.4: a random day as a player who picks at random: each action a random one of the four kinds, on a random
+ * free tile that takes it. (randomPlan picks a random tile, so three in four of its actions are khazans: there are
+ * 836 khazan tiles to 167 banks and 89 creek tiles.)
+ */
+export function randomKindPlan(day: FestaDay, rand: () => number): number[] {
+  const byKind = new Map<string, number[]>();
+  for (const k of ACTION_KINDS) byKind.set(k, day.board.tiles.map((t, i) => (t.actions.includes(k) ? i : -1)).filter((i) => i >= 0));
+  const plan: number[] = [];
+  while (plan.length < ACTIONS) {
+    const kind = ACTION_KINDS[Math.floor(rand() * ACTION_KINDS.length)];
+    const tiles = byKind.get(kind)!;
+    const t = tiles[Math.floor(rand() * tiles.length)];
+    if (!plan.some((b) => buildTile(b) === t)) plan.push(buildOf(t, kind));
+  }
+  return plan;
+}
+
 export const KIND_NAME = { mangrove: "mangroves", wall: "walls", khazan: "khazans", desilt: "desilting" } as const;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -60,6 +78,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const festDry = results.filter((r) => r.festDry).length;
   const med = (a: number[]) => a[a.length >> 1];
   log(`- ${runs} random runs (seed 42): points median ${med(pts)}, worst ${pts[0]}, best ${pts[pts.length - 1]}; homes lost in the high tide median ${med(lost1)}, worst ${lost1[lost1.length - 1]}; in the second flood median ${med(lost2)}, worst ${lost2[lost2.length - 1]}; the Festa dry in ${festDry} of ${runs}.`);
+  const starsOf = (rs: DayResult[]) => rs.map((r) => r.stars).sort((x, y) => x - y);
+  const s1 = starsOf(results);
+  log(`  Stars: median ${med(s1)} of 6, worst ${s1[0]}, best ${s1[s1.length - 1]}.`);
+  const rand2 = mulberry(43);
+  const kindResults = Array.from({ length: runs }, () => resolveDay(day, randomKindPlan(day, rand2)));
+  const s2 = starsOf(kindResults);
+  const kp = kindResults.map((r) => r.points).sort((x, y) => x - y);
+  log(`- ${runs} random runs by kind (seed 43: each action a random one of the four kinds, on a random tile that takes it): stars median ${med(s2)} of 6, worst ${s2[0]}, best ${s2[s2.length - 1]}; points median ${med(kp)}, worst ${kp[0]}; the Festa dry in ${kindResults.filter((r) => r.festDry).length} of ${runs}.`);
   const singles: Record<string, { plan: number[]; result: DayResult }> = {};
   for (const kind of ACTION_KINDS) {
     const plan = searchPlan(buildSpace(day, [kind]), { passes: 4, restarts: 3 });

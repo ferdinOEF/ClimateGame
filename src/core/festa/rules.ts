@@ -17,10 +17,11 @@ export type FloodIndex = 0 | 1;
 
 /**
  * Hazard 1, the high tide; hazard 2, the tide, the river and the rain (Section 42.1). Section 42.2 tuned the high
- * tide from 2.33 m to 2.1 m: at 2.33 m five actions cannot keep every home by the creek dry (docs/qa/section42/tuning.md).
+ * tide from 2.33 m to 2.1 m: at 2.33 m five actions cannot keep every home by the creek dry; Section 43.4 lowered it to
+ * 1.7 m with the new creek strip, so a mix of five can keep it (docs/qa/section42/tuning.md).
  */
 export const HAZARDS: readonly [Hazard, Hazard] = [
-  { level: 2.1, fallPer100m: 1.0 },
+  { level: 1.7, fallPer100m: 1.0 },
   { level: 3.0, fallPer100m: 0.45 }
 ];
 
@@ -41,14 +42,16 @@ export interface ActionEffect {
 }
 
 /**
- * The three actions. Section 42.1 gave the reach (120, 250 and 300 m); Section 42.2 tuned every number, one change at
- * a time, until a perfect day exists while nothing built and any one kind alone lose (docs/qa/section42/tuning.md).
+ * The four actions. Section 42.1 gave the reach (120, 250 and 300 m); Section 42.2 tuned every number, one change at
+ * a time, until a perfect day exists while nothing built and any one kind alone lose; Section 43.4 tuned them again
+ * with the creek strip and the wall, so any one kind alone floods the Festa with at most 3 stars, desilting helps
+ * mostly in the second flood, and the median random day gets a star (docs/qa/section42/tuning.md).
  */
 export const EFFECTS: Record<ActionKind, ActionEffect> = {
-  mangrove: { radius: 200, cap: [1.4, 1.1], strength: 0.75 },
-  khazan: { radius: 300, cap: [1.0, 1.4], strength: 0.55 },
-  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 },
-  wall: { radius: 75, cap: [1.6, 1.6], strength: 0.95, behind: 6 }
+  mangrove: { radius: 320, cap: [1.4, 0.72], strength: 0.9 },
+  khazan: { radius: 520, cap: [1.2, 0.9], strength: 0.7 },
+  desilt: { radius: 500, cap: [0.05, 0.95], strength: 0.85, creekWidth: 260 },
+  wall: { radius: 90, cap: [1.6, 0.95], strength: 1, behind: 6 }
 };
 
 /** Desilting done more than this many actions before a flood gives half its effect (silt builds back). */

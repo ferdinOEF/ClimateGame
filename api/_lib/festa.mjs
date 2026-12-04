@@ -243,14 +243,14 @@ function festWetShare(board, depth) {
 var ACTIONS = 15;
 var FLOOD_AFTER = [5, 15];
 var HAZARDS = [
-  { level: 2.1, fallPer100m: 1 },
+  { level: 1.7, fallPer100m: 1 },
   { level: 3, fallPer100m: 0.45 }
 ];
 var EFFECTS = {
-  mangrove: { radius: 200, cap: [1.4, 1.1], strength: 0.75 },
-  khazan: { radius: 300, cap: [1, 1.4], strength: 0.55 },
-  desilt: { radius: 400, cap: [0.8, 1.5], strength: 0.5, creekWidth: 200 },
-  wall: { radius: 75, cap: [1.6, 1.6], strength: 0.95, behind: 6 }
+  mangrove: { radius: 320, cap: [1.4, 0.72], strength: 0.9 },
+  khazan: { radius: 520, cap: [1.2, 0.9], strength: 0.7 },
+  desilt: { radius: 500, cap: [0.05, 0.95], strength: 0.85, creekWidth: 260 },
+  wall: { radius: 90, cap: [1.6, 0.95], strength: 1, behind: 6 }
 };
 var SILT_BACK_AFTER = 8;
 var POINTS_PER_HOME = 10;

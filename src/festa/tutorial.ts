@@ -6,8 +6,8 @@ import type { Hazard } from "@core/festa/flood";
  * tiles nearest the Festa ground, then a small tide. Nothing in it counts: the day starts afresh after it.
  */
 
-/** The small tide: lower than the high tide (HAZARDS[0], 2.1 m), so it stays near the creek. */
-export const TUTORIAL_TIDE: Hazard = { level: 1.8, fallPer100m: 1.0 };
+/** The small tide: lower than the high tide (HAZARDS[0], 1.7 m), so it stays near the creek. */
+export const TUTORIAL_TIDE: Hazard = { level: 1.5, fallPer100m: 1.0 };
 
 /** The bank, the khazan land and the creek tile nearest the Festa ground, in that order. */
 export function pickTutorialTiles(board: FestaBoard): [number, number, number] {
