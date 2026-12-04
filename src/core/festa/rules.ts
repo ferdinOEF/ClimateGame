@@ -288,7 +288,9 @@ export function dropNear(day: FestaDay, plan: Plan, build: number, flood: FloodI
   if (!t) return 0;
   const was = dropField(b, plan, flood);
   const now = dropField(b, [...plan, build], flood);
-  const wet = day.base[flood].depth;
+  // Review: only where the water stands now (with the plan so far), and never more than its depth there, so a second
+  // build beside a bank that is already dry does not claim to lower water that has gone
+  const wet = resolveFlood(b, plan, flood).depth;
   const drops: number[] = [];
   const r = Math.ceil(DROP_NEAR / b.PX);
   const gx = Math.round(t.x / b.PX);
@@ -297,7 +299,8 @@ export function dropNear(day: FestaDay, plan: Plan, build: number, flood: FloodI
     for (let x = Math.max(0, gx - r); x <= Math.min(b.W - 1, gx + r); x++) {
       if (Math.hypot((x - gx) * b.PX, (z - gz) * b.PZ) > DROP_NEAR) continue;
       const i = z * b.W + x;
-      if (wet[i] > 0.05 && now[i] - was[i] > 0.01) drops.push(now[i] - was[i]);
+      const d = Math.min(now[i] - was[i], wet[i]);
+      if (wet[i] > 0.05 && d > 0.01) drops.push(d);
     }
   }
   if (!drops.length) return 0;

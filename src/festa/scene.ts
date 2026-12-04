@@ -698,7 +698,15 @@ export class FestaScene {
     this.crowdLeave = null;
     if (this.crowd) {
       this.scene.remove(this.crowd);
-      this.crowd.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      // Review: the materials and the instance buffers too, not only the shapes (a stall runs for hours)
+      this.crowd.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+        else mat?.dispose();
+        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      });
     }
     const group = new THREE.Group();
     this.crowd = group;
@@ -1106,6 +1114,8 @@ export class FestaScene {
         this.controls.target.lerpVectors(fromT, toT, k);
         this.camera.position.lerpVectors(fromP, toP, k);
         this.camera.lookAt(this.controls.target);
+        // Review: the place names and the build card follow the camera through the glance
+        this.controls.dispatchEvent({ type: "change" });
         if (ms >= 1600) {
           this.controls.target.copy(fromT);
           this.camera.position.copy(fromP);
@@ -1283,7 +1293,13 @@ export class FestaScene {
 
   clearBuilds(): void {
     for (const tile of [...this.builds.keys()]) this.removeBuild(tile);
+    // Review: an excavator still digging leaves with the day it belongs to
+    for (const g of this.digs) this.scene.remove(g);
+    this.digs.clear();
   }
+
+  /** The excavators still digging (each leaves after about 5.5 s). */
+  private digs = new Set<THREE.Group>();
 
   /** Hides or shows every build (for the "With nothing built" picture). */
   setBuildsVisible(on: boolean): void {
@@ -1360,6 +1376,7 @@ export class FestaScene {
   /** The excavator works for 5 s (the arm dips and lifts twice, the heap grows), then fades out over half a second. */
   private digThenGo(dig: { group: THREE.Group; arm: THREE.Group; heap: THREE.Mesh }): void {
     this.scene.add(dig.group);
+    this.digs.add(dig.group);
     const start = performance.now();
     const mats: THREE.Material[] = [];
     dig.group.traverse((o) => {
@@ -1381,7 +1398,8 @@ export class FestaScene {
           m.opacity = f;
         }
       }
-      if (ms >= 5500) {
+      if (ms >= 5500 || !this.digs.has(dig.group)) {
+        this.digs.delete(dig.group);
         this.scene.remove(dig.group);
         dig.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
         for (const m of mats) m.dispose();

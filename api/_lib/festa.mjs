@@ -877,7 +877,7 @@ function parseFestaBuilds(raw) {
 }
 async function rows(sql) {
   const r = await sql.query(
-    "SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 ORDER BY points DESC, created_at ASC",
+    "SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 AND edit_token LIKE 'festa:%' ORDER BY points DESC, created_at ASC",
     [FESTA_TAG]
   );
   return bestPerName(r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })));
@@ -903,14 +903,14 @@ async function getFestaBoard(ctx, query) {
   return ok({ rows: all.slice(0, 10).map((r) => outRow(all, r)) });
 }
 async function rowsNamed(sql, name) {
-  const r = await sql.query("SELECT id, name, points, stars, created_at FROM board WHERE tag = $1", [FESTA_TAG]);
+  const r = await sql.query("SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 AND edit_token LIKE 'festa:%'", [FESTA_TAG]);
   const key = nameKey(name);
   return r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })).filter((x) => nameKey(x.name) === key);
 }
 async function oneRowFor(sql, name) {
   const same = await rowsNamed(sql, name);
   const [best] = bestPerName(same);
-  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM board WHERE id = $1 AND tag = $2", [r.id, FESTA_TAG]);
+  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM board WHERE id = $1 AND tag = $2 AND edit_token LIKE 'festa:%'", [r.id, FESTA_TAG]);
   return best ?? null;
 }
 async function postFestaBoard(ctx, body) {
@@ -957,7 +957,7 @@ async function boardPart(ctx, name, testTag, points, stars) {
   let id;
   if (known) {
     id = known.id;
-    await sql.query("UPDATE board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND tag = $6 AND points < $2", [name.name, result.points, stars, day0, id, FESTA_TAG]);
+    await sql.query("UPDATE board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND tag = $6 AND edit_token LIKE 'festa:%' AND points < $2", [name.name, result.points, stars, day0, id, FESTA_TAG]);
   } else {
     id = randomUUID2();
     await sql.query("INSERT INTO board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [id, FESTA_TAG, name.name, result.points, stars, `festa:${randomBytes2(24).toString("base64url")}`, day0, FESTA_TAG]);

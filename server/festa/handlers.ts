@@ -19,7 +19,11 @@ import { ipHash, type Reply } from "../handlers";
  * Panjim, and the Festa board reads `tag = FESTA_TAG` rows only. A test session (?tag=X) records under
  * FestaDoPovo26_X and a Preview deployment (its DEFAULT_TAG) under FestaDoPovo26_Test, never the bare tag.
  */
-/** The festival's tag (Section 43.5); also the season stored on its board rows, never shown to a player. */
+/**
+ * The festival's tag (Section 43.5); also the season stored on its board rows, never shown to a player. The Festa reads,
+ * changes and removes only board rows it wrote itself (edit_token "festa:..."): Panjim's /api/board takes a test tag
+ * from its body, so a Panjim post could carry this tag, and must never be ranked on the Festa board.
+ */
 export const FESTA_TAG = "FestaDoPovo26";
 
 /**
@@ -84,7 +88,7 @@ export function parseFestaBuilds(raw: unknown): number[] | null {
 
 async function rows(sql: Sql): Promise<Row[]> {
   const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>(
-    "SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 ORDER BY points DESC, created_at ASC",
+    "SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 AND edit_token LIKE 'festa:%' ORDER BY points DESC, created_at ASC",
     [FESTA_TAG]
   );
   return bestPerName(r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })));
@@ -116,7 +120,7 @@ export async function getFestaBoard(ctx: FestaCtx, query: Record<string, string 
 }
 
 async function rowsNamed(sql: Sql, name: string): Promise<Row[]> {
-  const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>("SELECT id, name, points, stars, created_at FROM board WHERE tag = $1", [FESTA_TAG]);
+  const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>("SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 AND edit_token LIKE 'festa:%'", [FESTA_TAG]);
   const key = nameKey(name);
   return r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })).filter((x) => nameKey(x.name) === key);
 }
@@ -124,7 +128,7 @@ async function rowsNamed(sql: Sql, name: string): Promise<Row[]> {
 async function oneRowFor(sql: Sql, name: string): Promise<Row | null> {
   const same = await rowsNamed(sql, name);
   const [best] = bestPerName(same);
-  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM board WHERE id = $1 AND tag = $2", [r.id, FESTA_TAG]);
+  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM board WHERE id = $1 AND tag = $2 AND edit_token LIKE 'festa:%'", [r.id, FESTA_TAG]);
   return best ?? null;
 }
 
@@ -184,7 +188,7 @@ async function boardPart(ctx: FestaCtx, name: { name: string } | null, testTag: 
   let id: string;
   if (known) {
     id = known.id;
-    await sql.query("UPDATE board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND tag = $6 AND points < $2", [name.name, result.points, stars, day0, id, FESTA_TAG]);
+    await sql.query("UPDATE board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND tag = $6 AND edit_token LIKE 'festa:%' AND points < $2", [name.name, result.points, stars, day0, id, FESTA_TAG]);
   } else {
     id = randomUUID();
     await sql.query("INSERT INTO board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [id, FESTA_TAG, name.name, result.points, stars, `festa:${randomBytes(24).toString("base64url")}`, day0, FESTA_TAG]);

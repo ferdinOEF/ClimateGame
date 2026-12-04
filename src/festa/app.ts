@@ -46,7 +46,7 @@ function params(): URLSearchParams {
  * Section 43.9: a file, with its progress (0 to 1) as it downloads. The sizes are the files' own, as a fallback when
  * the server sends no length (or a compressed one).
  */
-const SIZES: Record<string, number> = { "/festa/scene.json": 5.6e6, "/festa/height.bin": 3.6e6, "/festa/ground.jpg": 2.2e6 };
+const SIZES: Record<string, number> = { "/festa/scene.json": 1.65e6, "/festa/height.bin": 1.85e6, "/festa/ground.jpg": 0.65e6 };
 async function fetchWithProgress(url: string, onProgress: (k: number) => void): Promise<ArrayBuffer> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url} ${r.status}`);
@@ -320,6 +320,8 @@ export class FestaApp {
     this.layer.replaceChildren();
     this.layer.className = "fs-layer";
     this.syncPlaces();
+    // Review: off the play screen no tile glows (an idle reset to the start card clears the last player's outlines)
+    if (this.screen !== "play") this.scene.setBuildable(null);
   }
 
   showMain(): void {

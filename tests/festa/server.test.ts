@@ -128,6 +128,19 @@ describe("the Festa board's server", () => {
     expect(src).not.toMatch(/(FROM|INTO|UPDATE)\s+festa_board/);
   });
 
+  it("never ranks, renames or removes a board row it did not write, even one tagged FestaDoPovo26 (review: Panjim's /api/board takes a test tag)", async () => {
+    const db = memoryDb();
+    await db.apply();
+    // what Panjim's postBoard stores for a test post that sends tag FestaDoPovo26
+    await db.query("INSERT INTO board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, 'x', 'Ana', 999999, 9, 'tagged:abc', now(), 'FestaDoPovo26')", [uuid(31)]);
+    const a = await postFestaBoard(ctxFor(db), { runId: uuid(32), name: "Ana", builds: worse });
+    expect(a.body.rank).toBe(1);
+    const rows = (await getFestaBoard(ctxFor(db), {})).body.rows as { name: string; points: number }[];
+    expect(rows.map((r) => r.points)).not.toContain(999999);
+    expect(rows).toHaveLength(1);
+    expect((await db.query("SELECT points FROM board WHERE id = $1", [uuid(31)]))[0].points).toBe(999999);
+  }, 120_000);
+
   it("never claims a Panjim run as a Festa day", async () => {
     const db = memoryDb();
     await db.apply();
