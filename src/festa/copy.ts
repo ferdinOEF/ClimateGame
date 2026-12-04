@@ -60,6 +60,9 @@ export const HOMES_AT_RISK = "Homes at risk";
 export const FESTA_GROUND = "Festa ground";
 export const AT_RISK = "At risk";
 export const SAFE = "Safe";
+/** Section 43.9: the HUD's Festa box while a flood rises */
+export const HUD_FLOODED = "Flooded";
+export const HUD_DRY = "Dry";
 export const HELP = "?";
 export const HELP_LABEL = "What you can do";
 
@@ -203,11 +206,12 @@ export const TRY_NEXT = "Try this next time";
 export const FOUR_QUESTIONS = "Four quick questions";
 /**
  * Changed: the locked screens 8 and 9 show one sample question ("Did the game help you see how the creek floods?");
- * Section 42.4 asks for the four Panjim questions, which feed the same feedback endpoint. These are Panjim's words
- * (src/core/lastCard.ts QUESTIONS; tests/festa/copy.test.ts keeps them equal).
+ * Section 42.4 asks for the four Panjim questions, which feed the same feedback endpoint. Section 43.9: the first is
+ * the Festa's own (the creek floods; no cyclones); the other three are Panjim's words (src/core/lastCard.ts QUESTIONS;
+ * tests/festa/copy.test.ts keeps them equal).
  */
 export const QUESTIONS = [
-  "How much did the game improve your understanding of the risk cyclones and floods pose to Goa's coast?",
+  "How much did the game help you see how the creek floods?",
   "How much did watching mangroves, dunes and khazans stop the surge in the game improve your understanding of how they protect the coast?",
   "How much more confident are you that Panjim can be protected if the right defenses are built?",
   "How much has the game made you want to talk about what you learnt, or to visit or help protect a mangrove or khazan?"

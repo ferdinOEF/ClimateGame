@@ -41,30 +41,76 @@ function params(): URLSearchParams {
   return p;
 }
 
-async function loadAll(): Promise<{ scene: FestaSceneData; heights: Float32Array; ground: THREE.Texture }> {
-  const [scene, heights, ground] = await Promise.all([
-    fetch("/festa/scene.json").then((r) => {
-      if (!r.ok) throw new Error(`scene.json ${r.status}`);
-      return r.json() as Promise<FestaSceneData>;
-    }),
-    fetch("/festa/height.bin").then(async (r) => {
-      if (!r.ok) throw new Error(`height.bin ${r.status}`);
-      return new Float32Array(await r.arrayBuffer());
-    }),
-    new THREE.TextureLoader().loadAsync("/festa/ground.jpg")
-  ]);
-  return { scene, heights, ground };
+/**
+ * Section 43.9: a file, with its progress (0 to 1) as it downloads. The sizes are the files' own, as a fallback when
+ * the server sends no length (or a compressed one).
+ */
+const SIZES: Record<string, number> = { "/festa/scene.json": 5.6e6, "/festa/height.bin": 3.6e6, "/festa/ground.jpg": 2.2e6 };
+async function fetchWithProgress(url: string, onProgress: (k: number) => void): Promise<ArrayBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} ${r.status}`);
+  const said = Number(r.headers.get("content-length") ?? 0);
+  const total = said > 0 && !r.headers.get("content-encoding") ? said : SIZES[url] ?? 1e6;
+  if (!r.body) {
+    const b = await r.arrayBuffer();
+    onProgress(1);
+    return b;
+  }
+  const reader = r.body.getReader();
+  const parts: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    onProgress(Math.min(0.99, got / total));
+  }
+  onProgress(1);
+  const out = new Uint8Array(got);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out.buffer;
+}
+
+async function loadAll(onProgress: (k: number) => void = () => undefined): Promise<{ scene: FestaSceneData; heights: Float32Array; ground: THREE.Texture }> {
+  const files = ["/festa/scene.json", "/festa/height.bin", "/festa/ground.jpg"];
+  const k = files.map(() => 0);
+  const report = () => onProgress(files.reduce((s, f, i) => s + k[i] * (SIZES[f] ?? 1), 0) / files.reduce((s, f) => s + (SIZES[f] ?? 1), 0));
+  const [sceneBuf, heightBuf, groundBuf] = await Promise.all(files.map((f, i) => fetchWithProgress(f, (v) => ((k[i] = v), report()))));
+  const scene = JSON.parse(new TextDecoder().decode(sceneBuf)) as FestaSceneData;
+  const heights = new Float32Array(heightBuf);
+  const url = URL.createObjectURL(new Blob([groundBuf], { type: "image/jpeg" }));
+  try {
+    const ground = await new THREE.TextureLoader().loadAsync(url);
+    return { scene, heights, ground };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export async function startFesta(root: HTMLElement): Promise<FestaApp | null> {
   const el = document.createElement("div");
   el.className = "festa";
-  el.innerHTML = `<div class="fs-stage"></div><div class="fs-loading" role="status">${esc(T.LOADING)}<span class="fs-dots"></span></div>`;
+  el.innerHTML = `<div class="fs-stage"></div><div class="fs-loading" role="status"><div class="fs-load-box"><p>${esc(T.LOADING)}<span class="fs-dots"></span></p><div class="fs-load-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div></div>`;
   root.replaceChildren(el);
   document.title = `${T.GAME}: ${T.TITLE}`;
   document.documentElement.classList.add("festa-page");
+  // Section 43.9: a progress bar in the sunset style: the downloads fill most of it, setting up the board the rest
+  const bar = el.querySelector(".fs-load-bar") as HTMLElement;
+  const fill = bar.querySelector("i") as HTMLElement;
+  const show = (v: number) => {
+    fill.style.width = `${(v * 100).toFixed(1)}%`;
+    bar.setAttribute("aria-valuenow", String(Math.round(v * 100)));
+  };
   try {
-    const data = await loadAll();
+    const data = await loadAll((v) => show(v * 0.8));
+    show(0.85);
+    // let the bar paint before the board is set up (that work holds the page for a few seconds)
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
     const app = new FestaApp(el, data);
     (window as unknown as { __festa?: FestaApp }).__festa = app;
     return app;
@@ -330,6 +376,11 @@ export class FestaApp {
       const r = this.root.getBoundingClientRect();
       const visible = p.x > 0 && p.x < r.width && p.y > 0 && p.y < r.height;
       l.hidden = !visible;
+      // Section 43.9: a label near the edge is moved in, so it is never cut off
+      const half = (l.offsetWidth * this.zoom) / 2 + 10;
+      const hh = (l.offsetHeight * this.zoom) / 2 + 10;
+      p.x = Math.min(r.width - half, Math.max(half, p.x));
+      p.y = Math.min(r.height - hh, Math.max(hh, p.y));
       l.style.transform = `translate(${Math.round(p.x / this.zoom)}px, ${Math.round(p.y / this.zoom)}px) translate(-50%, -50%)`;
     }
   }
@@ -371,12 +422,8 @@ export class FestaApp {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const v = input.value.trim().replace(/\s+/g, " ").slice(0, 24);
-      if (!v) {
-        input.focus();
-        input.classList.add("fs-field-want");
-        return;
-      }
-      this.name = v;
+      // Section 43.9: Play with an empty name plays without a name
+      this.name = v || null;
       this.begin();
     });
     form.querySelector(".fs-noname")!.addEventListener("click", () => {
@@ -510,10 +557,15 @@ export class FestaApp {
     this.scene.setBuildable(items);
   }
 
+  /** The flood under way (its numbers show in the HUD while it rises), or null. */
+  private floodNow: FloodIndex | null = null;
+
   private renderHud(): void {
     this.syncOutlines();
     const done = this.plan.length;
-    const flood = nextFlood(done);
+    const next = nextFlood(done);
+    // Section 43.9: during a flood the HUD shows that flood's numbers; after the last flood the two boxes go
+    const flood = this.screen === "flood" && this.floodNow !== null ? this.floodNow : next;
     const risk = flood === null ? null : riskNow(this.day, this.plan, flood);
     const now = Math.min(ACTIONS, done + 1);
     const steps = Array.from({ length: ACTIONS }, (_, i) => {
@@ -524,9 +576,9 @@ export class FestaApp {
     }).join("");
     this.hud.innerHTML = `<div class="fs-hud-head"><span><b class="fs-hud-action">Action ${now}</b> <small>${esc(T.actionOf(ACTIONS))}</small></span><span class="fs-hud-pts">${fmt(this.pointsSoFar)} ${esc(T.PTS)}</span><button type="button" class="fs-help" aria-label="${esc(T.HELP_LABEL)}">${esc(T.HELP)}</button></div>
       <div class="fs-hud-body"><div class="fs-steps" aria-hidden="true">${steps}</div>
-      ${flood === null ? "" : `<p class="fs-next">${esc(flood === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
-      <div class="fs-hud-boxes"><div class="fs-box"><span>${esc(T.HOMES_AT_RISK)}</span><b>${risk ? risk.homesAtRisk : 0}</b></div>
-      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? T.AT_RISK : T.SAFE)}</b></div></div></div>`;
+      ${next === null || this.screen === "flood" ? "" : `<p class="fs-next">${esc(next === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
+      ${flood === null ? "" : `<div class="fs-hud-boxes"><div class="fs-box"><span>${esc(T.HOMES_AT_RISK)}</span><b>${risk ? risk.homesAtRisk : 0}</b></div>
+      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? (this.screen === "flood" ? T.HUD_FLOODED : T.AT_RISK) : this.screen === "flood" ? T.HUD_DRY : T.SAFE)}</b></div></div>`}</div>`;
     this.hud.querySelector(".fs-help")!.addEventListener("click", () => this.showActionsCard());
   }
 
@@ -634,6 +686,8 @@ export class FestaApp {
 
   private async runFlood(flood: FloodIndex): Promise<void> {
     this.screen = "flood";
+    this.floodNow = flood;
+    this.renderHud();
     this.setHover(-1);
     this.scene.stopGlance();
     this.scene.setBuildable(null);
@@ -649,6 +703,7 @@ export class FestaApp {
     const day = resolveDay(this.day, this.plan);
     this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
     this.renderHud();
+    this.floodNow = null;
     this.showResult(flood);
   }
 

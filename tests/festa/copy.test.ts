@@ -68,8 +68,11 @@ describe("Section 42: the Festa's words", () => {
     for (const k of ["mangrove", "wall", "khazan", "desilt"] as const) expect(T.ACTION_COPY[k].rule.startsWith("In this game")).toBe(true);
   });
 
-  it("asks Panjim's four questions, word for word", () => {
-    expect([...T.QUESTIONS]).toEqual([...PANJIM_QUESTIONS]);
+  it("asks its own first question about the creek, then Panjim's other three, word for word (Section 43.9)", () => {
+    expect(T.QUESTIONS[0]).toBe("How much did the game help you see how the creek floods?");
+    expect(T.QUESTIONS).toHaveLength(4);
+    expect([...T.QUESTIONS].slice(1)).toEqual([...PANJIM_QUESTIONS].slice(1));
+    expect(T.QUESTIONS.join(" ")).not.toMatch(/cyclone/i);
   });
 });
 

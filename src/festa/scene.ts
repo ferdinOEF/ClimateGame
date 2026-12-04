@@ -218,7 +218,7 @@ export class FestaScene {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { a: { value: new THREE.Color(SKY[0]) }, b: { value: new THREE.Color(SKY[1]) }, c: { value: new THREE.Color(SKY[2]) }, d: { value: new THREE.Color(SKY[3]) }, e: { value: new THREE.Color("#e9b9a6") } },
+      uniforms: { a: { value: new THREE.Color(SKY[0]) }, b: { value: new THREE.Color(SKY[1]) }, c: { value: new THREE.Color(SKY[2]) }, d: { value: new THREE.Color(SKY[3]) }, e: { value: new THREE.Color("#ffc77e") } },
       vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
       fragmentShader:
         "uniform vec3 a,b,c,d,e; varying vec3 vP; void main(){ float y = vP.y; vec3 col = y > 0.35 ? mix(b, a, clamp((y-0.35)/0.5,0.,1.)) : y > 0.08 ? mix(c, b, (y-0.08)/0.27) : (y > 0.0 ? mix(d, c, clamp(y/0.08,0.,1.)) : mix(d, e, clamp(-y/0.06,0.,1.))); gl_FragColor = vec4(col,1.0); }"
@@ -226,7 +226,8 @@ export class FestaScene {
     const skyDome = new THREE.Mesh(new THREE.SphereGeometry(8500, 32, 16), skyMat);
     const skyScene = new THREE.Scene();
     skyScene.add(skyDome.clone());
-    scene.background = new THREE.Color("#e9b9a6");
+    // Section 43.9: below the horizon the sky keeps its amber, so no pale pink wedge shows behind the bridge
+    scene.background = new THREE.Color("#ffc77e");
     scene.fog = new THREE.Fog(new THREE.Color("#9b7fa6"), 2600, 9000);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     scene.environment = pmrem.fromScene(skyScene, 0.04).texture;
