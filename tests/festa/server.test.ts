@@ -1,18 +1,20 @@
 import fs from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { getFestaBoard, parseFestaBuilds, postFestaBoard, type FestaCtx } from "../../server/festa/handlers";
-import { postFeedback } from "../../server/handlers";
+import { FESTA_TAG, festaTagOf, getFestaBoard, parseFestaBuilds, postFestaBoard, type FestaCtx } from "../../server/festa/handlers";
+import { getBoard, postFeedback } from "../../server/handlers";
 import { PANJIM_POINTS_MODEL } from "../../src/levels/panjimRun";
 import { maxPoints, resolveDay } from "../../src/core/festa/rules";
 import { loadFestaDay } from "../../tools/festa/loadBoard";
 import { memoryDb } from "../helpers/memoryDb";
-import { panjimSchema } from "../../tools/buildApi";
+import { feedbackTag } from "../../src/festa/net";
 
 /**
  * Section 42.6: the Festa board against an in memory Postgres with db/schema.sql: the server replays the builds and
  * keeps its own points, one row a name (its best day), a day with no name is recorded but not ranked, a test tag is
  * never ranked, a second post for a day is refused, offline without a database, and the questions after a day reach
- * Panjim's feedback endpoint. Panjim's tables keep their shape and Panjim's bundled schema has no festa_board.
+ * Panjim's feedback endpoint. Section 43.5: no table of its own; every record is in Panjim's tables under the tag
+ * FestaDoPovo26 (a test session's FestaDoPovo26_X, a Preview deployment's FestaDoPovo26_Test), and no Festa row
+ * reaches Panjim's GET /api/board.
  */
 const best = JSON.parse(fs.readFileSync("docs/qa/section42/best_plan.json", "utf8")).plan as number[];
 const uuid = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -64,10 +66,22 @@ describe("the Festa board's server", () => {
     expect(preview.body.tagged).toBe(true);
     const top = await getFestaBoard(ctxFor(db), {});
     expect((top.body.rows as { name: string; rank: number }[]).map((r) => [r.rank, r.name])).toEqual([[1, "Ana"], [2, "Ben"]]);
-    const place = await getFestaBoard(ctxFor(db), { points: "500" });
-    expect(place.body.rank).toBe(resolveDay(day, worse).points > 500 ? 3 : 2);
-    // Nothing reached Panjim's board.
-    expect(await db.query("SELECT * FROM board")).toEqual([]);
+    const fplace = await getFestaBoard(ctxFor(db), { points: "500" });
+    expect(fplace.body.rank).toBe(resolveDay(day, worse).points > 500 ? 3 : 2);
+    // The Festa's rows: one a name under the bare tag, the test rows under their own tags, the season never Panjim's.
+    const stored = await db.query<{ name: string; tag: string; season: string }>("SELECT name, tag, season FROM board ORDER BY name");
+    expect(stored).toEqual([
+      { name: "Ana", tag: FESTA_TAG, season: FESTA_TAG },
+      { name: "Ben", tag: FESTA_TAG, season: FESTA_TAG },
+      { name: "Pre", tag: "FestaDoPovo26_Test", season: FESTA_TAG },
+      { name: "Tester", tag: "FestaDoPovo26_FestTesters", season: FESTA_TAG }
+    ]);
+    // Nothing reached Panjim's board: no untagged row, and Panjim's GET /api/board shows none of them.
+    expect(await db.query("SELECT * FROM board WHERE tag IS NULL")).toEqual([]);
+    const panjim = await getBoard({ sql: db, env: { RATE_SALT: "s" }, ip: "10.3.0.1", now: new Date("2026-12-05T18:00:00Z"), model: PANJIM_POINTS_MODEL }, {});
+    expect(JSON.stringify(panjim.body)).not.toMatch(/Ana|Ben|Pre|Tester/);
+    const place = await getBoard({ sql: db, env: { RATE_SALT: "s" }, ip: "10.3.0.2", now: new Date("2026-12-05T18:00:00Z"), model: PANJIM_POINTS_MODEL }, { points: "100" });
+    expect(JSON.stringify(place.body)).not.toMatch(/Ana|Ben|Pre|Tester/);
   }, 120_000);
 
   it("refuses an unfinished day, a tile that takes no action and a refused name", async () => {
@@ -79,36 +93,47 @@ describe("the Festa board's server", () => {
     expect((await postFestaBoard(ctxFor(db), { runId: uuid(9), name: "fuck", builds: best })).status).toBe(400);
   }, 120_000);
 
-  it("lets the four questions after a day reach Panjim's feedback endpoint, tagged as the Festa edition", async () => {
-    const db = memoryDb();
-    await db.apply();
-    await postFestaBoard(ctxFor(db), { runId: uuid(10), name: "", builds: best });
-    const reply = await postFeedback({ sql: db, env: { RATE_SALT: "s" }, ip: "10.2.0.1", now: new Date("2026-12-05T18:00:00Z"), model: PANJIM_POINTS_MODEL }, { runId: uuid(10), answers: { q1: 4, q2: 5 }, tag: "Festa" });
-    expect(reply.body).toEqual({ saved: true });
-    const rows = await db.query<{ q1: number; tag: string }>("SELECT q1, tag FROM feedback");
-    expect(rows).toEqual([{ q1: 4, tag: "Festa" }]);
-    const runs = await db.query<{ tag: string }>("SELECT tag FROM runs");
-    expect(runs).toEqual([{ tag: "Festa" }]);
+  it("lets the four questions after a day reach Panjim's feedback endpoint, with the tag the day was recorded under", async () => {
+    for (const [env, test, want] of [
+      [{ RATE_SALT: "s" }, null, FESTA_TAG],
+      [{ RATE_SALT: "s", DEFAULT_TAG: "Preview" }, null, "FestaDoPovo26_Test"],
+      [{ RATE_SALT: "s", DEFAULT_TAG: "Preview" }, "Ana", "FestaDoPovo26_Ana"]
+    ] as const) {
+      const db = memoryDb();
+      await db.apply();
+      const day = await postFestaBoard(ctxFor(db, env), { runId: uuid(10), name: "", builds: best, tag: test ?? undefined });
+      expect(day.body.tag).toBe(want);
+      const reply = await postFeedback({ sql: db, env, ip: "10.2.0.1", now: new Date("2026-12-05T18:00:00Z"), model: PANJIM_POINTS_MODEL }, { runId: uuid(10), answers: { q1: 4, q2: 5 }, tag: feedbackTag(test, day.body.tag as string) });
+      expect(reply.body).toEqual({ saved: true });
+      expect(await db.query("SELECT q1, tag FROM feedback")).toEqual([{ q1: 4, tag: want }]);
+      expect(await db.query("SELECT tag FROM runs")).toEqual([{ tag: want }]);
+    }
   }, 120_000);
 
-  it("keeps festa_board out of Panjim's bundled schema", () => {
-    const schema = fs.readFileSync("db/schema.sql", "utf8");
-    expect(schema).toContain("CREATE TABLE IF NOT EXISTS festa_board");
-    expect(panjimSchema(schema)).not.toContain("festa_board");
-    expect(panjimSchema(schema)).toContain("CREATE TABLE IF NOT EXISTS rate_limits");
+  it("names the tag: the bare festival tag only for a player on Production", () => {
+    expect(festaTagOf({}, {})).toBe("FestaDoPovo26");
+    expect(festaTagOf({}, { DEFAULT_TAG: "Preview" })).toBe("FestaDoPovo26_Test");
+    expect(festaTagOf({ tag: "FestTesters" }, {})).toBe("FestaDoPovo26_FestTesters");
+    expect(festaTagOf({ tag: "bad tag!" }, {})).toBe("FestaDoPovo26");
+    expect(festaTagOf({ tag: "A".repeat(24) }, {}).length).toBe(30);
+    expect(feedbackTag(null)).toBe("FestaDoPovo26");
+    expect(feedbackTag(null, "FestaDoPovo26_Test")).toBe("FestaDoPovo26_Test");
+    expect(feedbackTag("X", "Festa")).toBe("FestaDoPovo26_X");
   });
-});
 
-describe("the Festa board before festa_board is applied", () => {
-  it("records the day (so its questions can follow) and answers the board as offline", async () => {
+  it("has no table of its own", () => {
+    const schema = fs.readFileSync("db/schema.sql", "utf8");
+    expect(schema).not.toContain("festa_board (");
+    const src = fs.readFileSync("server/festa/handlers.ts", "utf8");
+    expect(src).not.toMatch(/(FROM|INTO|UPDATE)\s+festa_board/);
+  });
+
+  it("never claims a Panjim run as a Festa day", async () => {
     const db = memoryDb();
-    for (const statement of (await import("../../server/db")).schemaStatements(panjimSchema(fs.readFileSync("db/schema.sql", "utf8")))) await db.query(statement);
-    const reply = await postFestaBoard(ctxFor(db), { runId: uuid(20), name: "Ana", builds: best });
-    expect(reply.body).toMatchObject({ recorded: true, boardOffline: true });
-    const fb = await postFeedback({ sql: db, env: { RATE_SALT: "s" }, ip: "10.2.0.2", now: new Date("2026-12-05T18:00:00Z"), model: PANJIM_POINTS_MODEL }, { runId: uuid(20), answers: { q1: 3 }, tag: "Festa" });
-    expect(fb.body).toEqual({ saved: true });
-    // A Panjim test run whose tag starts "Festa" is never claimed as a Festa day.
-    await db.query("INSERT INTO runs (id, tag) VALUES ($1, 'FestaTesters')", [uuid(21)]);
+    await db.apply();
+    await db.query("INSERT INTO runs (id, tag) VALUES ($1, 'FestaDoPovo26')", [uuid(21)]);
     expect((await postFestaBoard(ctxFor(db), { runId: uuid(21), name: "", builds: best })).status).toBe(409);
+    await db.query("INSERT INTO runs (id) VALUES ($1)", [uuid(22)]);
+    expect((await postFestaBoard(ctxFor(db), { runId: uuid(22), name: "", builds: best })).status).toBe(409);
   }, 120_000);
 });

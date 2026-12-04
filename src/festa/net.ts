@@ -18,8 +18,10 @@ export interface FestaPlace {
   /** The name's better day stays on the board; `points` and `rank` are that row's. */
   kept?: boolean;
   tagged?: boolean;
-  /** The day is recorded, but the board could not be read or written (festa_board not applied yet). */
+  /** The day is recorded, but the board could not be read or written. */
   boardOffline?: boolean;
+  /** The tag the server recorded the day under (Section 43.5); the four questions go with the same tag. */
+  tag?: string;
 }
 
 const TIMEOUT_MS = 15000;
@@ -77,7 +79,15 @@ export function testTagOf(search: string): string | null {
   return raw && /^[A-Za-z0-9_]{2,24}$/.test(raw) ? raw : null;
 }
 
-/** The tag the Festa's feedback carries: "Festa" for a player, "Festa_" and the test tag for a test session. */
-export function feedbackTag(test: string | null): string {
-  return test ? `Festa_${test}` : "Festa";
+/** The festival's tag (Section 43.5): every Festa record carries it, a test session's record FestaDoPovo26_X. */
+export const FESTA_TAG = "FestaDoPovo26";
+
+/**
+ * The tag the Festa's four questions carry: the one the server recorded the day under (on a Preview deployment
+ * FestaDoPovo26_Test), else FestaDoPovo26_X for a test session, else FESTA_TAG. Never the bare tag for a day the
+ * server recorded under a test tag.
+ */
+export function feedbackTag(test: string | null, recorded?: string): string {
+  if (recorded && /^FestaDoPovo26(_[A-Za-z0-9_]+)?$/.test(recorded)) return recorded.slice(0, 30);
+  return test ? `${FESTA_TAG}_${test}`.slice(0, 30) : FESTA_TAG;
 }

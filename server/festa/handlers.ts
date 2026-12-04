@@ -3,19 +3,34 @@ import { bestPerName, denseRank, nameKey } from "@core/boardRank";
 import { checkName } from "@core/nameFilter";
 import { WALL, buildTile } from "@core/festa/board";
 import { ACTIONS, cannotBuild, resolveDay, type FestaDay } from "@core/festa/rules";
-import { seasonOf, tagOf, type ServerEnv, type Sql } from "../db";
+import { TAG_PATTERN, tagOf, type ServerEnv, type Sql } from "../db";
 import { ipHash, type Reply } from "../handlers";
 
 /**
  * Section 42.6: the Festa board, GET and POST /api/festa-board, as plain functions of a request (the Vercel adapter
- * is server/festa/index.ts). Its own table, festa_board (db/schema.sql), the same shape as Panjim's board and the same
- * rules: a client never sends a score, only its builds (tile indices in action order); the server replays them with
- * src/core/festa and stores the points it gets; one row a name, its best day; a tagged post (a test session, or a
- * Preview deployment's DEFAULT_TAG) is stored and never ranked.
+ * is server/festa/index.ts). The same rules as Panjim's board: a client never sends a score, only its builds (tile
+ * indices in action order); the server replays them with src/core/festa and stores the points it gets; one row a name,
+ * its best day; a test post is stored and never ranked.
  *
- * The day is also written to Panjim's `runs` table (its own id, tagged "Festa") so the four questions after it can go
- * to Panjim's feedback endpoint, which takes a form only for a run it has recorded; Panjim's board reads no runs row.
+ * Section 43.5 (owner decision): no table of its own. Every Festa record lives in Panjim's tables under the tag
+ * FestaDoPovo26 (FESTA_TAG): the day in `runs` (so the four questions after it can go to Panjim's feedback endpoint,
+ * which takes a form only for a run it has recorded), a named day in `board` (season FestaDoPovo26, never shown),
+ * the answers in `feedback`. Every Panjim query on those tables reads `tag IS NULL` rows only, so no Festa row reaches
+ * Panjim, and the Festa board reads `tag = FESTA_TAG` rows only. A test session (?tag=X) records under
+ * FestaDoPovo26_X and a Preview deployment (its DEFAULT_TAG) under FestaDoPovo26_Test, never the bare tag.
  */
+/** The festival's tag (Section 43.5); also the season stored on its board rows, never shown to a player. */
+export const FESTA_TAG = "FestaDoPovo26";
+
+/**
+ * The tag a Festa record carries: FESTA_TAG for a player; FestaDoPovo26_X for a test session's ?tag=X; on a deployment
+ * with a DEFAULT_TAG (Preview), FestaDoPovo26_Test. At most 30 characters (Panjim's TAG_PATTERN).
+ */
+export function festaTagOf(body: Record<string, unknown>, env: ServerEnv): string {
+  if (typeof body.tag === "string" && TAG_PATTERN.test(body.tag)) return `${FESTA_TAG}_${body.tag}`.slice(0, 30);
+  return tagOf({}, env) ? `${FESTA_TAG}_Test` : FESTA_TAG;
+}
+
 export interface FestaCtx {
   sql: Sql | null;
   env: ServerEnv;
@@ -69,7 +84,8 @@ export function parseFestaBuilds(raw: unknown): number[] | null {
 
 async function rows(sql: Sql): Promise<Row[]> {
   const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>(
-    "SELECT id, name, points, stars, created_at FROM festa_board WHERE tag IS NULL ORDER BY points DESC, created_at ASC"
+    "SELECT id, name, points, stars, created_at FROM board WHERE tag = $1 ORDER BY points DESC, created_at ASC",
+    [FESTA_TAG]
   );
   return bestPerName(r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })));
 }
@@ -100,7 +116,7 @@ export async function getFestaBoard(ctx: FestaCtx, query: Record<string, string 
 }
 
 async function rowsNamed(sql: Sql, name: string): Promise<Row[]> {
-  const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>("SELECT id, name, points, stars, created_at FROM festa_board WHERE tag IS NULL");
+  const r = await sql.query<{ id: string; name: string; points: number; stars: number; created_at: Date | string }>("SELECT id, name, points, stars, created_at FROM board WHERE tag = $1", [FESTA_TAG]);
   const key = nameKey(name);
   return r.map((x) => ({ id: x.id, name: x.name, points: Number(x.points), stars: Number(x.stars), createdAt: new Date(x.created_at).getTime() })).filter((x) => nameKey(x.name) === key);
 }
@@ -108,7 +124,7 @@ async function rowsNamed(sql: Sql, name: string): Promise<Row[]> {
 async function oneRowFor(sql: Sql, name: string): Promise<Row | null> {
   const same = await rowsNamed(sql, name);
   const [best] = bestPerName(same);
-  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM festa_board WHERE id = $1", [r.id]);
+  for (const r of same) if (best && r.id !== best.id) await sql.query("DELETE FROM board WHERE id = $1 AND tag = $2", [r.id, FESTA_TAG]);
   return best ?? null;
 }
 
@@ -130,24 +146,27 @@ export async function postFestaBoard(ctx: FestaCtx, body: Record<string, unknown
   if (name && !name.ok) return fail(400, name.reason === "refused" ? "name refused" : "bad name");
   if (!(await underFestaLimit(ctx))) return fail(429, "limit");
   const result = resolveDay(day, builds);
-  const testTag = tagOf(body, ctx.env);
-  // The day, in Panjim's runs table under its own id, tagged "Festa" (never on Panjim's board), so the questions can follow.
-  const festaTag = testTag ? `Festa_${testTag}`.slice(0, 30) : "Festa";
-  // One post a day, claimed as Panjim claims a run (its on_board flag is set once), before anything else is written.
+  const festaTag = festaTagOf(body, ctx.env);
+  const testTag = festaTag === FESTA_TAG ? null : festaTag;
+  // The day, in Panjim's runs table under its own id and the Festa's tag (never on Panjim's board), so the questions
+  // can follow. One post a day: an id already in runs (this day posted before, or any Panjim run, whatever its tag) is
+  // refused, so a Panjim run is never claimed as a Festa day; two posts of a new id at once both insert (one does
+  // nothing) and only one wins the claim (its on_board flag is set once), before anything else is written.
+  if ((await ctx.sql.query("SELECT id FROM runs WHERE id = $1", [runId])).length > 0) return fail(409, "already posted");
   await ctx.sql.query(
     "INSERT INTO runs (id, finished, points, stars, builds, ended_at, tag) VALUES ($1, true, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
     [runId, result.points, [result.floods[0].stars, result.floods[1].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
   );
-  // Only a Festa day is claimed (a Panjim run, even a test run tagged "FestaSomething", never is).
   const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag = $2 RETURNING id", [runId, festaTag]);
   if (claimed.length === 0) return fail(409, "already posted");
   try {
-    return await boardPart(ctx, name, testTag, result.points, result.stars);
+    const reply = await boardPart(ctx, name, testTag, result.points, result.stars);
+    // The tag this day was recorded under: the client sends it with the four questions (Section 43.5).
+    return { ...reply, body: { ...reply.body, tag: festaTag } };
   } catch (error) {
-    // The day is recorded (its questions can follow); the board itself failed, most likely because festa_board has
-    // not been applied yet. The game shows the board as offline.
+    // The day is recorded (its questions can follow); the board itself failed. The game shows the board as offline.
     console.error("festa board offline", error instanceof Error ? error.message : error);
-    return ok({ recorded: true, boardOffline: true, points: result.points });
+    return ok({ recorded: true, boardOffline: true, points: result.points, tag: festaTag });
   }
 }
 
@@ -157,7 +176,7 @@ async function boardPart(ctx: FestaCtx, name: { name: string } | null, testTag: 
   const day0 = `${ctx.now.toISOString().slice(0, 10)}T00:00:00.000Z`;
   if (!name) return ok({ ...(await placeOf(sql, result.points, null)), points: result.points, unnamed: true });
   if (testTag) {
-    await sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [randomUUID(), seasonOf(ctx.env), name.name, result.points, stars, `tagged:${randomBytes(24).toString("base64url")}`, day0, testTag]);
+    await sql.query("INSERT INTO board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [randomUUID(), FESTA_TAG, name.name, result.points, stars, `tagged:${randomBytes(24).toString("base64url")}`, day0, testTag]);
     return ok({ tagged: true, points: result.points, name: name.name });
   }
   const known = await oneRowFor(sql, name.name);
@@ -165,10 +184,10 @@ async function boardPart(ctx: FestaCtx, name: { name: string } | null, testTag: 
   let id: string;
   if (known) {
     id = known.id;
-    await sql.query("UPDATE festa_board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND points < $2", [name.name, result.points, stars, day0, id]);
+    await sql.query("UPDATE board SET name = $1, points = $2, stars = $3, created_at = $4 WHERE id = $5 AND tag = $6 AND points < $2", [name.name, result.points, stars, day0, id, FESTA_TAG]);
   } else {
     id = randomUUID();
-    await sql.query("INSERT INTO festa_board (id, season, name, points, stars, edit_token, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, seasonOf(ctx.env), name.name, result.points, stars, randomBytes(24).toString("base64url"), day0]);
+    await sql.query("INSERT INTO board (id, season, name, points, stars, edit_token, created_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", [id, FESTA_TAG, name.name, result.points, stars, `festa:${randomBytes(24).toString("base64url")}`, day0, FESTA_TAG]);
   }
   const kept = (await oneRowFor(sql, name.name)) ?? { id, points: result.points, name: name.name };
   return ok({ ...(await placeOf(sql, kept.points, kept.id)), points: kept.points, name: kept.name });

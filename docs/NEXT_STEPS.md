@@ -15,9 +15,9 @@ actually done and noted in the Log (date + one line), not just assumed.
 ## After Section 42 (the Festa do Povo edition; from docs/QA_REPORT.md)
 
 - Not merged: branch `section-42-festa`, master untouched at `846d3dd`. Merge only on the owner's word.
-- The owner applies the migration once: the `festa_board` block at the end of db/schema.sql (`npm run db:migrate`, or
-  that block in the Neon console). Preview and Production share one database, so it was not run from here. Until then
-  the Festa board reads as offline (runs and feedback are still saved).
+- Section 43.5: no migration. The Festa has no table of its own (`festa_board` is gone from db/schema.sql); its days,
+  named days and answers live in Panjim's `runs`, `board` and `feedback` under the tag `FestaDoPovo26` (test sessions
+  `FestaDoPovo26_X`, Preview deployments `FestaDoPovo26_Test`). Panjim reads `tag IS NULL` rows only.
 - The tag `pre-section-42` exists only in the working clone (its push failed); `backup/pre-section-42` is pushed.
 - The stall laptop's model, graphics card and screen size were never given. Frame times were measured on software GL
   only (full about 2.9 s a frame, lite about 1.2 s at 1920x1080): open `#/festa?kiosk=1` on that laptop before the

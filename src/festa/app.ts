@@ -690,7 +690,7 @@ export class FestaApp {
       this.place = "pending";
       void reply.then((p) => {
         if (this.runId !== runId) return;
-        // Recorded, but the board itself could not be read (festa_board not applied yet): the board box says offline.
+        // Recorded, but the board itself could not be read (the database refused): the board box says offline.
         this.place = p && !p.boardOffline ? p : null;
         if (this.screen === "last") this.renderPlace();
       });
@@ -761,11 +761,10 @@ export class FestaApp {
     // only for a day it has recorded), however long that takes and whatever screen comes next.
     const runId = this.runId;
     const answers = { ...this.answers };
-    const tag = feedbackTag(this.test);
     const post = this.dayPost;
     if (!post || post.runId !== runId) return;
     void post.reply.then((r) => {
-      if (r) postFestaFeedback(runId, answers, tag);
+      if (r) postFestaFeedback(runId, answers, feedbackTag(this.test, r.tag));
     });
   }
 

@@ -78,8 +78,9 @@ changing anything. `docs/QA_REPORT.md` holds the latest QA evidence.
   (`?tag=FestTesters`) are a different thing and stay.
 - **The Festa do Povo edition** (Section 42). Its own route, `#/festa` (`?kiosk=1` for the stall, `?lite=1` for weak
   laptops), with no button on the Panjim menu; its own code, `src/festa/` (renderer, screens, words in `copy.ts`) and
-  `src/core/festa/` (rules, floods, points; no renderer, DOM or network); its own board, `festa_board`, which the owner
-  applies (Panjim's bundle leaves it out). No date anywhere a player sees (no day, month, year or clock; past floods
+  `src/core/festa/` (rules, floods, points; no renderer, DOM or network); no table of its own (Section 43.5, owner decision): its
+  days, named days and answers live in Panjim's `runs`, `board` and `feedback` under the tag `FestaDoPovo26` (test
+  sessions `FestaDoPovo26_X`, Preview `FestaDoPovo26_Test`), and Panjim reads `tag IS NULL` rows only. No date anywhere a player sees (no day, month, year or clock; past floods
   told without dates; `tests/festa/copy.test.ts`). Panjim stays untouched: a change for the Festa must be a no-op for
   Panjim, and Panjim's tests, best plan and `api/_lib/server.mjs` stay as they are. The Festa's perfect day is pinned
   by `tests/festa/bestPlan.test.ts`: after any change to a Festa rule or the board, search again

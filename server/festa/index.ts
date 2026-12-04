@@ -11,8 +11,8 @@ import { getFestaBoard, postFestaBoard, type FestaCtx } from "./handlers";
  * Bundled by tools/festa/buildApi.ts into api/_lib/festa.mjs, its own bundle, with the Festa board's data inside (the
  * parts of public/festa/scene.json the rules read, and height.bin, gzipped), so a replay needs no file and no fetch.
  *
- * Unlike Panjim's bundle it makes no table: festa_board is the owner's to apply (db/schema.sql). Until then, or with
- * no database, the board answers offline and the game plays the same.
+ * Unlike Panjim's bundle it makes no table: Section 43.5 keeps every Festa record in Panjim's own tables under the tag
+ * FestaDoPovo26 (server/festa/handlers.ts). With no database the board answers offline and the game plays the same.
  */
 type Req = IncomingMessage & { body?: unknown };
 
@@ -80,7 +80,7 @@ export async function festaBoardHandler(req: Req, res: ServerResponse): Promise<
     if (req.method === "POST") return send(res, await postFestaBoard(ctx, await readBody(req)));
     send(res, { status: 405, body: { error: "method" } });
   } catch (error) {
-    // No festa_board table yet, or the database refused: the game carries on as offline.
+    // The database refused: the game carries on as offline.
     console.error("festa api error", error instanceof Error ? error.message : error);
     send(res, { status: 503, body: { offline: true } });
   }

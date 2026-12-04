@@ -14,7 +14,7 @@ describe("the Festa api bundle", () => {
     expect(source).toContain("export default festaBoardHandler;");
   });
 
-  it("creates no table on its own (the owner applies festa_board)", () => {
+  it("creates no table on its own (Section 43.5: the Festa uses Panjim's tables, tagged)", () => {
     expect(readFileSync(FESTA_BUNDLE, "utf8")).not.toMatch(/CREATE TABLE/i);
   });
 });
