@@ -70,3 +70,28 @@ describe("Section 42: the Festa's words", () => {
     expect([...T.QUESTIONS]).toEqual([...PANJIM_QUESTIONS]);
   });
 });
+
+describe("Section 43.3: the last card's headline", () => {
+  it("the Festa dry and at least 85% of homes dry: The Festa goes on!", () => {
+    expect(T.lastTitle(true, 131, 131)).toBe("The Festa goes on!");
+    expect(T.lastTitle(true, 112, 131)).toBe("The Festa goes on!");
+  });
+
+  it("the Festa dry but fewer than 85% of homes dry: names the homes the water reached", () => {
+    expect(T.lastTitle(true, 11, 131)).toBe("The Festa stayed dry, but the water reached 120 homes.");
+    expect(T.lastTitle(true, 111, 131)).toBe("The Festa stayed dry, but the water reached 20 homes.");
+    expect(T.lastTitle(true, 130, 131 * 2)).not.toBe("The Festa goes on!");
+  });
+
+  it("the Festa flooded: the flooded card", () => {
+    expect(T.lastTitle(false, 131, 131)).toBe(T.WET_TITLE);
+    expect(T.lastTitle(false, 0, 131)).toBe("The water reached the Festa.");
+  });
+
+  it("the second flood's card never says only that the Festa stayed dry when most homes flooded", () => {
+    expect(T.floodTitle(true, 120, 131)).toBe("The Festa stayed dry, but the water reached 120 homes.");
+    expect(T.floodTitle(true, 5, 131)).toBe("The Festa stayed dry!");
+    expect(T.floodTitle(true, 0, 131)).toBe("The Festa and every home stayed dry!");
+    expect(T.floodTitle(false, 0, 131)).toBe("The water reached the Festa.");
+  });
+});

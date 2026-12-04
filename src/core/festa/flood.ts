@@ -17,8 +17,11 @@ export interface Hazard {
 
 /** A home is flooded when the water at its footprint is deeper than this (metres). */
 export const HOME_WET_DEPTH = 0.05;
-/** The Festa ground counts as flooded when more than this share of it is under water. */
-export const FEST_WET_SHARE = 0.1;
+/**
+ * The Festa ground counts as flooded when more than this share of it is under water. Section 43.3 (owner request): 0,
+ * so any part of it under more than HOME_WET_DEPTH of water floods it; it is dry only when fully protected.
+ */
+export const FEST_WET_SHARE = 0;
 
 /** The depth of water at every cell, in metres (0 where dry). */
 export function floodDepth(board: FestaBoard, hazard: Hazard, drop?: Float32Array): Float32Array {

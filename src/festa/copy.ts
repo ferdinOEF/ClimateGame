@@ -138,8 +138,14 @@ export const CLOSE = "Back to the game";
 export const TIDE_HEAD = "After action 5: high tide";
 export const FLOOD_HEAD = "After action 15: tide, river and rain";
 export const tideTitle = (lost: number) => (lost === 0 ? "The tide came up the creek and stayed in it!" : `The tide reached ${lost} ${lost === 1 ? "home" : "homes"}.`);
-export const floodTitle = (festDry: boolean, lost: number) =>
-  festDry ? (lost === 0 ? "The Festa and every home stayed dry!" : "The Festa stayed dry!") : "The water reached the Festa.";
+/**
+ * Section 43.3: a dry Festa is the whole headline only when at least this share of the homes stayed dry too; a day that
+ * keeps the Festa dry but loses most homes says so.
+ */
+export const DRY_HOMES_SHARE = 0.85;
+const reachedHomes = (n: number) => `The Festa stayed dry, but the water reached ${n} ${n === 1 ? "home" : "homes"}.`;
+export const floodTitle = (festDry: boolean, lost: number, atRisk = lost) =>
+  !festDry ? "The water reached the Festa." : lost === 0 ? "The Festa and every home stayed dry!" : atRisk > 0 && (atRisk - lost) / atRisk >= DRY_HOMES_SHARE ? "The Festa stayed dry!" : reachedHomes(lost);
 export const keptLine = (kept: number, of: number) => ({ big: String(kept), rest: ` of ${of} homes kept dry` });
 export const FESTA_GROUND_IS = "Festa ground:";
 export const DRY = "dry";
@@ -173,6 +179,12 @@ export const SEE_DAY = "See your day";
 
 // (8) and (9) the last cards
 export const DRY_TITLE = "The Festa goes on!";
+/** The last card's headline (Section 43.3): the Festa dry and at least 85% of homes dry; dry but fewer; flooded. */
+export function lastTitle(festDry: boolean, homesDry: number, homes: number): string {
+  if (!festDry) return WET_TITLE;
+  if (homes <= 0 || homesDry / homes >= DRY_HOMES_SHARE) return DRY_TITLE;
+  return reachedHomes(homes - homesDry);
+}
 export const dryLine = (kept: number, of: number) => ({ before: "Through the high tide and the night flood you kept the Festa dry, and ", strong: `${kept} of ${of} homes`, after: "." });
 export const WET_TITLE = "The water reached the Festa.";
 export const wetLine = (kept: number, of: number) => ({ before: "The night flood covered the Festa ground. You kept ", strong: `${kept} of ${of} homes`, after: " dry." });

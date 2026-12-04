@@ -184,7 +184,7 @@ function prepareBoard(scene, heights) {
 
 // src/core/festa/flood.ts
 var HOME_WET_DEPTH = 0.05;
-var FEST_WET_SHARE = 0.1;
+var FEST_WET_SHARE = 0;
 function floodDepth(board, hazard, drop) {
   const { W, H, heights, water0, distWater } = board;
   const n = W * H;

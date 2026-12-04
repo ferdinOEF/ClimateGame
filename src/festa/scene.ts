@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { TILE_RADIUS, buildingRandom, footprintOf, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
@@ -633,6 +634,7 @@ export class FestaScene {
     const all = (this.data as unknown as { people: P[] }).people.filter((_, i) => !this.lite || i % 2 === 0);
     const depthAt = (p: P) => (wet ? wet[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] : 0);
     const people = all.filter((p) => depthAt(p) <= 0.05);
+    this.crowdLeave = null;
     if (this.crowd) {
       this.scene.remove(this.crowd);
       this.crowd.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
@@ -649,18 +651,33 @@ export class FestaScene {
     const e = new THREE.Euler();
     const v = new THREE.Vector3();
     const s = new THREE.Vector3();
+    const index = new Map<P, number>(people.map((p, i) => [p, i]));
+    // Section 43.3: while the crowd leaves, each person's offset (metres), heading and scale; empty when standing.
+    const move = new Float32Array(people.length * 4);
+    const moving = { on: false };
     const part = (p: P, dx: number, dy: number, dz: number, rx: number, rz: number, sx: number, sy: number, sz: number, out: THREE.Matrix4) => {
-      const sway = p[4] ? 0.22 * Math.sin(p[2] * 7) : 0;
-      base.compose(v.set(p[0], hAt(p[0], p[1]) * EX, p[1]), q.setFromEuler(e.set(0, p[2], sway)), s.setScalar(p[5] / 1.75));
+      const k = index.get(p)!;
+      const walking = moving.on && move[k * 4 + 3] < 1;
+      const sway = p[4] && !walking ? 0.22 * Math.sin(p[2] * 7) : 0;
+      const x = p[0] + (moving.on ? move[k * 4] : 0);
+      const z = p[1] + (moving.on ? move[k * 4 + 1] : 0);
+      const heading = walking ? move[k * 4 + 2] : p[2];
+      const scale = moving.on ? Math.max(0.001, move[k * 4 + 3] < 1 ? move[k * 4 + 3] : 1) : 1;
+      base.compose(v.set(x, Math.max(hAt(x, z), 0) * EX, z), q.setFromEuler(e.set(0, heading, sway)), s.setScalar((p[5] / 1.75) * (moving.on && move[k * 4 + 3] < 1 ? scale : 1)));
       loc.compose(new THREE.Vector3(dx, dy, dz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz));
       out.multiplyMatrices(base, loc);
     };
+    const refills: (() => void)[] = [];
     const parts = <T,>(geometry: THREE.BufferGeometry, list: T[], fn: (it: T, m: THREE.Matrix4) => string) => {
       const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.8 }), Math.max(1, list.length));
       mesh.count = list.length;
       const m = new THREE.Matrix4();
       const c = new THREE.Color();
       list.forEach((it, i) => { const col = fn(it, m); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(col)); });
+      refills.push(() => {
+        list.forEach((it, i) => { fn(it, m); mesh.setMatrixAt(i, m); });
+        mesh.instanceMatrix.needsUpdate = true;
+      });
       mesh.castShadow = !this.lite;
       group.add(mesh);
     };
@@ -671,12 +688,107 @@ export class FestaScene {
     const armGeo = new THREE.CylinderGeometry(0.05, 0.045, 1, 5);
     armGeo.translate(0, -0.5, 0);
     const L2: [P, number][] = people.flatMap((p) => [[p, -1], [p, 1]] as [P, number][]);
-    parts(legGeo, L2, ([p, sd], m) => { const step = p[4] ? 0.35 * Math.sin(p[2] * 5 + sd) : 0.08 * sd; part(p, 0.1 * sd, 0.86, 0, step, 0, 1, 0.86, 1, m); return PANTS[Math.floor(p[0] * 7) % PANTS.length]; });
+    const stride = { t: 0 };
+    parts(legGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const step = walking ? 0.45 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? Math.PI : 0)) : p[4] ? 0.35 * Math.sin(p[2] * 5 + sd) : 0.08 * sd; part(p, 0.1 * sd, 0.86, 0, step, 0, 1, 0.86, 1, m); return PANTS[Math.floor(p[0] * 7) % PANTS.length]; });
     parts(unitBox, people, (p, m) => { part(p, 0, 0.84, 0, 0, 0, 0.36, 0.56, 0.22, m); return p[3]; });
-    parts(armGeo, L2, ([p, sd], m) => { const up = p[4] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12; part(p, 0.22 * sd, 1.36, 0, 0, up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    parts(armGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const up = walking ? 0.3 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? 0 : Math.PI)) : p[4] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12; part(p, 0.22 * sd, 1.36, 0, walking ? up : 0, walking ? 0.1 * sd : up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
     parts(new THREE.SphereGeometry(0.12, 10, 8), people, (p, m) => { part(p, 0, 1.56, 0, 0, 0, 1, 1.1, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    /**
+     * Section 43.3: the people in the water walk off toward dry streets (away from the creek) over `ms`, shrinking out
+     * at the end of it; the rest stay. Resolves when they are gone.
+     */
+    this.crowdLeave = (depth: Float32Array, ms: number) => {
+      const leaving = people.map((p) => (depth[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] > 0.05 ? 1 : 0));
+      const dirs = people.map((p) => {
+        const [cx, cz] = this.nearestCreek(p[0], p[1]);
+        const a = Math.atan2(p[0] - cx, p[1] - cz) + (Math.sin(p[2] * 9) * 0.5);
+        return a;
+      });
+      moving.on = true;
+      for (let k = 0; k < people.length; k++) {
+        move[k * 4 + 2] = dirs[k];
+        move[k * 4 + 3] = leaving[k] ? 0.999 : 1;
+      }
+      const start = performance.now();
+      return new Promise<void>((resolve) => {
+        this.animations.push((now) => {
+          if (this.crowd !== group) {
+            resolve();
+            return false;
+          }
+          const t = Math.min(1, (now - start) / ms);
+          stride.t = (now - start) / 1000;
+          for (let k = 0; k < people.length; k++) {
+            if (!leaving[k]) continue;
+            const d = 34 * t * (0.8 + 0.4 * ((k * 37) % 10) / 10);
+            move[k * 4] = Math.sin(dirs[k]) * d;
+            move[k * 4 + 1] = Math.cos(dirs[k]) * d;
+            // Gone over the last quarter of the walk.
+            move[k * 4 + 3] = t < 0.75 ? 0.999 : Math.max(0.001, 0.999 * (1 - (t - 0.75) / 0.25));
+          }
+          refills.forEach((f) => f());
+          if (t >= 1) {
+            resolve();
+            return false;
+          }
+          return true;
+        });
+      });
+    };
     this.dirty = true;
   }
+
+  private crowdLeave: ((depth: Float32Array, ms: number) => Promise<void>) | null = null;
+
+  /** Section 43.3: the crowd in the water walks off toward dry streets over `ms`, then is gone; the rest stay. */
+  async leaveCrowd(depth: Float32Array, ms = 2000): Promise<void> {
+    if (!this.crowdLeave) return;
+    await this.crowdLeave(depth, ms);
+    this.setCrowd(depth);
+  }
+
+  /**
+   * Section 43.3: still water over a flooded Festa ground mirrors the stage, the stalls and the lights (three's Reflector,
+   * clipped to the venue; not in ?lite=1). `depth` null takes it away.
+   */
+  setVenueWater(depth: Float32Array | null): void {
+    if (this.venueMirror) {
+      this.scene.remove(this.venueMirror);
+      this.venueMirror.geometry.dispose();
+      (this.venueMirror as unknown as { dispose?: () => void }).dispose?.();
+      this.venueMirror = null;
+    }
+    this.dirty = true;
+    if (!depth || this.lite) return;
+    const { W, H, PX, PZ } = this.data;
+    const F = this.data.fest;
+    let sum = 0;
+    let n = 0;
+    const xs = F.tri.map((p) => p[0]);
+    const zs = F.tri.map((p) => p[1]);
+    for (let gz = Math.floor(Math.min(...zs) / PZ); gz <= Math.ceil(Math.max(...zs) / PZ); gz++)
+      for (let gx = Math.floor(Math.min(...xs) / PX); gx <= Math.ceil(Math.max(...xs) / PX); gx++) {
+        if (gx < 0 || gz < 0 || gx >= W || gz >= H) continue;
+        const d = depth[gz * W + gx];
+        if (d > 0.05) {
+          sum += this.heights[gz * W + gx] + d;
+          n++;
+        }
+      }
+    if (n < 10) return;
+    const levelM = sum / n;
+    const T0 = F.tri.map((p) => new THREE.Vector2(F.centre[0] + (p[0] - F.centre[0]) * 1.3 - F.centre[0], -(F.centre[1] + (p[1] - F.centre[1]) * 1.3 - F.centre[1])));
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(T0));
+    const r = this.renderer.getPixelRatio();
+    const mirror = new Reflector(geo, { clipBias: 0.003, textureWidth: Math.round(this.host.clientWidth * r * 0.5), textureHeight: Math.round(this.host.clientHeight * r * 0.5), color: new THREE.Color("#7f9fc0") });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.set(F.centre[0], levelM * EX + 0.16, F.centre[1]);
+    mirror.renderOrder = 2;
+    this.venueMirror = mirror;
+    this.scene.add(mirror);
+  }
+
+  private venueMirror: Reflector | null = null;
 
   private buildBridge(): void {
     const deckM = new THREE.MeshStandardMaterial({ color: "#c9c6bf", roughness: 0.6 });
@@ -1061,6 +1173,7 @@ export class FestaScene {
    * line. `rise` (0 to 1) is how far up it has come. Null clears it.
    */
   setFlood(depth: Float32Array | null, rise = 1): void {
+    if (!depth) this.setVenueWater(null);
     if (this.floodMesh) {
       this.scene.remove(this.floodMesh);
       this.floodMesh.geometry.dispose();
@@ -1085,7 +1198,7 @@ export class FestaScene {
         const k = j * nx + i;
         dv[k] = depth[g];
         hv[k] = heights[g];
-        wet[k] = depth[g] > 0.03 ? 1 : 0;
+        wet[k] = depth[g] > 0.05 ? 1 : 0;
       }
     const deep = new THREE.Color("#2a6fa8");
     const mid = new THREE.Color("#4fa8d6");
@@ -1130,20 +1243,71 @@ export class FestaScene {
     this.floodMesh = mesh;
     this.scene.add(mesh);
     const lev = new Float32Array(nx * nz);
+    // Section 43.3 and 43.10: the water arrives in order. It starts in the Mandovi, runs up the creek channel from the
+    // mouth, then spills onto the low streets and spreads inland: each wet point's arrival is its step count from the
+    // river through wet ground, so the Festa ground goes under as the front reaches it, not all at once.
+    const arrive = new Float32Array(nx * nz).fill(-1);
+    {
+      const q = new Int32Array(nx * nz);
+      let head = 0;
+      let tail = 0;
+      const line = this.data.creek;
+      const nearCreek = (x: number, z: number) => {
+        let best = Infinity;
+        for (let k = 0; k + 1 < line.length; k++) {
+          const [ax, az] = line[k];
+          const [bx, bz] = line[k + 1];
+          const vx = bx - ax;
+          const vz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+          best = Math.min(best, Math.hypot(x - ax - t * vx, z - az - t * vz));
+        }
+        return best;
+      };
+      for (let k = 0; k < nx * nz; k++) {
+        if (hv[k] < -0.3 && nearCreek(pos[k * 3], pos[k * 3 + 2]) > 30) {
+          arrive[k] = 0;
+          q[tail++] = k;
+        }
+      }
+      let most = 1;
+      while (head < tail) {
+        const k = q[head++];
+        const i = k % nx;
+        const go = (m: number) => {
+          if (arrive[m] >= 0 || !(wet[m] || hv[m] < -0.3)) return;
+          // The channel fills faster than the streets flood.
+          arrive[m] = arrive[k] + (hv[m] < -0.3 ? 0.35 : 1);
+          most = Math.max(most, arrive[m]);
+          q[tail++] = m;
+        };
+        if (i > 0) go(k - 1);
+        if (i < nx - 1) go(k + 1);
+        if (k >= nx) go(k - nx);
+        if (k < nx * (nz - 1)) go(k + nx);
+      }
+      for (let k = 0; k < nx * nz; k++) arrive[k] = arrive[k] < 0 ? 0 : arrive[k] / most;
+    }
+    const on = new Uint8Array(nx * nz);
     const level = (r: number) => {
-      for (let k = 0; k < nx * nz; k++) lev[k] = wet[k] ? hv[k] + dv[k] * r : NaN;
+      // r from 0 to 1: the front reaches arrival r * 1.2; a point fills over the next 0.2 after the front reaches it.
+      for (let k = 0; k < nx * nz; k++) {
+        const f = !wet[k] ? 0 : r >= 1 ? 1 : Math.max(0, Math.min(1, (r * 1.2 - arrive[k]) / 0.2));
+        on[k] = f > 0 ? 1 : 0;
+        lev[k] = f > 0 ? hv[k] + dv[k] * f : NaN;
+      }
       // a dry vertex takes the level of its wet neighbours, so the surface meets the ground in a clean shoreline
       for (let j = 0; j < nz; j++)
         for (let i = 0; i < nx; i++) {
           const k = j * nx + i;
-          if (wet[k]) continue;
+          if (on[k]) continue;
           let s = 0;
           let n = 0;
-          if (i > 0 && wet[k - 1]) { s += lev[k - 1]; n++; }
-          if (i < nx - 1 && wet[k + 1]) { s += lev[k + 1]; n++; }
-          if (j > 0 && wet[k - nx]) { s += lev[k - nx]; n++; }
-          if (j < nz - 1 && wet[k + nx]) { s += lev[k + nx]; n++; }
-          lev[k] = n ? s / n - 0.05 : -5;
+          if (i > 0 && on[k - 1]) { s += lev[k - 1]; n++; }
+          if (i < nx - 1 && on[k + 1]) { s += lev[k + 1]; n++; }
+          if (j > 0 && on[k - nx]) { s += lev[k - nx]; n++; }
+          if (j < nz - 1 && on[k + nx]) { s += lev[k + nx]; n++; }
+          lev[k] = n ? s / n - 0.05 : Math.min(hv[k], 0) - 3;
         }
       for (let k = 0; k < nx * nz; k++) pos[k * 3 + 1] = lev[k] * EX + 0.12;
       fg.attributes.position.needsUpdate = true;

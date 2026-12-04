@@ -594,8 +594,11 @@ export class FestaApp {
     this.scene.view("creek");
     this.scene.setFlood(outcome.depth, 0);
     const rise = this.scene.riseFlood(3000);
-    if (outcome.festWet) window.setTimeout(() => this.scene.setCrowd(outcome.depth), 1800);
-    await rise;
+    // Section 43.3: as the water reaches the venue the crowd walks off toward dry streets over 2 s, then is gone; a dry
+    // Festa keeps its crowd, the water stopping at its edge.
+    const leave = outcome.festWet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(outcome.depth, 2000).then(done), 1300)) : Promise.resolve();
+    await Promise.all([rise, leave]);
+    if (outcome.festWet) this.scene.setVenueWater(outcome.depth);
     const day = resolveDay(this.day, this.plan);
     this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
     this.renderHud();
@@ -619,7 +622,7 @@ export class FestaApp {
       <section class="fs-card fs-result fs-result-${flood}" role="dialog" aria-labelledby="fs-result-title">
         <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
         <div class="fs-result-body">
-          <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, s.flooded))}</h2>
+          <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, s.flooded, s.atRisk))}</h2>
           <div class="fs-stars" aria-label="${s.stars} of 3 stars">${stars}</div>
           <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
           <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
@@ -666,11 +669,20 @@ export class FestaApp {
     this.bunting.hidden = true;
     const day = resolveDay(this.day, this.plan);
     this.scene.view("fest");
-    if (!day.festDry) this.scene.setFlood(resolveFlood(this.day.board, this.plan, 1).depth, 1);
-    else this.scene.setFlood(null);
+    if (!day.festDry) {
+      const depth = resolveFlood(this.day.board, this.plan, 1).depth;
+      this.scene.setFlood(depth, 1);
+      this.scene.setCrowd(depth);
+      this.scene.setVenueWater(depth);
+    } else {
+      this.scene.setFlood(null);
+      this.scene.setCrowd(null);
+    }
     this.maya.show(true);
     this.maya.place("right");
-    this.maya.say(day.festDry ? "happy" : "greet", day.festDry ? T.MAYA.happyDry : T.MAYA.close);
+    // Section 43.3: the whole good news only when the Festa and at least 85% of the homes stayed dry.
+    const won = day.festDry && T.lastTitle(true, day.homesDryAllDay, day.homes) === T.DRY_TITLE;
+    this.maya.say(won ? "happy" : "greet", won ? T.MAYA.happyDry : T.MAYA.close);
     if (!this.dayPost || this.dayPost.runId !== this.runId) {
       const runId = this.runId;
       const reply = postFestaDay(runId, this.name, [...this.plan], this.test);
@@ -687,11 +699,11 @@ export class FestaApp {
     const advice = tryNext(this.day.board, this.plan);
     this.layer.innerHTML = `<section class="fs-card fs-last ${day.festDry ? "fs-last-dry" : "fs-last-wet"}" role="dialog" aria-labelledby="fs-last-title">
       <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
-      <h1 class="fs-h1" id="fs-last-title">${esc(day.festDry ? T.DRY_TITLE : T.WET_TITLE)}</h1>
+      <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
       <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
       <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div><span>${esc(T.STARS)}</span><b>${esc(T.starsOf(day.stars))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
       ${
-        day.festDry
+        won
           ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>`
           : `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`
       }
