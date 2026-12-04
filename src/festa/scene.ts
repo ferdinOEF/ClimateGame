@@ -1100,7 +1100,8 @@ export class FestaScene {
           done();
           return false;
         }
-        const ms = now - start;
+        // never before the start (a clock that jumps back would push the camera past its target)
+        const ms = Math.max(0, now - start);
         const k = ms < 550 ? ease(ms / 550) : ms < 1050 ? 1 : ms < 1600 ? 1 - ease((ms - 1050) / 550) : 0;
         this.controls.target.lerpVectors(fromT, toT, k);
         this.camera.position.lerpVectors(fromP, toP, k);
@@ -1124,6 +1125,7 @@ export class FestaScene {
 
   /** Looks down at a point from `distance` metres, from the game view's side. */
   lookAt(x: number, z: number, distance: number): void {
+    this.stopGlance();
     const dir = GAME_DIR;
     this.controls.target.set(x, 0, z);
     this.camera.position.set(x + dir.x * distance, dir.y * distance, z + dir.z * distance);
@@ -1591,7 +1593,7 @@ export class FestaScene {
     return new Promise((resolve) => {
       let last = -1;
       this.animations.push((now) => {
-        const k = Math.min(1, (now - start) / ms);
+        const k = Math.min(1, Math.max(0, (now - start) / ms));
         const r = k < 1 ? k * k * (3 - 2 * k) : 1;
         if (Math.abs(r - last) > 0.015 || k >= 1) {
           last = r;
@@ -1616,7 +1618,7 @@ export class FestaScene {
     return new Promise((resolve) => {
       let last = 2;
       this.animations.push((now) => {
-        const k = Math.min(1, (now - start) / ms);
+        const k = Math.min(1, Math.max(0, (now - start) / ms));
         const r = 1 - k * k * (3 - 2 * k);
         if (this.floodMesh !== mesh) {
           resolve();
@@ -1649,6 +1651,7 @@ export class FestaScene {
 
   /** Moves the camera to a named view: the game view, or close to the Festa for the last cards. */
   view(name: "game" | "fest" | "creek"): void {
+    this.stopGlance();
     const C = this.data.fest.centre;
     if (name === "game") {
       // Section 43.8: the creek strip, the plaza and the nearest khazan land, at about the locked screen 4's distance

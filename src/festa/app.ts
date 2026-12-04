@@ -135,6 +135,8 @@ export class FestaApp {
   private runId = newRunId();
   private playedTutorial = false;
   private card: HTMLElement | null = null;
+  /** Section 43.11: the place names shown during play (Fontainhas, Patto, the Festa, the Ourem creek, the khazan fields). */
+  private places: HTMLElement;
   private selected = -1;
   private hover = -1;
   private nothingPictures: [string, string] = ["", ""];
@@ -162,9 +164,10 @@ export class FestaApp {
     this.scene = new FestaScene(stage, { scene: data.scene, heights: data.heights, groundUrl: "/festa/ground.jpg", lite: this.lite }, data.ground);
     this.day = prepareDay(prepareBoard(data.scene, data.heights));
     root.querySelector(".fs-loading")?.remove();
-    root.insertAdjacentHTML("beforeend", `<div class="fs-bunting" aria-hidden="true"></div><div class="fs-ui"><div class="fs-layer"></div><div class="fs-hud" hidden></div></div>`);
+    root.insertAdjacentHTML("beforeend", `<div class="fs-bunting" aria-hidden="true"></div><div class="fs-ui"><div class="fs-places" aria-hidden="true"></div><div class="fs-layer"></div><div class="fs-hud" hidden></div></div>`);
     this.ui = root.querySelector(".fs-ui") as HTMLElement;
     this.layer = root.querySelector(".fs-layer") as HTMLElement;
+    this.places = root.querySelector(".fs-places") as HTMLElement;
     this.hud = root.querySelector(".fs-hud") as HTMLElement;
     this.bunting = root.querySelector(".fs-bunting") as HTMLElement;
     this.bunting.innerHTML = this.buntingSvg();
@@ -311,6 +314,7 @@ export class FestaApp {
     this.closeHelp?.();
     this.layer.replaceChildren();
     this.layer.className = "fs-layer";
+    this.syncPlaces();
   }
 
   showMain(): void {
@@ -560,8 +564,46 @@ export class FestaApp {
   /** The flood under way (its numbers show in the HUD while it rises), or null. */
   private floodNow: FloodIndex | null = null;
 
+  /**
+   * Section 43.11: during play and the floods, small place names on the board: the five the player needs to find their
+   * way (fixed on the board where the main screen puts them). A name off screen, or under the HUD, Maya or the build
+   * card, is hidden rather than moved, so a name always sits on its place.
+   */
+  private syncPlaces(): void {
+    const on = this.screen === "play" || this.screen === "flood" || this.screen === "drain";
+    this.places.hidden = !on;
+    if (!on) return;
+    if (!this.places.childElementCount) {
+      const want = new Set<string>([T.MAP_LABELS.patto, T.MAP_LABELS.khazan, T.MAP_LABELS.fontainhas, T.MAP_LABELS.festa, T.MAP_LABELS.creek]);
+      this.places.innerHTML = this.mapLabels()
+        .filter((l) => want.has(l.text))
+        .map((l) => `<span class="fs-label fs-label-${l.tone}" data-x="${l.x}" data-z="${l.z}">${esc(l.text)}</span>`)
+        .join("");
+    }
+    this.placePlaces();
+  }
+
+  private placePlaces(): void {
+    if (!this.places || this.places.hidden) return;
+    const r = this.root.getBoundingClientRect();
+    const blocks = [this.hud.hidden ? null : this.hud, this.root.querySelector<HTMLElement>(".fm-maya"), this.card]
+      .filter((e): e is HTMLElement => !!e && e.offsetParent !== null)
+      .map((e) => e.getBoundingClientRect());
+    for (const l of this.places.querySelectorAll<HTMLElement>(".fs-label")) {
+      const p = this.scene.screenOfPoint(Number(l.dataset.x), Number(l.dataset.z));
+      const hw = (l.offsetWidth * this.zoom) / 2;
+      const hh = (l.offsetHeight * this.zoom) / 2;
+      const box = { left: r.left + p.x - hw, right: r.left + p.x + hw, top: r.top + p.y - hh, bottom: r.top + p.y + hh };
+      const inside = box.left > r.left + 8 && box.right < r.right - 8 && box.top > r.top + 8 && box.bottom < r.bottom - 8;
+      const covered = blocks.some((b) => box.left < b.right && box.right > b.left && box.top < b.bottom && box.bottom > b.top);
+      l.hidden = !inside || covered;
+      l.style.transform = `translate(${Math.round(p.x / this.zoom)}px, ${Math.round(p.y / this.zoom)}px) translate(-50%, -50%)`;
+    }
+  }
+
   private renderHud(): void {
     this.syncOutlines();
+    this.syncPlaces();
     const done = this.plan.length;
     const next = nextFlood(done);
     // Section 43.9: during a flood the HUD shows that flood's numbers; after the last flood the two boxes go
@@ -616,6 +658,7 @@ export class FestaApp {
   /** The build card beside its tile, kept on screen and clear of the HUD and Maya. */
   private placeCard(): void {
     if (this.screen === "main") this.placeLabels();
+    this.placePlaces();
     const card = this.card;
     if (!card || this.selected < 0) return;
     const p = this.scene.screenOf(this.selected);

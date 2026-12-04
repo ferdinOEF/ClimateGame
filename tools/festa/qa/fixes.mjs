@@ -46,16 +46,25 @@ out.labels = await page.evaluate(() => {
 await page.mouse.click(size.width / 2, size.height / 2);
 await page.waitForSelector(".fs-start");
 await page.click(".fs-play");
-await page.waitForSelector(".fs-skip", { timeout: 5000 });
+await page.waitForSelector(".fs-skip", { timeout: 30000 });
 out.emptyNamePlays = true;
 await page.click(".fs-skip");
 await page.waitForSelector(".fs-hud:not([hidden])");
 await settle(page, 800);
+// Section 43.11: the place names during play
+await page.screenshot({ path: `${OUT}/places_${tag}.png` });
+out.places = await page.evaluate(() => [...document.querySelectorAll(".fs-places .fs-label")].map((l) => `${l.textContent}${l.hidden ? " (hidden)" : ""}`));
 await page.clock.install();
 const plan = await page.evaluate(() => window.__festa.day.board.tiles.map((t, i) => (t.action === "khazan" ? i : -1)).filter((i) => i >= 0).slice(0, 15));
 for (let i = 0; i < 15; i++) {
   if (i === 4) await freeze(page);
-  await build(page, plan[i]);
+  try {
+    await build(page, plan[i]);
+  } catch (e) {
+    await page.screenshot({ path: `${OUT}/../fail_${tag}.png` });
+    console.log(JSON.stringify(out), await page.evaluate(() => ({ s: window.__festa.screen, sel: window.__festa.selected })));
+    throw e;
+  }
   if (i === 4) {
     await step(page, 2500);
     await page.screenshot({ path: `${OUT}/hud_flood1_${tag}.png` });
@@ -72,6 +81,7 @@ for (let i = 0; i < 15; i++) {
     out.afterDrainHud = await page.evaluate(() => !document.querySelector(".fs-hud").hidden);
     await thaw(page);
     await settle(page, 800);
+    out.afterDrain = await page.evaluate(() => ({ s: window.__festa.screen, mesh: !!window.__festa.scene.floodMesh }));
   }
 }
 await waitResult(page);

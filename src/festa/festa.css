@@ -1080,3 +1080,25 @@ html.festa-page body {
     display: none;
   }
 }
+
+/* Section 43.11: place names during play, smaller and quieter than the main screen's */
+.festa .fs-places {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.festa .fs-places .fs-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 8px;
+  padding: 2px 9px;
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
+}
+.festa .fs-places .fs-label[hidden] {
+  display: none;
+}
