@@ -86,6 +86,8 @@ html.festa-page body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* Section 43.8: the UI scales with the window (set by app.ts: 1 at 1366x768, about 1.4 at 1920x1080) */
+  zoom: var(--fs-zoom, 1);
 }
 .festa .fs-ui > *,
 .festa .fs-layer > * {

@@ -262,15 +262,47 @@ export interface BuildPreview {
   flood: FloodIndex;
   homes: number;
   festa: boolean;
+  /**
+   * Section 43.8: how far this build lowers the water near it in that flood (metres): the median of what it lowers the
+   * level by, over the ground within DROP_NEAR of the tile that the flood reaches with nothing built and that the build
+   * lowers at all. The same dropField as the result.
+   */
+  drop: number;
   before: RiskNow;
   after: RiskNow;
 }
+
+export const DROP_NEAR = 80;
 
 export function previewBuild(day: FestaDay, plan: Plan, tile: number): BuildPreview {
   const flood = nextFlood(plan.length) ?? 1;
   const before = riskNow(day, plan, flood);
   const after = riskNow(day, [...plan, tile], flood);
-  return { flood, homes: before.homesAtRisk - after.homesAtRisk, festa: before.festWet && !after.festWet, before, after };
+  return { flood, homes: before.homesAtRisk - after.homesAtRisk, festa: before.festWet && !after.festWet, drop: dropNear(day, plan, tile, flood), before, after };
+}
+
+/** How far a build lowers the water near its tile in a flood (metres): the median drop where it acts (see BuildPreview). */
+export function dropNear(day: FestaDay, plan: Plan, build: number, flood: FloodIndex): number {
+  const b = day.board;
+  const t = b.tiles[buildTile(build)];
+  if (!t) return 0;
+  const was = dropField(b, plan, flood);
+  const now = dropField(b, [...plan, build], flood);
+  const wet = day.base[flood].depth;
+  const drops: number[] = [];
+  const r = Math.ceil(DROP_NEAR / b.PX);
+  const gx = Math.round(t.x / b.PX);
+  const gz = Math.round(t.z / b.PZ);
+  for (let z = Math.max(0, gz - r); z <= Math.min(b.H - 1, gz + r); z++) {
+    for (let x = Math.max(0, gx - r); x <= Math.min(b.W - 1, gx + r); x++) {
+      if (Math.hypot((x - gx) * b.PX, (z - gz) * b.PZ) > DROP_NEAR) continue;
+      const i = z * b.W + x;
+      if (wet[i] > 0.05 && now[i] - was[i] > 0.01) drops.push(now[i] - was[i]);
+    }
+  }
+  if (!drops.length) return 0;
+  drops.sort((x, y) => x - y);
+  return drops[drops.length >> 1];
 }
 
 /** The whole day for a finished (or partly finished) plan: what the server stores and the last card shows. */

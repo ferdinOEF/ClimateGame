@@ -160,7 +160,25 @@ export class FestaApp {
 
   // ---------------------------------------------------------------- input
 
+  /**
+   * Section 43.8: the UI (cards, HUD, Maya, the start card) scales with the window: 1 at 1366x768, about 1.4 at
+   * 1920x1080 and 1.9 at 2560x1440, as CSS zoom on the UI layer (--fs-zoom); positions set from the 3D view are divided
+   * by it.
+   */
+  zoom = 1;
+  private fitZoom(): void {
+    const r = this.root.getBoundingClientRect();
+    this.zoom = Math.min(2, Math.max(1, Math.min(r.width / 1366, r.height / 768)));
+    this.root.style.setProperty("--fs-zoom", this.zoom.toFixed(3));
+  }
+
   private listen(): void {
+    this.fitZoom();
+    window.addEventListener("resize", () => {
+      this.fitZoom();
+      this.placeCard();
+    });
+    this.scene.controls.addEventListener("start", () => this.scene.stopGlance());
     const canvas = this.scene.renderer.domElement;
     canvas.addEventListener("pointerdown", (e) => {
       this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
@@ -312,7 +330,7 @@ export class FestaApp {
       const r = this.root.getBoundingClientRect();
       const visible = p.x > 0 && p.x < r.width && p.y > 0 && p.y < r.height;
       l.hidden = !visible;
-      l.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -50%)`;
+      l.style.transform = `translate(${Math.round(p.x / this.zoom)}px, ${Math.round(p.y / this.zoom)}px) translate(-50%, -50%)`;
     }
   }
 
@@ -480,7 +498,20 @@ export class FestaApp {
     this.renderHud();
   }
 
+  /** Section 43.8: during play, a soft pulsing outline on every free buildable tile, in its action's colour. */
+  private syncOutlines(): void {
+    if (this.screen !== "play") return this.scene.setBuildable(null);
+    const taken = new Set(this.plan.map(buildTile));
+    const items: { tile: number; kind: "creek" | "bank" | "khazan" }[] = [];
+    this.day.board.tiles.forEach((t, i) => {
+      if (taken.has(i) || !t.actions.length) return;
+      if (t.type === "creek" || t.type === "bank" || t.type === "khazan") items.push({ tile: i, kind: t.type });
+    });
+    this.scene.setBuildable(items);
+  }
+
   private renderHud(): void {
+    this.syncOutlines();
     const done = this.plan.length;
     const flood = nextFlood(done);
     const risk = flood === null ? null : riskNow(this.day, this.plan, flood);
@@ -512,7 +543,7 @@ export class FestaApp {
         let preview = "";
         if (this.screen === "play") {
           const p = previewBuild(this.day, this.plan, buildOf(tile, kind));
-          preview = T.previewLine(p.homes, p.festa, p.flood, kind);
+          preview = T.previewLine(p.homes, p.festa, p.flood, kind, p.drop);
         }
         return `<div class="fs-choice"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
       ${preview ? `<p class="fs-preview">${esc(preview)}</p>` : ""}
@@ -537,14 +568,15 @@ export class FestaApp {
     if (!card || this.selected < 0) return;
     const p = this.scene.screenOf(this.selected);
     const r = this.root.getBoundingClientRect();
-    const w = card.offsetWidth;
-    const h = card.offsetHeight;
-    let x = p.x - w - 36;
-    if (x < 16) x = p.x + 36;
+    // Section 43.8: the card's size on screen (the UI layer is zoomed with the window)
+    const w = card.offsetWidth * this.zoom;
+    const h = card.offsetHeight * this.zoom;
+    let x = p.x - w - 36 * this.zoom;
+    if (x < 16) x = p.x + 36 * this.zoom;
     x = Math.max(16, Math.min(r.width - w - 16, x));
     let y = p.y - h / 2;
-    y = Math.max(76, Math.min(r.height - h - 200, y));
-    card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    y = Math.max(76 * this.zoom, Math.min(r.height - h - 200 * this.zoom, y));
+    card.style.transform = `translate(${Math.round(x / this.zoom)}px, ${Math.round(y / this.zoom)}px)`;
   }
 
   private closeCard(): void {
@@ -582,6 +614,11 @@ export class FestaApp {
     this.ageSilt();
     this.setHover(-1);
     const done = this.plan.length;
+    // Section 43.8: the camera eases to the new build and back (not when a flood starts now: its view takes over)
+    if (!(FLOOD_AFTER as readonly number[]).includes(done)) {
+      const bt = this.day.board.tiles[tile];
+      void this.scene.glanceAt(bt.x, bt.z);
+    }
     if ((FLOOD_AFTER as readonly number[]).includes(done)) {
       this.renderHud();
       void this.runFlood(done === FLOOD_AFTER[0] ? 0 : 1);
@@ -598,6 +635,8 @@ export class FestaApp {
   private async runFlood(flood: FloodIndex): Promise<void> {
     this.screen = "flood";
     this.setHover(-1);
+    this.scene.stopGlance();
+    this.scene.setBuildable(null);
     const outcome = resolveFlood(this.day.board, this.plan, flood);
     this.scene.view("creek");
     this.scene.setFlood(outcome.depth, 0);
@@ -672,6 +711,7 @@ export class FestaApp {
 
   private showLast(): void {
     this.screen = "last";
+    this.scene.setBuildable(null);
     this.clearLayer();
     this.hud.hidden = true;
     this.bunting.hidden = true;

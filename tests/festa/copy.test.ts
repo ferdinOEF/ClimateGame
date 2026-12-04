@@ -63,7 +63,9 @@ describe("Section 42: the Festa's words", () => {
   it("says the mangrove line exactly and labels every game rule", () => {
     expect(T.ACTION_COPY.mangrove.rule).toBe("In this game they work at once. Real mangroves take years to grow.");
     expect(RULE_LINES.mangrove).toBe(T.ACTION_COPY.mangrove.rule);
-    for (const k of ["mangrove", "khazan", "desilt"] as const) expect(T.ACTION_COPY[k].rule.startsWith("In this game")).toBe(true);
+    expect(T.ACTION_COPY.wall.rule).toBe("In this game a wall holds the water back right behind it, but water can still get round its ends.");
+    expect(RULE_LINES.wall).toBe(T.ACTION_COPY.wall.rule);
+    for (const k of ["mangrove", "wall", "khazan", "desilt"] as const) expect(T.ACTION_COPY[k].rule.startsWith("In this game")).toBe(true);
   });
 
   it("asks Panjim's four questions, word for word", () => {

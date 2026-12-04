@@ -22,6 +22,13 @@ export interface FestaSceneOptions {
 }
 
 const EX = 1.6; // vertical exaggeration, as the viewer
+/** Section 43.8: the farthest the camera may zoom out: just short of showing the board's dark edge. */
+const MAX_DISTANCE = 1350;
+/** The game view's direction (from the target towards the camera) and distance: the locked screen 4's framing. */
+const GAME_DIR = new THREE.Vector3(-0.48, 0.72, 0.5).normalize();
+const GAME_DISTANCE = 660;
+/** Section 43.8: the outline colours of free buildable tiles, by the action there. */
+const OUTLINE = { creek: "#3d8ff0", bank: "#18c79a", khazan: "#ffd23f" } as const;
 const HR = TILE_RADIUS;
 
 type Item = Record<number, unknown> & unknown[];
@@ -75,22 +82,28 @@ export class FestaScene {
     const C = this.data.fest.centre;
     this.camera = new THREE.PerspectiveCamera(34, host.clientWidth / Math.max(1, host.clientHeight), 2, 9000);
     this.camera.position.set(C[0] - 520, 640, C[1] + 760);
+    this.camera.far = 6000;
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     this.controls.target.set(C[0] + 160, 0, C[1] - 60);
     this.controls.enableDamping = false;
     this.controls.screenSpacePanning = false;
-    this.controls.minDistance = 160;
-    this.controls.maxDistance = 2600;
-    this.controls.minPolarAngle = 0.15;
-    // Never under the ground: the camera stays well above the horizon.
-    this.controls.maxPolarAngle = 1.15;
+    // Section 43.8: zoom out only to just short of the board's edge; the camera between about 35 and 70 degrees above
+    // the ground (never straight down at roofs, never low enough to see under the board).
+    this.controls.minDistance = 120;
+    this.controls.maxDistance = MAX_DISTANCE;
+    this.controls.minPolarAngle = Math.PI / 2 - (70 * Math.PI) / 180;
+    this.controls.maxPolarAngle = Math.PI / 2 - (35 * Math.PI) / 180;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.controls.zoomToCursor = true;
+    // Section 43.8: the view's target stays inside the play zone (the tiles' extent), so a pan cannot drift into empty
+    // town far from the creek.
+    const tiles = this.data.tiles;
+    const zone = { x0: Math.min(...tiles.map((t) => t[0])), x1: Math.max(...tiles.map((t) => t[0])), z0: Math.min(...tiles.map((t) => t[1])), z1: Math.max(...tiles.map((t) => t[1])) };
     this.controls.addEventListener("change", () => {
       const t = this.controls.target;
-      const cx = Math.min(this.SX, Math.max(0, t.x));
-      const cz = Math.min(this.SZ, Math.max(0, t.z));
+      const cx = Math.min(zone.x1, Math.max(zone.x0, t.x));
+      const cz = Math.min(zone.z1, Math.max(zone.z0, t.z));
       if (cx !== t.x || cz !== t.z || t.y !== 0) {
         this.camera.position.x += cx - t.x;
         this.camera.position.z += cz - t.z;
@@ -931,7 +944,7 @@ export class FestaScene {
   setHover(tile: number): void {
     if (this.hoverMesh) {
       this.scene.remove(this.hoverMesh);
-      this.hoverMesh.geometry.dispose();
+      this.hoverMesh.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
       this.hoverMesh = null;
     }
     if (tile >= 0) {
@@ -942,6 +955,14 @@ export class FestaScene {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(t[0], this.tileY(tile) + 0.2, t[1]);
       ring.renderOrder = 5;
+      // Section 43.8: hover brightens the tile
+      const fill = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.92)), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.28, depthTest: false, depthWrite: false }));
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.002;
+      fill.renderOrder = 5;
+      fill.position.set(0, 0, 0);
+      ring.add(fill);
+      fill.rotation.set(0, 0, 0);
       this.hoverMesh = ring;
       this.scene.add(ring);
     }
@@ -964,8 +985,14 @@ export class FestaScene {
       dark.holes.push(new THREE.Path(this.hexShape(HR * 0.8).getPoints().reverse()));
       const back = new THREE.Mesh(new THREE.ShapeGeometry(dark), new THREE.MeshBasicMaterial({ color: "#3a2a12", transparent: true, opacity: 0.55, depthTest: false }));
       const ring = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshBasicMaterial({ color: "#ffd23f", depthTest: false }));
-      const fill = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.86)), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0.18, depthTest: false, depthWrite: false }));
-      for (const [m, order] of [[back, 6], [fill, 7], [ring, 8]] as [THREE.Mesh, number][]) {
+      const fill = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.86)), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0.3, depthTest: false, depthWrite: false }));
+      // Section 43.8: the locked yellow hex with a soft glow round it
+      const glows = [1.32, 1.5].map((k, i) => {
+        const g = this.hexShape(HR * k);
+        g.holes.push(new THREE.Path(this.hexShape(HR * 1.12).getPoints().reverse()));
+        return new THREE.Mesh(new THREE.ShapeGeometry(g), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: i ? 0.16 : 0.32, depthTest: false, depthWrite: false }));
+      });
+      for (const [m, order] of [[glows[1], 5], [glows[0], 5], [back, 6], [fill, 7], [ring, 8]] as [THREE.Mesh, number][]) {
         m.rotation.x = -Math.PI / 2;
         m.renderOrder = order;
         grp.add(m);
@@ -1013,10 +1040,90 @@ export class FestaScene {
   }
 
   private glowMesh: THREE.Mesh | null = null;
+  private outlines: THREE.InstancedMesh | null = null;
+
+  /**
+   * Section 43.8: a soft outline on every free buildable tile, in its action's colour (the creek strip's middle blue,
+   * its sides jade, khazan land yellow), pulsing gently. Null or empty clears them.
+   */
+  setBuildable(items: { tile: number; kind: keyof typeof OUTLINE }[] | null): void {
+    if (this.outlines) {
+      this.scene.remove(this.outlines);
+      this.outlines.geometry.dispose();
+      (this.outlines.material as THREE.Material).dispose();
+      this.outlines.dispose();
+      this.outlines = null;
+    }
+    if (items?.length) {
+      const ring = this.hexShape(HR * 0.97);
+      ring.holes.push(new THREE.Path(this.hexShape(HR * 0.86).getPoints().reverse()));
+      const geo = new THREE.ShapeGeometry(ring);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5, depthTest: false, depthWrite: false });
+      const mesh = this.inst(geo, mat, items, (it, d) => {
+        const t = this.data.tiles[it.tile];
+        d.position.set(t[0], this.tileY(it.tile) + 0.1, t[1]);
+        return OUTLINE[it.kind];
+      });
+      mesh.renderOrder = 3;
+      mesh.frustumCulled = false;
+      this.outlines = mesh;
+      this.animations.push((now) => {
+        if (this.outlines !== mesh) return false;
+        mat.opacity = 0.34 + 0.26 * (0.5 + 0.5 * Math.sin(now / 420));
+        return true;
+      });
+    }
+    this.dirty = true;
+  }
+
+  private glancing = 0;
+
+  /**
+   * Section 43.8: after a build the camera eases to it (keeping its direction), holds, and eases back: about 1.5 s
+   * in all. A pan or zoom by the player during it ends it where it is.
+   */
+  glanceAt(x: number, z: number): Promise<void> {
+    const id = ++this.glancing;
+    const fromP = this.camera.position.clone();
+    const fromT = this.controls.target.clone();
+    const dist = Math.min(fromP.distanceTo(fromT), 300);
+    const dir = fromP.clone().sub(fromT).normalize();
+    const toT = new THREE.Vector3(x, 0, z);
+    const toP = toT.clone().addScaledVector(dir, dist);
+    const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+    const start = performance.now();
+    return new Promise((done) => {
+      this.animations.push((now) => {
+        if (id !== this.glancing || this.disposed) {
+          done();
+          return false;
+        }
+        const ms = now - start;
+        const k = ms < 550 ? ease(ms / 550) : ms < 1050 ? 1 : ms < 1600 ? 1 - ease((ms - 1050) / 550) : 0;
+        this.controls.target.lerpVectors(fromT, toT, k);
+        this.camera.position.lerpVectors(fromP, toP, k);
+        this.camera.lookAt(this.controls.target);
+        if (ms >= 1600) {
+          this.controls.target.copy(fromT);
+          this.camera.position.copy(fromP);
+          this.controls.update();
+          done();
+          return false;
+        }
+        return true;
+      });
+    });
+  }
+
+  /** Ends a glance where it is (the player took the camera, or a flood view takes over). */
+  stopGlance(): void {
+    this.glancing++;
+  }
 
   /** Looks down at a point from `distance` metres, from the game view's side. */
   lookAt(x: number, z: number, distance: number): void {
-    const dir = new THREE.Vector3(-520, 640, 760).normalize();
+    const dir = GAME_DIR;
     this.controls.target.set(x, 0, z);
     this.camera.position.set(x + dir.x * distance, dir.y * distance, z + dir.z * distance);
     this.controls.update();
@@ -1503,8 +1610,12 @@ export class FestaScene {
   view(name: "game" | "fest" | "creek"): void {
     const C = this.data.fest.centre;
     if (name === "game") {
-      this.camera.position.set(C[0] - 520, 640, C[1] + 760);
-      this.controls.target.set(C[0] + 160, 0, C[1] - 60);
+      // Section 43.8: the creek strip, the plaza and the nearest khazan land, at about the locked screen 4's distance
+      // (the plaza and the creek beside it, and the nearest khazan land, about 400 m to the south east)
+      const tx = C[0] + 80;
+      const tz = C[1] + 130;
+      this.controls.target.set(tx, 0, tz);
+      this.camera.position.set(tx + GAME_DIR.x * GAME_DISTANCE, GAME_DIR.y * GAME_DISTANCE, tz + GAME_DIR.z * GAME_DISTANCE);
     } else if (name === "creek") {
       this.camera.position.set(C[0] - 230, 250, C[1] + 360);
       this.controls.target.set(C[0] + 30, 0, C[1] - 70);

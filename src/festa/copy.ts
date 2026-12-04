@@ -112,14 +112,21 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
   }
 };
 /** The build card's preview line, from previewBuild. */
-export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind): string {
+/**
+ * The build card's preview line. Section 43.8: when the build keeps no more homes dry on its own, it says how far it
+ * lowers the water near it (`drop`, metres, from the same dropField as the result), rounded to 5 cm.
+ */
+export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind, drop = 0): string {
   const h = `${homes} ${homes === 1 ? "home" : "homes"}`;
   if (homes > 0 && festa) return `${h} and the Festa stay dry`;
   if (homes > 0) return `${h} ${homes === 1 ? "stays" : "stay"} dry`;
   if (festa) return "The Festa stays dry";
+  const cm = Math.round((drop * 100) / 5) * 5;
+  if (cm >= 5) return `Lowers the water by about ${cm} cm ${DROP_WHERE[kind]}`;
   if (kind === "desilt" && flood === 0) return "Helps most in the second flood";
   return flood === 0 ? "No more homes dry in the high tide" : "No more homes dry in the second flood";
 }
+export const DROP_WHERE: Record<ActionKind, string> = { mangrove: "along this bank", wall: "behind this wall", khazan: "around this field", desilt: "along this stretch of the creek" };
 export const TAKEN = "Already built here";
 export const NOT_BUILDABLE = "Nothing can be built here. Try a creek bank, khazan land or the creek.";
 /** The build card on a bank (Section 43.2): two choices, each one action. */

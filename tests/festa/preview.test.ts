@@ -38,3 +38,41 @@ describe("preview equals result", () => {
     }
   });
 });
+
+/**
+ * Section 43.8: when a build keeps no more homes dry on its own, the card says how far it lowers the water near it.
+ * The number comes from dropField, the function the flood itself uses: the water's depth near the tile goes down by
+ * that much after the build (where the water stays above the ground).
+ */
+describe("the build card's water line", () => {
+  it("names the drop when no home is saved, from the same dropField as the flood", async () => {
+    const { previewLine } = await import("../../src/festa/copy");
+    const { resolveFlood, dropNear } = await import("@core/festa/rules");
+    const bank = board.tiles.findIndex((t, i) => t.type === "bank" && previewBuild(day, [], i).homes === 0 && previewBuild(day, [], i).drop > 0.1);
+    expect(bank).toBeGreaterThanOrEqual(0);
+    const p = previewBuild(day, [], bank);
+    expect(p.drop).toBe(dropNear(day, [], bank, p.flood));
+    const line = previewLine(p.homes, p.festa, p.flood, "mangrove", p.drop);
+    expect(line).toMatch(/^Lowers the water by about \d+ cm along this bank$/);
+    // the flood with the build is lower near the tile by about that much
+    const before = resolveFlood(board, [], p.flood).depth;
+    const after = resolveFlood(board, [bank], p.flood).depth;
+    let most = 0;
+    const t = board.tiles[bank];
+    for (let i = 0; i < before.length; i++) {
+      const x = (i % board.W) * board.PX;
+      const z = Math.floor(i / board.W) * board.PZ;
+      if (Math.hypot(x - t.x, z - t.z) <= 80) most = Math.max(most, before[i] - after[i]);
+    }
+    expect(most).toBeGreaterThan(0);
+    // the line's figure is the typical drop near the tile: never more than the most the water falls there
+    expect(p.drop).toBeLessThanOrEqual(most + 1e-6);
+  });
+
+  it("keeps the homes line when the build saves some", async () => {
+    const { previewLine } = await import("../../src/festa/copy");
+    expect(previewLine(3, false, 0, "mangrove", 0.4)).toBe("3 homes stay dry");
+    expect(previewLine(0, false, 1, "wall", 0.31)).toBe("Lowers the water by about 30 cm behind this wall");
+    expect(previewLine(0, false, 1, "khazan", 0.01)).toBe("No more homes dry in the second flood");
+  });
+});
