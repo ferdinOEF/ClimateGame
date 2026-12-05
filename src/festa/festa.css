@@ -640,6 +640,20 @@ html.festa-page body {
   font-weight: 700;
   font-size: 17px;
 }
+/* Section 44.5: a bank with standing mangroves, and the warning before its wall */
+.festa .fs-already {
+  color: var(--fs-jade);
+  font-weight: 800;
+  font-size: 16px;
+}
+.festa .fs-warn {
+  background: var(--fs-pink-soft);
+  color: var(--fs-pink);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
 .festa .fs-toast {
   position: absolute;
   left: 50%;
@@ -859,6 +873,23 @@ html.festa-page body {
 .festa .fs-kept-box b {
   color: var(--fs-ink);
   text-align: right;
+}
+
+/* Section 44.5: what it cost */
+.festa .fs-cost-box {
+  background: var(--fs-pink-soft);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+}
+.festa .fs-cost-box h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--fs-pink);
+}
+.festa .fs-cost-box p {
+  color: var(--fs-ink);
 }
 
 /* (8) and (9) the last cards */

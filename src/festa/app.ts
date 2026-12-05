@@ -10,7 +10,7 @@ import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import { placeName, tryNext } from "@core/festa/advice";
-import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene } from "./scene";
@@ -261,7 +261,13 @@ export class FestaApp {
   private buildable(tile: number): boolean {
     if (tile < 0) return false;
     if (this.screen === "tutorial") return !!this.tutorial && this.tutorial.step < 3 && tile === this.tutorial.tiles[this.tutorial.step];
-    return this.screen === "play" && cannotBuild(this.day.board, this.plan, tile) === null;
+    return this.screen === "play" && this.cannotHere(tile) === null;
+  }
+
+  /** Why the tile takes no build now, by its first action (Section 44.5: a bank with mangroves takes only a wall). */
+  private cannotHere(tile: number): ReturnType<typeof cannotBuild> {
+    const first = this.day.board.tiles[tile]?.actions[0];
+    return cannotBuild(this.day.board, this.plan, first ? buildOf(tile, first) : tile);
   }
 
   /** The actions a tile offers now: every action it takes (a bank: mangroves or a wall); in the tutorial, its step's. */
@@ -286,7 +292,7 @@ export class FestaApp {
       if (this.buildable(tile)) this.openBuildCard(tile);
       return;
     }
-    const why = cannotBuild(this.day.board, this.plan, tile);
+    const why = this.cannotHere(tile);
     // Section 44.1 (owner decision): a tile where nothing can be built does nothing at all, no card and no toast
     if (why === "notBuildable") return this.closeCard();
     if (why === "taken") {
@@ -656,9 +662,11 @@ export class FestaApp {
     this.selected = tile;
     this.scene.setSelected(tile);
     const kinds = this.choicesFor(tile);
+    // Section 44.5: on a bank with standing mangroves, no planting; the wall cuts them down, with a warning first
+    const standing = this.day.board.tiles[tile].standing;
     const options = kinds
       .map((kind) => {
-        const c = T.ACTION_COPY[kind];
+        const c = standing && kind === "wall" ? { ...T.ACTION_COPY.wall, verb: T.CUT_VERB } : T.ACTION_COPY[kind];
         let preview = "";
         if (this.screen === "play") {
           const p = previewBuild(this.day, this.plan, buildOf(tile, kind));
@@ -667,12 +675,13 @@ export class FestaApp {
         return `<div class="fs-choice"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
       ${preview ? `<p class="fs-preview">${esc(preview)}</p>` : ""}
       <p class="fs-small">${esc(c.rule)}</p>
+      ${standing && kind === "wall" ? `<p class="fs-warn" role="note">${esc(T.CUT_WARNING)}</p>` : ""}
       <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do" data-kind="${kind}">${esc(c.button)}</button></div>`;
       })
       .join("");
     const card = document.createElement("div");
     card.className = `fs-card fs-build${kinds.length > 1 ? " fs-build-two" : ""}`;
-    card.innerHTML = `<p class="fs-small fs-place">${esc(placeName(this.day.board, tile))}</p>${kinds.length > 1 ? `<p class="fs-small fs-choose">${esc(T.CHOOSE)}</p>` : ""}${options}`;
+    card.innerHTML = `<p class="fs-small fs-place">${esc(placeName(this.day.board, tile))}</p>${standing ? `<p class="fs-already">${esc(T.MANGROVES_HERE)}</p>` : ""}${kinds.length > 1 ? `<p class="fs-small fs-choose">${esc(T.CHOOSE)}</p>` : ""}${options}`;
     card.querySelectorAll<HTMLButtonElement>(".fs-do").forEach((b) => b.addEventListener("click", () => this.build(buildOf(tile, b.dataset.kind as ActionKind))));
     this.ui.appendChild(card);
     this.card = card;
@@ -780,6 +789,10 @@ export class FestaApp {
     const day = resolveDay(this.day, this.plan);
     const s = day.floods[flood];
     const rows = whatKeptWaterOut(this.day, this.plan, flood);
+    // Section 44.5: the standing mangroves' row only with the homes they really kept; a cut's cost in its own box
+    const nature = standingKept(this.day, this.plan, flood);
+    const cut = cutCost(this.day, this.plan, flood);
+    const costs = cut.banks ? [T.cutRow(cut.homes)] : [];
     const kept = T.keptLine(s.kept, s.atRisk);
     const share = s.atRisk ? s.kept / s.atRisk : 1;
     const stars = [0, 1, 2].map((i) => `<i class="fs-star ${i < s.stars ? "fs-star-on" : ""}"></i>`).join("");
@@ -798,7 +811,8 @@ export class FestaApp {
           <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
           <div class="fs-kept-box"><h3>${esc(T.WHAT_KEPT)}</h3>
             ${rows.map((r) => `<p><span>${esc(T.YOUR[r.kind][r.tiles > 1 ? 1 : 0])}</span><b>${esc(T.keptCell(r.homes, r.festa))}</b></p>`).join("")}
-            <p><span>${esc(T.STANDING)}</span><b>${esc(T.STANDING_CELL[flood])}</b></p></div>
+            ${nature.homes || nature.festa ? `<p><span>${esc(T.STANDING)}</span><b>${esc(T.keptCell(nature.homes, nature.festa))}</b></p>` : ""}</div>
+          ${costs.length ? `<div class="fs-cost-box"><h3>${esc(T.WHAT_COST)}</h3>${costs.map((c) => `<p>${esc(c)}</p>`).join("")}</div>` : ""}
           ${flood === 1 ? `<p class="fs-small">${esc(T.RAIN_FACT)}</p>` : ""}
           <div class="fs-row">${
             flood === 0

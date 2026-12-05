@@ -50,10 +50,11 @@ describe("the build card's water line", () => {
     const { resolveFlood, dropNear } = await import("@core/festa/rules");
     // Section 44.1: on the small board every bank saves homes on an empty day; after one bank is planted, the next
     // bank's card may save none and name the drop instead.
-    const banks = board.tiles.flatMap((t, i) => (t.type === "bank" && t.playable ? [i] : []));
+    // Section 44.5: a bare bank (standing ones take only a wall)
+    const banks = board.tiles.flatMap((t, i) => (t.type === "bank" && t.playable && !t.standing ? [i] : []));
     const first = banks.reduce((m, i) => (previewBuild(day, [], i).homes > previewBuild(day, [], m).homes ? i : m));
     const base = [first];
-    const bank = board.tiles.findIndex((t, i) => i !== first && t.type === "bank" && previewBuild(day, base, i).homes === 0 && previewBuild(day, base, i).drop > 0.1);
+    const bank = banks.find((i) => i !== first && previewBuild(day, base, i).homes === 0 && previewBuild(day, base, i).drop > 0.05) ?? -1;
     expect(bank).toBeGreaterThanOrEqual(0);
     const p = previewBuild(day, base, bank);
     expect(p.drop).toBe(dropNear(day, base, bank, p.flood));

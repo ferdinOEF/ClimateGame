@@ -450,7 +450,31 @@ for name, sign in (("west", 1), ("east", -1)):
     bank_top[name] = runs
     print("bank top", name, "runs", len(runs), "points", sum(len(r) for r in runs))
 
+# ---------------------------------------------------------------- Section 44.5: banks with standing mangroves
+# A bank tile whose standing fringe covers most of its mud edge: of its cells that are mud or mangrove (classes 4 and
+# 3), more than STANDING_SHARE are mangrove. The game reads these as tile indices (scene.json mangroveStanding).
+STANDING_SHARE = 0.5
+def in_hex_pt(x, z, xc, zc):
+    dx, dz = abs(x - xc), abs(z - zc)
+    return dx <= Rh * math.sqrt(3) / 2 and dz + dx / math.sqrt(3) <= Rh
+mangrove_standing = []
+for ti, (xc, zc, t) in enumerate(tiles):
+    if t != "bank":
+        continue
+    mud = mang = 0
+    for gzz in range(max(0, int((zc - Rh) / PZ)), min(H, int((zc + Rh) / PZ) + 2)):
+        for gxx in range(max(0, int((xc - Rh) / PX)), min(Wd, int((xc + Rh) / PX) + 2)):
+            if not in_hex_pt(gxx * PX, gzz * PZ, xc, zc):
+                continue
+            if cls[gzz, gxx] == 3:
+                mang += 1
+            elif cls[gzz, gxx] == 4:
+                mud += 1
+    if mang + mud and mang / (mang + mud) > STANDING_SHARE:
+        mangrove_standing.append(ti)
+print("banks with standing mangroves", len(mangrove_standing))
+
 json.dump({"W": Wd, "H": H, "PX": PX, "PZ": PZ, "buildings": buildings, "landmarks": landmarks, "mangroves": mangroves, "scrub": scrub, "trees": trees,
            "cars": cars, "people": people, "stalls": stalls, "fest": fest, "poder": poder, "grid": lines, "tiles": tiles,
-           "creek": [[x * PX, y * PZ] for x, y in json.load(open(C + "creek_grid.json"))], "bankTop": bank_top}, open(O + "scene.json", "w"))
+           "creek": [[x * PX, y * PZ] for x, y in json.load(open(C + "creek_grid.json"))], "bankTop": bank_top, "mangroveStanding": mangrove_standing}, open(O + "scene.json", "w"))
 print("size m", round(Wd * PX), round(H * PZ), "fest", [tuple(round(v) for v in p) for p in fest_m])

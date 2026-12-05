@@ -7,7 +7,7 @@
  * that test keeps it dry in the exact model too (connection to the water can only help); the exact model then gives
  * the real numbers. The search: greedy, one action at a time, then swaps until no swap helps.
  */
-import { ACTION_KINDS, buildKind, buildOf, buildTile, type ActionKind } from "../../src/core/festa/board";
+import { ACTION_KINDS, WALL, buildKind, buildOf, buildTile, type ActionKind } from "../../src/core/festa/board";
 import { HOME_WET_DEPTH, FEST_WET_SHARE } from "../../src/core/festa/flood";
 import { ACTIONS, EFFECTS, FLOOD_AFTER, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, giveAt, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
 
@@ -31,6 +31,12 @@ export interface SearchSpace {
   give: Map<number, { cells: Int32Array; a: Float32Array }>;
   targets: Target[];
   cellCount: number;
+  /**
+   * Section 44.5: what each playable bank's standing mangroves give at each cell (as a mangrove build), and, per flood,
+   * the mangrove drop they all give with nothing built (the base the targets' depths already include).
+   */
+  standing: Map<number, { cells: Int32Array; a: Float32Array }>;
+  baseMangrove: [Float32Array, Float32Array];
 }
 
 export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace {
@@ -96,7 +102,25 @@ export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace
       }
     }
   });
-  return { day, candidates, give, targets, cellCount: cellList.length };
+  const standing = new Map<number, { cells: Int32Array; a: Float32Array }>();
+  for (const tile of board.standing) {
+    const cells: number[] = [];
+    const a: number[] = [];
+    cellList.forEach((c, id) => {
+      const v = giveAt(board, "mangrove", tile, c, (c % board.W) * board.PX, Math.floor(c / board.W) * board.PZ);
+      if (v > 0) {
+        cells.push(id);
+        a.push(v);
+      }
+    });
+    standing.set(tile, { cells: Int32Array.from(cells), a: Float32Array.from(a) });
+  }
+  const baseMangrove = ([0, 1] as FloodIndex[]).map((flood) => {
+    const remain = new Float32Array(cellList.length).fill(1);
+    for (const g of standing.values()) for (let k = 0; k < g.cells.length; k++) remain[g.cells[k]] *= 1 - g.a[k];
+    return remain.map((r) => EFFECTS.mangrove.cap[flood] * (1 - r));
+  }) as [Float32Array, Float32Array];
+  return { day, candidates, give, targets, cellCount: cellList.length, standing, baseMangrove };
 }
 
 /** The search's score of a plan: points by the sufficient test, plus a little for progress towards each home. */
@@ -108,6 +132,16 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
     for (const kind of ACTION_KINDS) {
       const remain = new Float32Array(n).fill(1);
       let any = false;
+      // Section 44.5: the standing mangroves no wall has cut down by this flood; the targets count from the base, so
+      // the drop is what the plan adds to (or, where a wall cut them, takes from) the base's
+      if (kind === "mangrove") {
+        const upTo = plan.slice(0, floodAt);
+        for (const [tile, g] of space.standing) {
+          if (upTo.includes(tile + WALL)) continue;
+          for (let k = 0; k < g.cells.length; k++) remain[g.cells[k]] *= 1 - g.a[k];
+        }
+        any = space.standing.size > 0;
+      }
       plan.forEach((build, index) => {
         const action = index + 1;
         if (action > floodAt || build < 0) return;
@@ -121,7 +155,8 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
       if (any) {
         const cap = EFFECTS[kind].cap[flood];
         const d = drops[flood];
-        for (let i = 0; i < n; i++) d[i] += cap * (1 - remain[i]);
+        const base = kind === "mangrove" ? space.baseMangrove[flood] : null;
+        for (let i = 0; i < n; i++) d[i] += cap * (1 - remain[i]) - (base ? base[i] : 0);
       }
     }
   }

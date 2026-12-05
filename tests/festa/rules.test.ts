@@ -132,8 +132,10 @@ describe("Section 43.2: a wall on a bank", () => {
   });
 
   it("holds the water back strongly right behind it, over a short stretch, and nowhere across the creek", () => {
-    const wall = dropField(board, [bank + WALL], 0);
-    const mang = dropField(board, [bank], 0);
+    // Section 44.5: the standing mangroves are in every field; compare with them as the base
+    const base = dropField(board, [], 0);
+    const wall = dropField(board, [bank + WALL], 0).map((v, i) => v - base[i]);
+    const mang = dropField(board, [bank], 0).map((v, i) => v - base[i]);
     const own = cell(t.x, t.z);
     // Behind it: away from the creek, on its own side.
     let behind = -1;
@@ -149,10 +151,10 @@ describe("Section 43.2: a wall on a bank", () => {
     }
     expect(behind).toBeGreaterThanOrEqual(0);
     expect(wall[behind]).toBeGreaterThan(mang[behind]);
-    expect(wall[across]).toBe(0);
-    expect(wall[far]).toBe(0);
-    // Mangroves reach further.
-    expect(mang[far]).toBeGreaterThan(0);
+    expect(wall[across]).toBeCloseTo(0, 6);
+    expect(wall[far]).toBeCloseTo(0, 6);
+    // Mangroves act on both sides of the creek near their bank (Section 44.5: 70 m, so not as far as `far`).
+    expect(mang[across]).toBeGreaterThan(0);
   });
 
   it("what kept the water out has a row for walls", () => {

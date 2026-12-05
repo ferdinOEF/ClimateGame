@@ -1,4 +1,4 @@
-import { ACTION_KINDS, buildKind, buildTile, type ActionKind, type FestaBoard } from "./board";
+import { ACTION_KINDS, WALL, buildKind, buildTile, type ActionKind, type FestaBoard } from "./board";
 import { FEST_WET_SHARE, floodDepth, festWetShare, footprintWet, type Hazard } from "./flood";
 
 /**
@@ -21,7 +21,8 @@ export type FloodIndex = 0 | 1;
  * 1.7 m with the new creek strip, so a mix of five can keep it (docs/qa/section42/tuning.md).
  */
 export const HAZARDS: readonly [Hazard, Hazard] = [
-  { level: 1.7, fallPer100m: 1.0 },
+  // Section 44.5: 2.0 m (at most the pipeline's 2.33 m), with the standing mangroves now protecting in the base
+  { level: 2.0, fallPer100m: 1.0 },
   { level: 3.0, fallPer100m: 0.45 }
 ];
 
@@ -48,7 +49,9 @@ export interface ActionEffect {
  * mostly in the second flood, and the median random day gets a star (docs/qa/section42/tuning.md).
  */
 export const EFFECTS: Record<ActionKind, ActionEffect> = {
-  mangrove: { radius: 320, cap: [1.4, 0.72], strength: 0.9 },
+  // Section 44.5: a bank's mangroves act on their own stretch of bank and the streets right behind it (at 320 m, or
+  // even 160 m, the standing ones filled the cap and planting more saved nothing)
+  mangrove: { radius: 70, cap: [1.2, 0.9], strength: 0.9 },
   khazan: { radius: 520, cap: [1.2, 0.9], strength: 0.7 },
   desilt: { radius: 500, cap: [0.05, 0.95], strength: 0.85, creekWidth: 260 },
   wall: { radius: 90, cap: [1.6, 0.95], strength: 1, behind: 6 }
@@ -103,11 +106,26 @@ export function giveAt(board: FestaBoard, kind: ActionKind, tile: number, i: num
 }
 
 /**
+ * Section 44.5: how the standing mangroves count in a field. "kept" (the game): each playable bank with standing
+ * mangroves counts as a built mangrove bank in every flood, unless a wall cut it down before that flood. "uncut": as if
+ * no wall had cut them (for "Cut mangroves: the water reached N more homes"). "none": as if they had never stood (for
+ * "Standing nature", the homes they really kept).
+ */
+export type StandingMode = "kept" | "uncut" | "none";
+
+/** Whether a playable bank's standing mangroves are cut down before a flood (a wall built on it by then). */
+export function standingCut(plan: Plan, tile: number, flood: FloodIndex): boolean {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  return upTo.includes(tile + WALL);
+}
+
+/**
  * How far the plan's builds lower the water at every cell in a flood. Each kind adds up towards its own cap
  * (1 - the product of what each tile leaves), so more tiles of one kind help less and less, and no one kind does all.
- * Only builds made before the flood count; desilting more than SILT_BACK_AFTER actions before it counts half.
+ * Only builds made before the flood count; desilting more than SILT_BACK_AFTER actions before it counts half. Section
+ * 44.5: the standing mangroves count as built mangrove banks (StandingMode).
  */
-export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex): Float32Array {
+export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex, standing: StandingMode = "kept"): Float32Array {
   const { W, H, PX, PZ } = board;
   const n = W * H;
   const drop = new Float32Array(n);
@@ -116,12 +134,8 @@ export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex): Flo
     const e = EFFECTS[kind];
     const cap = e.cap[flood];
     let remain: Float32Array | null = null;
-    plan.forEach((build, index) => {
-      const action = index + 1;
-      if (buildKind(board, build) !== kind || action > floodAt) return;
-      const tile = buildTile(build);
+    const apply = (tile: number, half: number) => {
       const t = board.tiles[tile];
-      const half = kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1;
       remain ??= new Float32Array(n).fill(1);
       const x0 = Math.max(0, Math.floor((t.x - e.radius) / PX));
       const x1 = Math.min(W - 1, Math.ceil((t.x + e.radius) / PX));
@@ -134,6 +148,14 @@ export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex): Flo
           if (a > 0) remain[i] *= 1 - a;
         }
       }
+    };
+    if (kind === "mangrove" && standing !== "none") {
+      for (const tile of board.standing) if (standing === "uncut" || !standingCut(plan, tile, flood)) apply(tile, 1);
+    }
+    plan.forEach((build, index) => {
+      const action = index + 1;
+      if (buildKind(board, build) !== kind || action > floodAt) return;
+      apply(buildTile(build), kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1);
     });
     if (remain) {
       const r: Float32Array = remain;
@@ -154,9 +176,10 @@ export interface FloodOutcome {
 }
 
 /** The one function that resolves a flood: the HUD, the build card, the result card, the bots and the server use it. */
-export function resolveFlood(board: FestaBoard, plan: Plan, flood: FloodIndex, among?: readonly number[]): FloodOutcome {
+export function resolveFlood(board: FestaBoard, plan: Plan, flood: FloodIndex, among?: readonly number[], standing: StandingMode = "kept"): FloodOutcome {
   const builtBefore = plan.slice(0, FLOOD_AFTER[flood]);
-  const depth = floodDepth(board, HAZARDS[flood], builtBefore.length ? dropField(board, builtBefore, flood) : undefined);
+  const field = builtBefore.length || (board.standing.length && standing !== "none") ? dropField(board, builtBefore, flood, standing) : undefined;
+  const depth = floodDepth(board, HAZARDS[flood], field);
   const wetBuildings = new Set<number>();
   const list = among ?? board.footprints.map((_, i) => i);
   for (const b of list) if (footprintWet(depth, board.footprints[b], board.water0)) wetBuildings.add(b);
@@ -172,8 +195,14 @@ export function resolveFlood(board: FestaBoard, plan: Plan, flood: FloodIndex, a
  */
 export interface FestaDay {
   board: FestaBoard;
-  /** Building indices that are homes, in order. */
+  /** Building indices that are homes, in order: the zone's homes that a flood reaches with nothing built. */
   homes: number[];
+  /**
+   * Section 44.5: every home in the zone (by the creek, near the Festa, on land), whether a flood reaches it with nothing
+   * built or not. Water a build lets in (a cut mangrove bank, 44.6's push) can reach a home that was safe, and it counts
+   * as flooded.
+   */
+  zone: number[];
   /** Per flood, the homes at risk with nothing built. */
   atRisk: [Set<number>, Set<number>];
   /** Per flood, the Festa ground with nothing built. */
@@ -188,6 +217,7 @@ export function prepareDay(board: FestaBoard): FestaDay {
   return {
     board,
     homes,
+    zone,
     atRisk: [new Set(base[0].wetBuildings), new Set(base[1].wetBuildings)],
     festWetBase: [base[0].festWet, base[1].festWet],
     base
@@ -198,9 +228,15 @@ export function prepareDay(board: FestaBoard): FestaDay {
 export interface FloodScore {
   flood: FloodIndex;
   atRisk: number;
-  /** At risk homes still flooded with the plan. */
+  /**
+   * Homes flooded with the plan (Section 44.5): at risk homes still flooded, and any home in the zone that the water
+   * reaches only because of the plan (`extra`).
+   */
   flooded: number;
+  /** At risk homes kept dry. */
   kept: number;
+  /** Homes flooded that were safe with nothing built (a cut mangrove bank, a wall's push). */
+  extra: number;
   festWet: boolean;
   stars: number;
   points: number;
@@ -214,24 +250,27 @@ export function starsFor(kept: number, atRisk: number): number {
 
 export function scoreFlood(day: FestaDay, outcome: FloodOutcome): FloodScore {
   const risk = day.atRisk[outcome.flood];
-  let flooded = 0;
-  for (const h of risk) if (outcome.wetBuildings.has(h)) flooded++;
-  const kept = risk.size - flooded;
+  let wetAtRisk = 0;
+  let extra = 0;
+  for (const h of day.zone) if (outcome.wetBuildings.has(h)) (risk.has(h) ? wetAtRisk++ : extra++);
+  const kept = risk.size - wetAtRisk;
+  const flooded = wetAtRisk + extra;
   const festPoints = outcome.flood === 1 && !outcome.festWet ? POINTS_FESTA_DRY : 0;
   return {
     flood: outcome.flood,
     atRisk: risk.size,
     flooded,
     kept,
+    extra,
     festWet: outcome.festWet,
     stars: starsFor(kept, risk.size),
     points: kept * POINTS_PER_HOME + festPoints
   };
 }
 
-/** The flood outcome for a plan, counting only homes (the at risk homes of that flood). */
-export function resolveHomes(day: FestaDay, plan: Plan, flood: FloodIndex): FloodOutcome {
-  return resolveFlood(day.board, plan, flood, [...day.atRisk[flood]]);
+/** The flood outcome for a plan, counting only homes (Section 44.5: every home in the zone). */
+export function resolveHomes(day: FestaDay, plan: Plan, flood: FloodIndex, standing: StandingMode = "kept"): FloodOutcome {
+  return resolveFlood(day.board, plan, flood, day.zone, standing);
 }
 
 /** The next flood still to come after `actionsDone` actions (1 after the high tide), or null when the day is over. */
@@ -357,9 +396,9 @@ export function whatKeptWaterOut(day: FestaDay, plan: Plan, flood: FloodIndex): 
     const mine = upTo.filter((b) => buildKind(day.board, b) === kind);
     if (!mine.length) continue;
     // Leave the kind out but keep every other build at its own action number.
-    const o = resolveFlood(day.board, withoutKind(upTo, day, kind), flood, [...day.atRisk[flood]]);
+    const o = resolveFlood(day.board, withoutKind(upTo, day, kind), flood, day.zone);
     let homes = 0;
-    for (const h of day.atRisk[flood]) if (!all.wetBuildings.has(h) && o.wetBuildings.has(h)) homes++;
+    for (const h of day.zone) if (!all.wetBuildings.has(h) && o.wetBuildings.has(h)) homes++;
     rows.push({ kind, tiles: mine.length, homes, festa: !all.festWet && o.festWet });
   }
   return rows.sort((a, b) => b.homes - a.homes || Number(b.festa) - Number(a.festa));
@@ -368,4 +407,32 @@ export function whatKeptWaterOut(day: FestaDay, plan: Plan, flood: FloodIndex): 
 /** A plan with one kind's tiles taken out and the others kept at their own action numbers (a gap tile, -1, builds nothing). */
 function withoutKind(plan: Plan, day: FestaDay, kind: ActionKind): number[] {
   return plan.map((b) => (buildKind(day.board, b) === kind ? -1 : b));
+}
+
+/**
+ * Section 44.5: "Standing nature", the homes (and the Festa) the standing mangroves really kept dry in a flood with the
+ * plan: dry with them, flooded had they never stood. A bank cut down before the flood keeps nothing.
+ */
+export function standingKept(day: FestaDay, plan: Plan, flood: FloodIndex): { homes: number; festa: boolean } {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  const all = resolveHomes(day, upTo, flood);
+  const none = resolveHomes(day, upTo, flood, "none");
+  let homes = 0;
+  for (const h of day.zone) if (!all.wetBuildings.has(h) && none.wetBuildings.has(h)) homes++;
+  return { homes, festa: !all.festWet && none.festWet };
+}
+
+/**
+ * Section 44.5: "Cut mangroves: the water reached N more homes", the homes flooded in a flood with the plan that would
+ * have stayed dry had its walls not cut the standing mangroves down (the walls themselves kept).
+ */
+export function cutCost(day: FestaDay, plan: Plan, flood: FloodIndex): { banks: number; homes: number; festa: boolean } {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  const banks = day.board.standing.filter((t) => standingCut(upTo, t, flood)).length;
+  if (!banks) return { banks: 0, homes: 0, festa: false };
+  const all = resolveHomes(day, upTo, flood);
+  const uncut = resolveHomes(day, upTo, flood, "uncut");
+  let homes = 0;
+  for (const h of day.zone) if (all.wetBuildings.has(h) && !uncut.wetBuildings.has(h)) homes++;
+  return { banks, homes, festa: all.festWet && !uncut.festWet };
 }

@@ -68,6 +68,8 @@ export class FestaScene {
   private readonly playable: number[];
   /** Section 44.3: each bank tile's wall line on the bank top (wallLines, the game's own rule). */
   private readonly walls: [number, number][][][];
+  /** Section 44.5: the playable banks with standing mangroves (a wall there cuts them down). */
+  private readonly standingTiles: Set<number>;
 
   constructor(private readonly host: HTMLElement, opts: FestaSceneOptions, ground: THREE.Texture) {
     this.data = opts.scene;
@@ -75,6 +77,7 @@ export class FestaScene {
     this.lite = opts.lite;
     this.playable = playableTiles(opts.scene).flatMap((on, i) => (on ? [i] : []));
     this.walls = wallLines(opts.scene);
+    this.standingTiles = new Set((opts.scene.mangroveStanding ?? []).filter((i) => this.playable.includes(i)));
     const { W, H, PX, PZ } = this.data;
     this.SX = W * PX;
     this.SZ = H * PZ;
@@ -472,7 +475,7 @@ export class FestaScene {
 
   /** Section 44.4: the one mangrove material set, shared by the standing fringe and every planted bank. */
   private mangroveMats: { crown: THREE.MeshStandardMaterial; root: THREE.MeshStandardMaterial } | null = null;
-  /** The standing fringe's crown meshes and the clumps in each (for 44.5's cut). */
+  /** The standing fringe's crown and root meshes and the clumps in each (for 44.5's cut). */
   private standingMangroves: { mesh: THREE.InstancedMesh; items: [number, number, number][] }[] = [];
 
   /**
@@ -512,12 +515,14 @@ export class FestaScene {
       const rooted = set.filter((_, i) => i % step === 0);
       if (!rooted.length) continue;
       // thin roots cast no shadow (it would cost a second pass for little to see)
-      this.inst(mangroveRoots(v), rootMat, rooted, (m, d) => {
+      const roots = this.inst(mangroveRoots(v), rootMat, rooted, (m, d) => {
         const { H, W } = size(m);
         d.position.set(m[0], base(m), m[1]);
         d.rotation.set(0, m[1] * 2.3, 0);
         d.scale.set(W * 0.95, (H * 0.52) / 0.62, W * 0.95);
-      }, parent).castShadow = false;
+      }, parent);
+      roots.castShadow = false;
+      out.push({ mesh: roots, items: rooted });
     }
     return out;
   }
@@ -1168,6 +1173,74 @@ export class FestaScene {
     return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
   }
 
+  /** Section 44.5: the standing clumps a wall cut down, by tile: each mesh, instance and its matrix before the cut. */
+  private cut = new Map<number, { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[]>();
+
+  /**
+   * Section 44.5: a wall on a bank with standing mangroves cuts them down. Every standing clump in the tile falls over
+   * (away from the creek) and is gone after about 0.9 s; at once in a still picture. restoreMangroves puts them back.
+   */
+  private cutMangroves(tile: number, animate: boolean): void {
+    if (this.cut.has(tile)) return;
+    const t = this.data.tiles[tile];
+    const list: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
+    for (const { mesh, items } of this.standingMangroves) {
+      items.forEach((it, i) => {
+        if (!this.inHex(it[0], it[1], t[0], t[1])) return;
+        const m = new THREE.Matrix4();
+        mesh.getMatrixAt(i, m);
+        list.push({ mesh, i, m });
+      });
+    }
+    this.cut.set(tile, list);
+    if (!list.length) return;
+    const [cx, cz] = this.nearestCreek(t[0], t[1]);
+    // fall away from the creek: about the horizontal axis square to the way to the creek
+    const away = new THREE.Vector3(t[0] - cx, 0, t[1] - cz).normalize();
+    const axis = new THREE.Vector3(away.z, 0, -away.x);
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scl = new THREE.Vector3();
+    const tilt = new THREE.Quaternion();
+    const tmp = new THREE.Matrix4();
+    const set = (k: number) => {
+      const meshes = new Set<THREE.InstancedMesh>();
+      for (const c of list) {
+        if (k >= 1) tmp.makeScale(0, 0, 0);
+        else {
+          c.m.decompose(pos, quat, scl);
+          tilt.setFromAxisAngle(axis, k * k * 1.45);
+          tmp.compose(pos.clone().addScaledVector(away, k * 1.2).setY(pos.y - k * k * 0.8), tilt.multiply(quat), scl);
+        }
+        c.mesh.setMatrixAt(c.i, tmp);
+        meshes.add(c.mesh);
+      }
+      meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+      this.dirty = true;
+    };
+    if (!animate) return set(1);
+    const start = performance.now();
+    this.animations.push((now) => {
+      const k = Math.min(1, Math.max(0, now - start) / 900);
+      set(k);
+      return k < 1;
+    });
+  }
+
+  /** Section 44.5: the standing clumps a wall cut down stand again (the build is taken away, or a new day). */
+  private restoreMangroves(tile: number): void {
+    const list = this.cut.get(tile);
+    if (!list) return;
+    this.cut.delete(tile);
+    const meshes = new Set<THREE.InstancedMesh>();
+    for (const c of list) {
+      c.mesh.setMatrixAt(c.i, c.m);
+      meshes.add(c.mesh);
+    }
+    meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    this.dirty = true;
+  }
+
   /** Whether a point is inside the (pointy topped) hex tile centred at cx, cz. */
   private inHex(x: number, z: number, cx: number, cz: number): boolean {
     const dx = Math.abs(x - cx);
@@ -1201,6 +1274,7 @@ export class FestaScene {
       }
       this.drawMangroves(this.lite ? pts.filter((_, i) => i % 2 === 0) : pts, grp);
     } else if (kind === "wall") {
+      if (this.standingTiles.has(tile)) this.cutMangroves(tile, grow);
       // Section 44.3: a low wall of red laterite blocks, about 1.2 m high, on the bank top (scene.json bankTop: where the
       // mud bank meets dry land), along this tile's stretch of it (wallLines, the game's own rule), each block turned to
       // the line's own direction. Neighbouring walls meet end to end. Three courses, each block a little different in
@@ -1305,6 +1379,7 @@ export class FestaScene {
 
   removeBuild(tile: number): void {
     this.creekLife.remove(tile);
+    this.restoreMangroves(tile);
     const g = this.builds.get(tile);
     if (!g) return;
     this.scene.remove(g);
@@ -1326,6 +1401,16 @@ export class FestaScene {
   /** Hides or shows every build (for the "With nothing built" picture). */
   setBuildsVisible(on: boolean): void {
     for (const g of this.builds.values()) g.visible = on;
+    // Section 44.5: with nothing built, the mangroves a wall cut down stand again
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    const meshes = new Set<THREE.InstancedMesh>();
+    for (const list of this.cut.values()) {
+      for (const c of list) {
+        c.mesh.setMatrixAt(c.i, on ? hidden : c.m);
+        meshes.add(c.mesh);
+      }
+    }
+    meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
     this.creekLife.setStretchesVisible(on);
     this.dirty = true;
   }

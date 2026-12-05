@@ -26,6 +26,8 @@ export interface FestaSceneData {
    * points in metres. West is creekSide 1.
    */
   bankTop?: { west: [number, number][][]; east: [number, number][][] };
+  /** Section 44.5: the bank tiles whose standing mangrove fringe covers most of their mud edge (03_scene_data.py). */
+  mangroveStanding?: number[];
 }
 
 export type ActionKind = "mangrove" | "khazan" | "desilt" | "wall";
@@ -74,7 +76,8 @@ export function buildKind(board: { tiles: { type: string; action: ActionKind | n
   const t = board.tiles[buildTile(build)];
   if (!t || !t.action) return null;
   if (build >= WALL) return t.type === ACTION_TILE.wall ? "wall" : null;
-  return t.action;
+  // Section 44.5: on a bank with standing mangroves the only build is a wall (tile plus WALL); planting is not offered
+  return t.action === "wall" ? null : t.action;
 }
 
 /**
@@ -154,7 +157,9 @@ export interface FestaBoard {
    * Every tile. Section 44.1: only `playable` tiles take an action (their `action` and `actions`); every other tile has
    * none, and nothing can be built there.
    */
-  tiles: { x: number; z: number; type: string; playable: boolean; action: ActionKind | null; actions: ActionKind[] }[];
+  tiles: { x: number; z: number; type: string; playable: boolean; standing: boolean; action: ActionKind | null; actions: ActionKind[] }[];
+  /** Section 44.5: the playable banks with standing mangroves, in tile order. */
+  standing: number[];
   /** Section 44.3: each tile's wall line (wallLines; empty but for banks). */
   walls: [number, number][][][];
   scene: FestaSceneData;
@@ -408,14 +413,14 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
     }
   }
   const playable = playableTiles(scene);
-  const tiles = scene.tiles.map(([x, z, type], i) => ({
-    x,
-    z,
-    type,
-    playable: playable[i],
-    action: playable[i] ? actionForTile(type) : null,
-    actions: playable[i] ? actionsForTile(type) : []
-  }));
+  // Section 44.5: a playable bank with standing mangroves offers only the wall ("Cut the mangroves and build a wall")
+  const standingSet = new Set(scene.mangroveStanding ?? []);
+  const tiles = scene.tiles.map(([x, z, type], i) => {
+    const standing = playable[i] && type === "bank" && standingSet.has(i);
+    const actions = !playable[i] ? [] : standing ? (["wall"] as ActionKind[]) : actionsForTile(type);
+    return { x, z, type, playable: playable[i], standing, action: actions[0] ?? null, actions };
+  });
+  const standing = tiles.flatMap((t, i) => (t.standing ? [i] : []));
   const inPlayZone = new Uint8Array(scene.buildings.length);
   const [fx, fz] = scene.fest.centre;
   scene.buildings.forEach((b, i) => {
@@ -431,5 +436,5 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
     for (const c of cells) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, walls: wallLines(scene), scene };
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, standing, walls: wallLines(scene), scene };
 }

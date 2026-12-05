@@ -133,6 +133,13 @@ export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: A
 export const DROP_WHERE: Record<ActionKind, string> = { mangrove: "along this bank", wall: "behind this wall", khazan: "around this field", desilt: "along this stretch of the creek" };
 export const TAKEN = "Already built here";
 export const NOT_BUILDABLE = "Nothing can be built here. Try a creek bank, khazan land or the creek.";
+/** Section 44.5: a bank with standing mangroves: no planting, and the wall cuts them down. */
+export const MANGROVES_HERE = "Mangroves already grow here.";
+export const CUT_VERB = "Cut the mangroves and build a wall";
+export const CUT_WARNING = "The mangroves here will be cut down. Nature on the creek will be poorer.";
+/** Section 44.5: the result card's cost box. */
+export const WHAT_COST = "What it cost";
+export const cutRow = (n: number) => `Cut mangroves: the water reached ${n} more ${n === 1 ? "home" : "homes"}.`;
 /** The build card on a bank (Section 43.2): two choices, each one action. */
 export const CHOOSE = "Choose one. Each is one action.";
 
@@ -140,7 +147,7 @@ export const CHOOSE = "Choose one. Each is one action.";
 export const BUILDS_KICKER = "Four actions. A creek bank takes mangroves or a wall";
 export const BUILDS_TITLE = "What you can do";
 export const ALREADY_THERE = "Already there:";
-export const ALREADY_THERE_LINE = "the mangrove marsh and the bits of mangrove on the plaza bank protect from the start.";
+export const ALREADY_THERE_LINE = "the mangroves on some creek banks and the mangrove marsh protect from the start. A wall on a bank with mangroves cuts them down.";
 export const NOT_BUILDABLE_HEAD = "Not buildable:";
 export const NOT_BUILDABLE_LINE = "homes, the plaza and Festa ground, the Mandovi, the marsh.";
 export const CLOSE = "Back to the game";
@@ -173,7 +180,6 @@ export const keptCell = (homes: number, festa: boolean) => {
   return [h, festa ? "the Festa" : ""].filter(Boolean).join(", ") || "no homes on their own";
 };
 export const STANDING = "Standing nature";
-export const STANDING_CELL: [string, string] = ["the marsh took the rest", "the marsh held the rest"];
 export const NOTHING_BUILT = "With nothing built,";
 /**
  * Changed: the locked screen 6 reads "the tide spills onto Rua de Ourem and half the Festa ground, as real high tides

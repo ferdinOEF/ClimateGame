@@ -6,12 +6,6 @@ import { gunzipSync } from "node:zlib";
 // src/core/festa/board.ts
 var ACTION_KINDS = ["mangrove", "wall", "khazan", "desilt"];
 var ACTION_TILE = { mangrove: "bank", wall: "bank", khazan: "khazan", desilt: "creek" };
-function actionForTile(type) {
-  if (type === "bank") return "mangrove";
-  if (type === "khazan") return "khazan";
-  if (type === "creek") return "desilt";
-  return null;
-}
 function actionsForTile(type) {
   return Object.keys(ACTION_TILE).filter((k) => ACTION_TILE[k] === type).sort((a, b) => ACTION_KINDS.indexOf(a) - ACTION_KINDS.indexOf(b));
 }
@@ -24,7 +18,7 @@ function buildKind(board, build) {
   const t = board.tiles[buildTile(build)];
   if (!t || !t.action) return null;
   if (build >= WALL) return t.type === ACTION_TILE.wall ? "wall" : null;
-  return t.action;
+  return t.action === "wall" ? null : t.action;
 }
 var HOMES_BY_CREEK = 150;
 var PLAYABLE_CREEK_RADIUS = 250;
@@ -266,14 +260,13 @@ function prepareBoard(scene, heights) {
     }
   }
   const playable = playableTiles(scene);
-  const tiles = scene.tiles.map(([x, z, type], i) => ({
-    x,
-    z,
-    type,
-    playable: playable[i],
-    action: playable[i] ? actionForTile(type) : null,
-    actions: playable[i] ? actionsForTile(type) : []
-  }));
+  const standingSet = new Set(scene.mangroveStanding ?? []);
+  const tiles = scene.tiles.map(([x, z, type], i) => {
+    const standing2 = playable[i] && type === "bank" && standingSet.has(i);
+    const actions = !playable[i] ? [] : standing2 ? ["wall"] : actionsForTile(type);
+    return { x, z, type, playable: playable[i], standing: standing2, action: actions[0] ?? null, actions };
+  });
+  const standing = tiles.flatMap((t, i) => t.standing ? [i] : []);
   const inPlayZone = new Uint8Array(scene.buildings.length);
   const [fx, fz] = scene.fest.centre;
   scene.buildings.forEach((b, i) => {
@@ -288,7 +281,7 @@ function prepareBoard(scene, heights) {
     for (const c of cells2) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, walls: wallLines(scene), scene };
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, standing, walls: wallLines(scene), scene };
 }
 
 // src/core/festa/flood.ts
@@ -352,11 +345,14 @@ function festWetShare(board, depth) {
 var ACTIONS = 15;
 var FLOOD_AFTER = [5, 15];
 var HAZARDS = [
-  { level: 1.7, fallPer100m: 1 },
+  // Section 44.5: 2.0 m (at most the pipeline's 2.33 m), with the standing mangroves now protecting in the base
+  { level: 2, fallPer100m: 1 },
   { level: 3, fallPer100m: 0.45 }
 ];
 var EFFECTS = {
-  mangrove: { radius: 320, cap: [1.4, 0.72], strength: 0.9 },
+  // Section 44.5: a bank's mangroves act on their own stretch of bank and the streets right behind it (at 320 m, or
+  // even 160 m, the standing ones filled the cap and planting more saved nothing)
+  mangrove: { radius: 70, cap: [1.2, 0.9], strength: 0.9 },
   khazan: { radius: 520, cap: [1.2, 0.9], strength: 0.7 },
   desilt: { radius: 500, cap: [0.05, 0.95], strength: 0.85, creekWidth: 260 },
   wall: { radius: 90, cap: [1.6, 0.95], strength: 1, behind: 6 }
@@ -388,7 +384,11 @@ function giveAt(board, kind, tile, i, x, z) {
   }
   return a;
 }
-function dropField(board, plan, flood) {
+function standingCut(plan, tile, flood) {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  return upTo.includes(tile + WALL);
+}
+function dropField(board, plan, flood, standing = "kept") {
   const { W, H, PX, PZ } = board;
   const n = W * H;
   const drop = new Float32Array(n);
@@ -397,12 +397,8 @@ function dropField(board, plan, flood) {
     const e = EFFECTS[kind];
     const cap = e.cap[flood];
     let remain = null;
-    plan.forEach((build, index) => {
-      const action = index + 1;
-      if (buildKind(board, build) !== kind || action > floodAt) return;
-      const tile = buildTile(build);
+    const apply = (tile, half) => {
       const t = board.tiles[tile];
-      const half = kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1;
       remain ??= new Float32Array(n).fill(1);
       const x0 = Math.max(0, Math.floor((t.x - e.radius) / PX));
       const x1 = Math.min(W - 1, Math.ceil((t.x + e.radius) / PX));
@@ -415,6 +411,14 @@ function dropField(board, plan, flood) {
           if (a > 0) remain[i] *= 1 - a;
         }
       }
+    };
+    if (kind === "mangrove" && standing !== "none") {
+      for (const tile of board.standing) if (standing === "uncut" || !standingCut(plan, tile, flood)) apply(tile, 1);
+    }
+    plan.forEach((build, index) => {
+      const action = index + 1;
+      if (buildKind(board, build) !== kind || action > floodAt) return;
+      apply(buildTile(build), kind === "desilt" && floodAt - action > SILT_BACK_AFTER ? 0.5 : 1);
     });
     if (remain) {
       const r = remain;
@@ -423,9 +427,10 @@ function dropField(board, plan, flood) {
   }
   return drop;
 }
-function resolveFlood(board, plan, flood, among) {
+function resolveFlood(board, plan, flood, among, standing = "kept") {
   const builtBefore = plan.slice(0, FLOOD_AFTER[flood]);
-  const depth = floodDepth(board, HAZARDS[flood], builtBefore.length ? dropField(board, builtBefore, flood) : void 0);
+  const field = builtBefore.length || board.standing.length && standing !== "none" ? dropField(board, builtBefore, flood, standing) : void 0;
+  const depth = floodDepth(board, HAZARDS[flood], field);
   const wetBuildings = /* @__PURE__ */ new Set();
   const list = among ?? board.footprints.map((_, i) => i);
   for (const b of list) if (footprintWet(depth, board.footprints[b], board.water0)) wetBuildings.add(b);
@@ -439,6 +444,7 @@ function prepareDay(board) {
   return {
     board,
     homes,
+    zone,
     atRisk: [new Set(base[0].wetBuildings), new Set(base[1].wetBuildings)],
     festWetBase: [base[0].festWet, base[1].festWet],
     base
@@ -451,22 +457,25 @@ function starsFor(kept, atRisk) {
 }
 function scoreFlood(day, outcome) {
   const risk = day.atRisk[outcome.flood];
-  let flooded = 0;
-  for (const h of risk) if (outcome.wetBuildings.has(h)) flooded++;
-  const kept = risk.size - flooded;
+  let wetAtRisk = 0;
+  let extra = 0;
+  for (const h of day.zone) if (outcome.wetBuildings.has(h)) risk.has(h) ? wetAtRisk++ : extra++;
+  const kept = risk.size - wetAtRisk;
+  const flooded = wetAtRisk + extra;
   const festPoints = outcome.flood === 1 && !outcome.festWet ? POINTS_FESTA_DRY : 0;
   return {
     flood: outcome.flood,
     atRisk: risk.size,
     flooded,
     kept,
+    extra,
     festWet: outcome.festWet,
     stars: starsFor(kept, risk.size),
     points: kept * POINTS_PER_HOME + festPoints
   };
 }
-function resolveHomes(day, plan, flood) {
-  return resolveFlood(day.board, plan, flood, [...day.atRisk[flood]]);
+function resolveHomes(day, plan, flood, standing = "kept") {
+  return resolveFlood(day.board, plan, flood, day.zone, standing);
 }
 function resolveDay(day, plan) {
   const f0 = scoreFlood(day, resolveHomes(day, plan, 0));
