@@ -8,6 +8,20 @@ describe("the Festa api bundle", () => {
     expect(readFileSync(FESTA_BUNDLE, "utf8")).toBe(await festaBundleText());
   }, 120_000);
 
+  it("the server's day is the game's day: the best plan scores the same in the bundle (Section 44 QA)", async () => {
+    // @ts-expect-error the generated bundle has no type declarations
+    const { festaDay } = (await import("../../api/_lib/festa.mjs")) as { festaDay: () => import("../../src/core/festa/rules").FestaDay };
+    const { resolveDay } = await import("../../src/core/festa/rules");
+    const { loadFestaDay } = await import("../../tools/festa/loadBoard");
+    const plan = JSON.parse(readFileSync("docs/qa/section42/best_plan.json", "utf8")).plan as number[];
+    const server = festaDay();
+    const game = loadFestaDay().day;
+    expect(server.board.standing).toEqual(game.board.standing);
+    const a = resolveDay(server, plan);
+    const b = resolveDay(game, plan);
+    expect([a.points, a.stars, a.homesDryAllDay]).toEqual([b.points, b.stars, b.homesDryAllDay]);
+  }, 120_000);
+
   it("api/festa-board.js only hands its request to the bundle's handler", () => {
     const source = readFileSync("api/festa-board.js", "utf8");
     expect(source).toContain('import { festaBoardHandler } from "./_lib/festa.mjs";');

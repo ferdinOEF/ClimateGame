@@ -3566,3 +3566,100 @@ up (`loading_preview_*.png`).
 - The main screen's "Mandovi" label is hidden, not cut off, when its point is above the window (the opening framing).
 - Not run: a real graphics card, a Windows laptop, the stall laptop, Safari and Firefox; the full browser check
   (not asked for).
+
+## Section 44: a small board, what each defense does well and costs, life on the creek (branch `section-42-festa`, not merged)
+
+Commits: 7ecc8cf 44.1, cdbc2dc 44.2, d4ad93b 44.3, 5391159 44.4, 5849a39 44.5, e58effb 44.6, b5561e3 44.7, 0e9b244 44.8,
+ec868ff 44.9, 787dfd3 balance, 2edb39f review fixes. Each step's commit message holds its own numbers.
+
+### The default gate
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npm run test` | 131 files, 1136 passed, 6 skipped |
+| `npm run build` | clean; `api/_lib/festa.mjs` regenerated and current (`apiBundle.test`) |
+| Panjim | no file Panjim uses differs from master (`git diff origin/master` under `src/` outside `src/festa` and `src/core/festa`: only `src/main.ts`'s Section 42 route, unchanged in Section 44); `api/_lib/server.mjs` and `docs/qa/section41-6/best_plan.json` unchanged; `tests/bestPlan.test.ts` passes |
+| Panjim bots, 20 seeds | `npm run bots` on the branch and on master (846d3dd): the tables are identical |
+| `npm run bestplan:festa` | a 5 of 5 day: every home dry in both floods, the Festa dry, 1,350 points, nature 115% (below) |
+| Reviewer subagent | no BLOCKER; 3 MAJOR, all fixed (2edb39f); MINORs below |
+| Console errors | zero in every run listed here |
+
+### Balance (`npx tsx tools/festa/bestPlan.ts restarts=32 random=200`, `docs/qa/section42/best_plan.md`)
+
+Changed: the big flood 3.0 to 3.1 m; mangroves' reach 70 to 95 m; khazans' reach 520 to 470 m and their big flood cap
+0.9 to 1.3; desilting's big flood cap 0.95 to 0.6; walls' big flood cap 0.95 to 0.7 (`EFFECTS`, `HAZARDS`,
+`src/core/festa/rules.ts`; the knobs and their trials: `tools/festa/tune44.ts`).
+
+| Day | High tide lost | Big flood lost | Festa | Stars | Points |
+|---|---|---|---|---|---|
+| Nothing built (9 and 79 at risk) | 9 | 79 | wet | 1 of 5 (nature) | 100 |
+| Only mangroves (best of the kind) | 2 | 75 | wet | 1 | 360 |
+| Only walls | 7 | 77 | wet | 0 | 140 |
+| Only khazans | 2 | 47 | wet | 1 | 490 |
+| Only desilting | 6 | 68 | dry | 2 | 540 |
+| The best plan without walls | 0 | 6 | dry | 4 | 1,300 (nature 120%) |
+| **The best plan** | 0 | 0 | dry | **5** | **1,350** (nature 115%, 2 walls on bare banks) |
+
+Random days (seed 42, any tile): points median 920; the Festa dry in 182 of 200; stars median 1, best 4. Random days by
+kind (seed 43): stars median 2, best 4; the Festa dry in 194 of 200. So a child usually keeps the Festa dry (a win), a
+mix beats walls alone (5 stars to 0, 1,350 points to 140), and the two walls the best plan uses earn their place (4
+stars without them). Desilting alone keeps the Festa dry while losing 68 of 79 homes: no setting found kept the
+mix's 5 star day and flooded the Festa under desilting alone, so Section 43.4's test now says "each kind alone at
+most 2 stars; walls, mangroves and khazans alone lose the Festa".
+
+### Frame times, triangles and load (SwiftShader, 1920x1080, game view, 10 s spin; `tools/festa/qa/perf.mjs`)
+
+| Mode | Before Section 44 (43.7) | After Section 44 |
+|---|---|---|
+| Full: triangles | 4.35 M | 4,349,293 |
+| Full: frame interval, `render` call | 2,946 ms, 2.6 ms | 2,815 ms, 2.2 ms |
+| Full: load (dev server) | 20.7 s | 20.5 s |
+| `?lite=1`: triangles | 2.75 M | 2,748,789 |
+| `?lite=1`: frame interval, `render` call | 1,316 ms, 2.7 ms | 1,210 ms, 4.1 ms |
+| `?lite=1`: load | 11.5 s | 12.2 s |
+
+No triangles added at the start view. A planted bank adds about 3,000 triangles (the old saplings about 5,000); a
+24 m wall about 960 (the old one about 700); the flooded marks are two instanced meshes; the venue mirror (a second
+render each frame in a flood) is gone. Software GL: only the before and after difference means anything.
+
+### Screenshots (docs/qa/section44/, real clicks)
+
+- 44.2 camera limits at all four sizes: `camera_out_*`, `camera_pan_*`, `camera_turned_*`.
+- 44.3 walls: `walls_west_*`, `walls_east_*`, `walls_both_*`. 44.4: `planted_beside_natural_1366x768.png`.
+- 44.5: `card_bare_*`, `card_standing_*`, `cut_after_*`. 44.6: `push_card_*`, `push_result_*`.
+- 44.7: `nature_plant_*`, `nature_drop_*`, `stars_tide_*`, `stars_flood_*`, `stars_last_*`.
+- 44.8: `pros_card_*`, `pros_actions_*`, `cost_tide_*`, `cost_flood_*`, `cost_last_*`.
+- 44.9 and the balance: a lost day (mangroves only, the Festa floods): `lost_tide_*`, `lost_flood_*`, `lost_last_*`
+  (no one on the flooded plaza, the flooded homes ringed red, Maya "The creek won this time…"); `desilt_look_*`;
+  stall mode `kiosk_lite_*`. The best plan on the branch preview: `best_last_*`.
+
+### Found on the preview: the server replayed a different day (BLOCKER, fixed)
+
+The best plan by real clicks on the branch preview showed 1,350 points and 5 of 5, but the server stored 1,320: the
+Festa function's bundle (`tools/festa/buildApi.ts` sceneSubset) copied only the scene fields Section 42 used, so the
+server's board had no standing mangrove banks and no bank top. Every Festa day posted on a preview since 44.3 was
+replayed on that board. Fixed: the bundle carries `bankTop` and `mangroveStanding`; `tests/festa/apiBundle.test.ts`
+now replays the best plan on the bundle's own day and on the game's and requires the same points, stars and homes
+(it failed on the old bundle). Only test tags were posted on previews; production does not have Section 44.
+
+### Reviewer findings
+
+Fixed (2edb39f): MAJOR, a home flooded only by a wall's push was missing from the cards' day count (so "every home
+stayed dry" could show beside an unlit star 4); MAJOR, "defence" in the mixed day praise (the copy test now reads the
+praise and the cost tips); MAJOR, the flooded marks' instanced meshes were not disposed; MINOR, a wall removed while
+its mangroves fell left them hidden; MINOR, `removeBuild` now frees each build's materials and instance buffers; MINOR,
+push counts no longer say "across the creek"; MINOR, `NATURE_RULE` written once.
+
+Left as they are:
+- The wall's "The strongest, right behind it." and the khazan's catch are the owner's words from the prompt, word for
+  word; the reviewer would start them with "In this game". For the owner.
+- The Festa board clamps stars to 5; rows from Section 43 test days (up to 6 stars, old balance) read "5 of 5" under
+  the same tag. Only test sessions posted them.
+- On a lost day's last card the flooded plaza reads as pink lit ground under the stage lights rather than clearly under
+  water (the streets around it show water). Words and the cleared crowd say it is lost; the look is for the next step.
+
+### Not run
+
+A real graphics card, the stall laptop, Safari and Firefox; the full browser check (not asked for); Part B (44.10
+birds, 44.11 creatures and boats), not started.

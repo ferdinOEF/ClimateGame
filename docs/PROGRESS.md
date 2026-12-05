@@ -1,3 +1,17 @@
+## Section 44 — a small board, what each defense does well and costs, life on the creek — NOT MERGED (branch `section-42-festa`)
+
+On `section-42-festa`. QA in docs/QA_REPORT.md ("Section 44"); facts awaiting sources in docs/festa/facts_pending.md.
+- 44.1 A small board: 59 playable tiles (20 creek, 31 bank, 8 khazan) within 250 m of the Festa; homes within 300 m
+  (170; 9 at risk at the high tide, 79 in the big flood). 44.2 A still camera held on the board (src/festa/cameraLimits.ts).
+- 44.3 Walls of laterite blocks on the bank top (scene.json bankTop, board.ts wallLines). 44.4 Planted mangroves drawn
+  as the grown fringe. 44.5 Ten standing mangrove banks (west 4, east 6): only a wall, which cuts them.
+- 44.6 Walls push water (PUSH_SHARE 0.6, across by the bend 30 to 70%, the rest along the bank beyond the row's ends).
+- 44.7 Nature on the creek (mangrove 4, mud 2, wall 1), 10 points a mangrove bank, five star lines.
+- 44.8 "Does well" and "The catch" for each defense; "What it cost" on the cards; the last card's tip names the
+  biggest cost. 44.9 Play test fixes (flooded homes ringed, the crowd leaves a lost Festa, Maya's words fit).
+- Balance: the best plan 5 of 5, 1,350 points, every home dry, nature 115%; no kind alone beats 2 stars; walls alone
+  0 stars. Part B (birds, creatures, boats) not started.
+
 ## Section 43 — the Festa, played and fixed — NOT MERGED (branch `section-42-festa`)
 
 On `section-42-festa` (safety copy `backup/pre-section-43`). QA in docs/QA_REPORT.md ("Section 43").
