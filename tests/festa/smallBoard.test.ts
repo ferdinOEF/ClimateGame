@@ -39,12 +39,12 @@ describe("Section 44.1: the playable tiles", () => {
     expect(cannotBuild(board, [], farBank)).toBe("notBuildable");
   });
 
-  it("homes are only within 300 m of the Festa: 170 in the zone; at risk with nothing built, 17 in the high tide and 81 in the big flood", () => {
+  it("homes are only within 300 m of the Festa: 170 in the zone; at risk with nothing built, 9 in the high tide and 79 in the big flood", () => {
     // Section 44.1 found 15 and 81; Section 44.5 put the standing mangroves in the base and retuned the high tide (2.0 m)
-    // and the mangroves' reach (70 m)
+    // and the mangroves' reach (70 m), 17 and 81; Section 44's balance (the mangroves' reach 95 m, the big flood 3.1 m)
     expect(HOMES_NEAR_FESTA).toBe(300);
     expect(day.zone).toHaveLength(170);
-    expect(day.atRisk[0].size).toBe(17);
-    expect(day.atRisk[1].size).toBe(81);
+    expect(day.atRisk[0].size).toBe(9);
+    expect(day.atRisk[1].size).toBe(79);
   });
 });

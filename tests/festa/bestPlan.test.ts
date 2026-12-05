@@ -33,14 +33,18 @@ describe("Section 42.2: the best Festa plan", () => {
     expect(r.floods[1].flooded).toBe(0);
     expect(r.festDry).toBe(true);
     expect(r.floods[0].points + r.floods[1].points).toBe(maxPoints(day));
-    // Section 44.7: stars 1 to 4 (the homes and the Festa); star 5 (nature) waits for the balance step's new plan
-    expect(r.starLines.slice(0, 4)).toEqual([true, true, true, true]);
+    // Section 44.7: five stars (Section 44's balance): every home dry in both floods, the Festa dry, nature at 100% or more
+    expect(r.stars).toBe(5);
+    expect(r.nature.percent).toBeGreaterThanOrEqual(100);
   });
 });
 
 /**
- * Section 43.4: it takes a mix. The best plan of each kind alone (searched with the plan above) floods the Festa in the
- * second flood and gets at most 3 of 6 stars; with nothing built every home at risk is lost and the Festa floods.
+ * Section 43.4, retuned in Section 44: it takes a mix. The best plan of each kind alone (searched with the plan above)
+ * gets at most 2 of 5 stars, well short of the mix's 5; walls, mangroves and khazans alone each lose the Festa in the
+ * big flood. Desilting alone keeps it dry but loses most homes: the balance could not make it flood the Festa without
+ * also taking away the mix's 5 star day (tools/festa/tune44.ts; Section 44's record). With nothing built every home at
+ * risk is lost and the Festa floods.
  */
 describe("Section 43.4: one kind alone is not enough", () => {
   const { day } = loadFestaDay();
@@ -52,13 +56,22 @@ describe("Section 43.4: one kind alone is not enough", () => {
     expect(r.festDry).toBe(false);
   });
 
-  it("each kind alone, walls included, floods the Festa with at most 3 stars", () => {
+  it("each kind alone gets at most 2 stars; walls, mangroves and khazans alone lose the Festa", () => {
     expect(Object.keys(singles).sort()).toEqual(["desilt", "khazan", "mangrove", "wall"]);
     for (const [kind, s] of Object.entries(singles)) {
       const r = resolveDay(day, s.plan);
-      expect(r.festDry, kind).toBe(false);
-      expect(r.stars, kind).toBeLessThanOrEqual(3);
+      expect(r.stars, kind).toBeLessThanOrEqual(2);
+      if (kind !== "desilt") expect(r.festDry, kind).toBe(false);
+      // desilting alone: the Festa dry, but most homes lost in the big flood
+      else expect(r.floods[1].flooded / r.floods[1].atRisk, kind).toBeGreaterThan(0.5);
     }
+  });
+
+  it("a mix beats walls alone, in stars and in points", () => {
+    const walls = resolveDay(day, singles.wall.plan);
+    const best = resolveDay(day, saved.plan);
+    expect(best.stars).toBeGreaterThan(walls.stars);
+    expect(best.points).toBeGreaterThan(walls.points);
   });
 
   it("the high tide is at most 2.33 m", () => {

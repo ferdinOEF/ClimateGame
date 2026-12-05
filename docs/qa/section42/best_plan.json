@@ -7,13 +7,13 @@
     "fallPer100m": 1
    },
    {
-    "level": 3,
+    "level": 3.1,
     "fallPer100m": 0.45
    }
   ],
   "effects": {
    "mangrove": {
-    "radius": 70,
+    "radius": 95,
     "cap": [
      1.2,
      0.9
@@ -21,10 +21,10 @@
     "strength": 0.9
    },
    "khazan": {
-    "radius": 520,
+    "radius": 470,
     "cap": [
      1.2,
-     0.9
+     1.3
     ],
     "strength": 0.7
    },
@@ -32,7 +32,7 @@
     "radius": 500,
     "cap": [
      0.05,
-     0.95
+     0.6
     ],
     "strength": 0.85,
     "creekWidth": 260
@@ -41,7 +41,7 @@
     "radius": 90,
     "cap": [
      1.6,
-     0.95
+     0.7
     ],
     "strength": 1,
     "behind": 6
@@ -49,30 +49,23 @@
   }
  },
  "plan": [
-  65966,
   1662,
-  66037,
-  1664,
-  66279,
-  1112,
-  850,
-  1005,
+  743,
+  798,
+  66540,
+  690,
   1663,
+  744,
+  430,
+  796,
+  1386,
   587,
-  500,
-  544,
-  66002,
-  465,
-  429
+  689,
+  66224,
+  797,
+  1715
  ],
  "actions": [
-  {
-   "build": 65966,
-   "tile": 430,
-   "action": "wall",
-   "x": 924,
-   "z": 630.5
-  },
   {
    "build": 1662,
    "tile": 1662,
@@ -81,46 +74,32 @@
    "z": 1212.4
   },
   {
-   "build": 66037,
-   "tile": 501,
-   "action": "wall",
-   "x": 896,
-   "z": 679
-  },
-  {
-   "build": 1664,
-   "tile": 1664,
-   "action": "khazan",
-   "x": 1148,
-   "z": 1212.4
-  },
-  {
-   "build": 66279,
+   "build": 743,
    "tile": 743,
-   "action": "wall",
+   "action": "mangrove",
    "x": 798,
    "z": 800.2
   },
   {
-   "build": 1112,
-   "tile": 1112,
-   "action": "desilt",
-   "x": 840,
-   "z": 969.9
+   "build": 798,
+   "tile": 798,
+   "action": "mangrove",
+   "x": 868,
+   "z": 824.5
   },
   {
-   "build": 850,
-   "tile": 850,
-   "action": "desilt",
-   "x": 826,
-   "z": 848.7
-  },
-  {
-   "build": 1005,
-   "tile": 1005,
-   "action": "desilt",
-   "x": 840,
+   "build": 66540,
+   "tile": 1004,
+   "action": "wall",
+   "x": 812,
    "z": 921.5
+  },
+  {
+   "build": 690,
+   "tile": 690,
+   "action": "mangrove",
+   "x": 868,
+   "z": 776
   },
   {
    "build": 1663,
@@ -130,6 +109,34 @@
    "z": 1212.4
   },
   {
+   "build": 744,
+   "tile": 744,
+   "action": "desilt",
+   "x": 826,
+   "z": 800.2
+  },
+  {
+   "build": 430,
+   "tile": 430,
+   "action": "mangrove",
+   "x": 924,
+   "z": 630.5
+  },
+  {
+   "build": 796,
+   "tile": 796,
+   "action": "mangrove",
+   "x": 812,
+   "z": 824.5
+  },
+  {
+   "build": 1386,
+   "tile": 1386,
+   "action": "mangrove",
+   "x": 882,
+   "z": 1091.2
+  },
+  {
    "build": 587,
    "tile": 587,
    "action": "mangrove",
@@ -137,76 +144,84 @@
    "z": 727.5
   },
   {
-   "build": 500,
-   "tile": 500,
+   "build": 689,
+   "tile": 689,
    "action": "desilt",
-   "x": 868,
-   "z": 679
+   "x": 840,
+   "z": 776
   },
   {
-   "build": 544,
-   "tile": 544,
-   "action": "desilt",
-   "x": 854,
-   "z": 703.2
-  },
-  {
-   "build": 66002,
-   "tile": 466,
+   "build": 66224,
+   "tile": 688,
    "action": "wall",
-   "x": 910,
-   "z": 654.7
+   "x": 812,
+   "z": 776
   },
   {
-   "build": 465,
-   "tile": 465,
+   "build": 797,
+   "tile": 797,
    "action": "desilt",
-   "x": 882,
-   "z": 654.7
+   "x": 840,
+   "z": 824.5
   },
   {
-   "build": 429,
-   "tile": 429,
-   "action": "desilt",
-   "x": 896,
-   "z": 630.5
+   "build": 1715,
+   "tile": 1715,
+   "action": "khazan",
+   "x": 1078,
+   "z": 1236.7
   }
  ],
  "result": {
   "floods": [
    {
     "flood": 0,
-    "atRisk": 17,
+    "atRisk": 9,
     "flooded": 0,
-    "kept": 17,
+    "kept": 9,
     "extra": 0,
     "festWet": false,
-    "stars": 3,
-    "points": 170
+    "stars": 1,
+    "points": 90
    },
    {
     "flood": 1,
-    "atRisk": 81,
+    "atRisk": 79,
     "flooded": 0,
-    "kept": 81,
+    "kept": 79,
     "extra": 0,
     "festWet": false,
     "stars": 3,
-    "points": 1110
+    "points": 1090
    }
   ],
-  "points": 1280,
-  "stars": 6,
-  "homesDryAllDay": 81,
-  "homes": 81,
+  "points": 1350,
+  "naturePoints": 170,
+  "nature": {
+   "percent": 114.63414634146342,
+   "life": 94,
+   "base": 82,
+   "mangroveBanks": 17,
+   "cut": 0
+  },
+  "starLines": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "stars": 5,
+  "homesDryAllDay": 79,
+  "homes": 79,
   "festDry": true
  },
  "nothing": {
   "floods": [
    {
     "flood": 0,
-    "atRisk": 17,
-    "flooded": 17,
+    "atRisk": 9,
+    "flooded": 9,
     "kept": 0,
     "extra": 0,
     "festWet": false,
@@ -215,8 +230,8 @@
    },
    {
     "flood": 1,
-    "atRisk": 81,
-    "flooded": 81,
+    "atRisk": 79,
+    "flooded": 79,
     "kept": 0,
     "extra": 0,
     "festWet": true,
@@ -224,59 +239,137 @@
     "points": 0
    }
   ],
-  "points": 0,
-  "stars": 0,
+  "points": 100,
+  "naturePoints": 100,
+  "nature": {
+   "percent": 100,
+   "life": 82,
+   "base": 82,
+   "mangroveBanks": 10,
+   "cut": 0
+  },
+  "starLines": [
+   false,
+   false,
+   false,
+   false,
+   true
+  ],
+  "stars": 1,
   "homesDryAllDay": 0,
-  "homes": 81,
+  "homes": 79,
   "festDry": false
  },
  "random": {
   "runs": 200,
   "seed": 42,
-  "medianPoints": 1040,
-  "worstPoints": 640,
-  "bestPoints": 1280,
-  "medianLostHighTide": 6,
-  "worstLostHighTide": 20,
-  "medianLostSecond": 17,
-  "worstLostSecond": 52,
-  "festDry": 200
+  "medianPoints": 920,
+  "worstPoints": 210,
+  "bestPoints": 1220,
+  "medianLostHighTide": 3,
+  "worstLostHighTide": 11,
+  "medianLostSecond": 32,
+  "worstLostSecond": 72,
+  "festDry": 182
  },
  "singles": {
   "mangrove": {
    "plan": [
-    1386,
     743,
     1111,
-    1056,
-    688,
-    587,
+    1386,
     1004,
-    464,
-    1167,
-    798,
-    1222,
     796,
-    636,
+    587,
+    851,
+    688,
+    1222,
+    1058,
+    798,
+    1056,
     690,
-    851
+    1167,
+    1113
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
-      "atRisk": 17,
-      "flooded": 9,
-      "kept": 8,
+      "atRisk": 9,
+      "flooded": 2,
+      "kept": 7,
       "extra": 0,
       "festWet": false,
-      "stars": 1,
-      "points": 80
+      "stars": 0,
+      "points": 70
      },
      {
       "flood": 1,
-      "atRisk": 81,
-      "flooded": 79,
+      "atRisk": 79,
+      "flooded": 75,
+      "kept": 4,
+      "extra": 0,
+      "festWet": true,
+      "stars": 0,
+      "points": 40
+     }
+    ],
+    "points": 360,
+    "naturePoints": 250,
+    "nature": {
+     "percent": 136.58536585365854,
+     "life": 112,
+     "base": 82,
+     "mangroveBanks": 25,
+     "cut": 0
+    },
+    "starLines": [
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    "stars": 1,
+    "homesDryAllDay": 4,
+    "homes": 79,
+    "festDry": false
+   }
+  },
+  "wall": {
+   "plan": [
+    66334,
+    66592,
+    66279,
+    66123,
+    66332,
+    66647,
+    65966,
+    65964,
+    66000,
+    66594,
+    66387,
+    66125,
+    66281,
+    66224,
+    66540
+   ],
+   "result": {
+    "floods": [
+     {
+      "flood": 0,
+      "atRisk": 9,
+      "flooded": 7,
+      "kept": 2,
+      "extra": 0,
+      "festWet": false,
+      "stars": 0,
+      "points": 20
+     },
+     {
+      "flood": 1,
+      "atRisk": 79,
+      "flooded": 77,
       "kept": 2,
       "extra": 0,
       "festWet": true,
@@ -284,69 +377,36 @@
       "points": 20
      }
     ],
-    "points": 100,
-    "stars": 1,
-    "homesDryAllDay": 2,
-    "homes": 81,
-    "festDry": false
-   }
-  },
-  "wall": {
-   "plan": [
-    66592,
-    66224,
-    66756,
-    66000,
-    66123,
-    66334,
-    66647,
-    66279,
-    65966,
-    66037,
-    66002,
-    66081,
-    65964,
-    66540,
-    66542
-   ],
-   "result": {
-    "floods": [
-     {
-      "flood": 0,
-      "atRisk": 17,
-      "flooded": 7,
-      "kept": 10,
-      "extra": 0,
-      "festWet": false,
-      "stars": 2,
-      "points": 100
-     },
-     {
-      "flood": 1,
-      "atRisk": 81,
-      "flooded": 75,
-      "kept": 7,
-      "extra": 1,
-      "festWet": false,
-      "stars": 0,
-      "points": 370
-     }
+    "points": 140,
+    "naturePoints": 100,
+    "nature": {
+     "percent": 81.70731707317073,
+     "life": 67,
+     "base": 82,
+     "mangroveBanks": 10,
+     "cut": 0
+    },
+    "starLines": [
+     false,
+     false,
+     false,
+     false,
+     false
     ],
-    "points": 470,
-    "stars": 2,
-    "homesDryAllDay": 7,
-    "homes": 81,
-    "festDry": true
+    "stars": 0,
+    "homesDryAllDay": 2,
+    "homes": 79,
+    "festDry": false
    }
   },
   "khazan": {
    "plan": [
-    1715,
-    1716,
-    1663,
-    1767,
     1662,
+    1715,
     1766,
+    1663,
+    1716,
+    1767,
     1664,
     1717
    ],
@@ -354,79 +414,172 @@
     "floods": [
      {
       "flood": 0,
-      "atRisk": 17,
-      "flooded": 5,
-      "kept": 12,
+      "atRisk": 9,
+      "flooded": 2,
+      "kept": 7,
       "extra": 0,
       "festWet": false,
-      "stars": 2,
-      "points": 120
+      "stars": 0,
+      "points": 70
      },
      {
       "flood": 1,
-      "atRisk": 81,
-      "flooded": 66,
-      "kept": 15,
+      "atRisk": 79,
+      "flooded": 47,
+      "kept": 32,
       "extra": 0,
       "festWet": true,
       "stars": 0,
-      "points": 150
+      "points": 320
      }
     ],
-    "points": 270,
-    "stars": 2,
-    "homesDryAllDay": 15,
-    "homes": 81,
+    "points": 490,
+    "naturePoints": 100,
+    "nature": {
+     "percent": 100,
+     "life": 82,
+     "base": 82,
+     "mangroveBanks": 10,
+     "cut": 0
+    },
+    "starLines": [
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    "stars": 1,
+    "homesDryAllDay": 32,
+    "homes": 79,
     "festDry": false
    }
   },
   "desilt": {
    "plan": [
-    902,
-    1057,
+    850,
     955,
+    1057,
     1005,
-    1112,
-    544,
-    1221,
     1166,
+    1330,
+    1275,
+    1221,
+    902,
     744,
     689,
+    1112,
     797,
     635,
-    588,
-    850,
-    1275
+    588
    ],
    "result": {
     "floods": [
      {
       "flood": 0,
-      "atRisk": 17,
-      "flooded": 13,
-      "kept": 4,
+      "atRisk": 9,
+      "flooded": 6,
+      "kept": 3,
       "extra": 0,
       "festWet": false,
       "stars": 0,
-      "points": 40
+      "points": 30
      },
      {
       "flood": 1,
-      "atRisk": 81,
-      "flooded": 39,
-      "kept": 42,
+      "atRisk": 79,
+      "flooded": 68,
+      "kept": 11,
       "extra": 0,
       "festWet": false,
       "stars": 1,
-      "points": 720
+      "points": 410
      }
     ],
-    "points": 760,
-    "stars": 1,
-    "homesDryAllDay": 42,
-    "homes": 81,
+    "points": 540,
+    "naturePoints": 100,
+    "nature": {
+     "percent": 100,
+     "life": 82,
+     "base": 82,
+     "mangroveBanks": 10,
+     "cut": 0
+    },
+    "starLines": [
+     true,
+     false,
+     false,
+     false,
+     true
+    ],
+    "stars": 2,
+    "homesDryAllDay": 11,
+    "homes": 79,
     "festDry": true
    }
+  }
+ },
+ "noWalls": {
+  "plan": [
+   1663,
+   743,
+   796,
+   1662,
+   430,
+   1715,
+   689,
+   744,
+   798,
+   688,
+   587,
+   797,
+   588,
+   1004,
+   690
+  ],
+  "result": {
+   "floods": [
+    {
+     "flood": 0,
+     "atRisk": 9,
+     "flooded": 0,
+     "kept": 9,
+     "extra": 0,
+     "festWet": false,
+     "stars": 1,
+     "points": 90
+    },
+    {
+     "flood": 1,
+     "atRisk": 79,
+     "flooded": 6,
+     "kept": 73,
+     "extra": 0,
+     "festWet": false,
+     "stars": 2,
+     "points": 1030
+    }
+   ],
+   "points": 1300,
+   "naturePoints": 180,
+   "nature": {
+    "percent": 119.51219512195122,
+    "life": 98,
+    "base": 82,
+    "mangroveBanks": 18,
+    "cut": 0
+   },
+   "starLines": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "stars": 4,
+   "homesDryAllDay": 73,
+   "homes": 79,
+   "festDry": true
   }
  }
 }

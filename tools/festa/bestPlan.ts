@@ -98,6 +98,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const best = resolveDay(day, plan);
   log(`- The best plan (${restarts} restarts, ${((Date.now() - t0) / 1000).toFixed(0)} s): ${describe(best)}.`);
   log(`  Its actions: ${plan.map((b, i) => `${i + 1} ${buildKind(day.board, b)} (tile ${buildTile(b)})`).join(", ")}.`);
+  // Section 44: the best plan without walls, against the best plan (which may use them) and walls alone
+  const noWalls = searchPlan(buildSpace(day, ["mangrove", "khazan", "desilt"]), { passes: 8, restarts: Math.max(4, restarts >> 1) });
+  const noWallsResult = resolveDay(day, noWalls);
+  log(`- The best plan without walls: ${describe(noWallsResult)}; nature ${noWallsResult.nature.percent.toFixed(0)}%.`);
+  log(`- The best plan's nature: ${best.nature.percent.toFixed(0)}%; its walls: ${plan.filter((b) => b >= 65536).length}, on ${plan.filter((b) => b >= 65536 && day.board.tiles[buildTile(b)].standing).length} banks with standing mangroves.`);
   fs.mkdirSync(OUT, { recursive: true });
   const record = {
     note: "Section 42.2 (Section 43): the best Festa plan the search found. Builds in action order: a tile index into public/festa/scene.json tiles, or a tile index plus 65536 for a wall on a bank. tests/festa/bestPlan.test.ts replays it.",
@@ -107,7 +112,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     result: best,
     nothing,
     random: { runs, seed: 42, medianPoints: med(pts), worstPoints: pts[0], bestPoints: pts[pts.length - 1], medianLostHighTide: med(lost1), worstLostHighTide: lost1[lost1.length - 1], medianLostSecond: med(lost2), worstLostSecond: lost2[lost2.length - 1], festDry },
-    singles
+    singles,
+    noWalls: { plan: noWalls, result: noWallsResult }
   };
   fs.writeFileSync(path.join(OUT, "best_plan.json"), JSON.stringify(record, null, 1) + "\n");
   fs.writeFileSync(path.join(OUT, "best_plan.md"), `# Section 42.2: the best Festa plan\n\n\`npx tsx tools/festa/bestPlan.ts restarts=${restarts} random=${runs}\`\n\n${lines.join("\n")}\n`);

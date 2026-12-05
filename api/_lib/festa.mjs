@@ -347,15 +347,19 @@ var FLOOD_AFTER = [5, 15];
 var HAZARDS = [
   // Section 44.5: 2.0 m (at most the pipeline's 2.33 m), with the standing mangroves now protecting in the base
   { level: 2, fallPer100m: 1 },
-  { level: 3, fallPer100m: 0.45 }
+  // Section 44 balance: 3.1 m (was 3.0), so a single kind of defence cannot keep the Festa dry on its own
+  { level: 3.1, fallPer100m: 0.45 }
 ];
 var EFFECTS = {
   // Section 44.5: a bank's mangroves act on their own stretch of bank and the streets right behind it (at 320 m, or
   // even 160 m, the standing ones filled the cap and planting more saved nothing)
-  mangrove: { radius: 70, cap: [1.2, 0.9], strength: 0.9 },
-  khazan: { radius: 520, cap: [1.2, 0.9], strength: 0.7 },
-  desilt: { radius: 500, cap: [0.05, 0.95], strength: 0.85, creekWidth: 260 },
-  wall: { radius: 90, cap: [1.6, 0.95], strength: 1, behind: 6 }
+  // Section 44 balance (tools/festa/tune44.ts): mangroves reach 95 m (was 70) so a planted bank keeps the homes just
+  // behind it; khazans hold more in the big flood (1.3 m, was 0.9) but reach 470 m (was 520), so they help far from
+  // the Festa and not at it; desilting (0.6 m, was 0.95) and walls (0.7 m, was 0.95) are weaker in the big flood
+  mangrove: { radius: 95, cap: [1.2, 0.9], strength: 0.9 },
+  khazan: { radius: 470, cap: [1.2, 1.3], strength: 0.7 },
+  desilt: { radius: 500, cap: [0.05, 0.6], strength: 0.85, creekWidth: 260 },
+  wall: { radius: 90, cap: [1.6, 0.7], strength: 1, behind: 6 }
 };
 var SILT_BACK_AFTER = 8;
 var PUSH_SHARE = 0.6;

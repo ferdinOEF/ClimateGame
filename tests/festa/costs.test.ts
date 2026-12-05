@@ -51,7 +51,7 @@ describe("Section 44.8: what it cost", () => {
 
   it("the tip names the biggest cost and one way round it", () => {
     // walls that push water onto homes
-    const tip = costTip(day, [1113 + WALL])!;
+    const tip = costTip(day, [743 + WALL])!; // Section 44 balance: 743 (was 1113) pushes water onto a home
     expect(tip.line).toMatch(/^Your walls held, but pushed water onto \d+ homes? across the creek\. Try a khazan to soak it up\.$/);
     // early desilting only: the silt came back
     const early = [...creek.slice(0, 3), ...khazans.slice(0, 12)];
