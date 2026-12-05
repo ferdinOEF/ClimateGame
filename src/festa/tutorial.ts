@@ -27,3 +27,26 @@ export function pickTutorialTiles(board: FestaBoard): [number, number, number] {
   };
   return [nearest("mangrove"), nearest("khazan"), nearest("desilt")];
 }
+
+/**
+ * Section 44.8: the bank for the "What you can do" pictures of planting and the wall: a bare playable bank, as far as
+ * can be from the standing mangroves (so the two pictures differ), and of those the nearest the Festa, within 150 m.
+ */
+export function pickPictureBank(board: FestaBoard): number {
+  const [cx, cz] = board.scene.fest.centre;
+  const standing = board.standing.map((i) => board.tiles[i]);
+  let best = -1;
+  let bestKey = -Infinity;
+  board.tiles.forEach((t, i) => {
+    if (!t.playable || t.type !== "bank" || t.standing) return;
+    const toFesta = Math.hypot(t.x - cx, t.z - cz);
+    if (toFesta > 150) return;
+    const clear = Math.min(Infinity, ...standing.map((s) => Math.hypot(s.x - t.x, s.z - t.z)));
+    const key = Math.round(clear / 10) * 1000 - toFesta;
+    if (key > bestKey) {
+      bestKey = key;
+      best = i;
+    }
+  });
+  return best >= 0 ? best : pickTutorialTiles(board)[0];
+}

@@ -640,6 +640,25 @@ html.festa-page body {
   font-weight: 700;
   font-size: 17px;
 }
+/* Section 44.8: what a defence does well, and its catch */
+.festa .fs-pros {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.festa .fs-pros b {
+  font-weight: 800;
+  margin-right: 4px;
+}
+.festa .fs-pro b {
+  color: var(--fs-jade);
+}
+.festa .fs-con b {
+  color: var(--fs-pink);
+}
 /* Section 44.6: a wall that floods more homes than it keeps dry */
 .festa .fs-preview.fs-preview-push {
   color: var(--fs-pink);
@@ -984,6 +1003,35 @@ html.festa-page body {
   text-align: right;
 }
 
+/* Section 44.8: "What it cost" beside "What kept the water out" */
+.festa .fs-result-wide {
+  width: min(700px, calc(100% - 72px));
+}
+.festa .fs-boxes {
+  display: grid;
+  gap: 10px;
+}
+.festa .fs-boxes-two {
+  grid-template-columns: 1.3fr 1fr;
+  align-items: start;
+}
+.festa .fs-boxes-two .fs-kept-box p {
+  flex-wrap: wrap;
+}
+.festa .fs-tiles .fs-tile-nature {
+  background: var(--fs-jade-soft);
+}
+.festa .fs-tile-nature b {
+  color: var(--fs-jade);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.festa .fs-tile-nature svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
 /* Section 44.5: what it cost */
 .festa .fs-cost-box {
   background: var(--fs-pink-soft);
@@ -1015,7 +1063,7 @@ html.festa-page body {
 }
 .festa .fs-tiles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
 .festa .fs-tiles > div {
@@ -1173,6 +1221,37 @@ html.festa-page body {
 
 /* smaller screens (desktop first; these keep the cards on screen at 1280x600 and 1366x768) */
 @media (max-height: 800px) {
+  /* Section 44.8: the bank card (two choices, each with its two lines) fits a 768 px window */
+  .festa .fs-build-two {
+    gap: 8px;
+    padding: 14px 16px 14px;
+  }
+  .festa .fs-build-two .fs-choice + .fs-choice {
+    padding-top: 8px;
+  }
+  .festa .fs-build-two .fs-option small {
+    display: none;
+  }
+  .festa .fs-build-two .fs-option {
+    padding: 6px 12px;
+  }
+  .festa .fs-build-two .fs-preview {
+    font-size: 15px;
+  }
+  .festa .fs-build-two .fs-btn {
+    min-height: 44px;
+    padding: 8px 20px;
+  }
+  .festa .fs-star-lines li {
+    font-size: 14px;
+  }
+  .festa .fs-star-lines {
+    gap: 1px;
+  }
+  .festa .fs-result-body {
+    gap: 8px;
+    padding: 14px 22px 16px;
+  }
   .festa .fs-start-main {
     padding: 28px 32px;
     gap: 6px;
@@ -1195,6 +1274,9 @@ html.festa-page body {
     padding: 22px 24px 18px;
     gap: 10px;
     top: 24px;
+  }
+  .festa .fs-last .fs-h1 {
+    font-size: 34px;
   }
   .festa .fs-result {
     top: 24px;

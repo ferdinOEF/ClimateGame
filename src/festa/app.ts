@@ -9,13 +9,13 @@ import * as THREE from "three";
 import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
-import { placeName, tryNext } from "@core/festa/advice";
+import { PRAISE_MIX, costTip, dayCosts, placeName, tryNext } from "@core/festa/advice";
 import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene } from "./scene";
 import { feedbackTag, festaPlace, festaTop, newRunId, postFestaDay, postFestaFeedback, testTagOf, type FestaPlace, type FestaRow } from "./net";
-import { pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
+import { pickPictureBank, pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
 
 /**
  * Section 42.4: the Festa do Povo edition, reached only at #/festa (src/main.ts). The screens, in play order:
@@ -201,7 +201,8 @@ export class FestaApp {
     s.setFlood(null);
     s.setCrowd(null);
     const tiles = pickTutorialTiles(this.day.board);
-    const tileFor: Record<ActionKind, number> = { mangrove: tiles[0], wall: tiles[0], khazan: tiles[1], desilt: tiles[2] };
+    const bank = pickPictureBank(this.day.board);
+    const tileFor: Record<ActionKind, number> = { mangrove: bank, wall: bank, khazan: tiles[1], desilt: tiles[2] };
     ACTION_KINDS.forEach((kind) => {
       const tile = tileFor[kind];
       const t = this.day.board.tiles[tile];
@@ -664,6 +665,12 @@ export class FestaApp {
 
   private pointsSoFar = 0;
 
+  /** Section 44.8: what a defence does well, and its catch. */
+  private prosCons(kind: ActionKind): string {
+    const c = T.ACTION_COPY[kind];
+    return `<ul class="fs-pros"><li class="fs-pro"><b>${esc(T.GOOD)}</b> ${esc(c.good)}</li><li class="fs-con"><b>${esc(T.CATCH)}</b> ${esc(c.catch)}</li></ul>`;
+  }
+
   /** Section 44.7: the nature bar's value as last drawn, so a change animates from it. */
   private natureShown = 100;
 
@@ -704,6 +711,7 @@ export class FestaApp {
           pushes = p.wetted > p.dried;
         }
         return `<div class="fs-choice"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
+      ${this.prosCons(kind)}
       ${preview ? `<p class="fs-preview${pushes ? " fs-preview-push" : ""}">${esc(preview)}</p>` : ""}
       <p class="fs-small">${esc(c.rule)}</p>
       ${standing && kind === "wall" ? `<p class="fs-warn" role="note">${esc(T.CUT_WARNING)}</p>` : ""}
@@ -735,7 +743,8 @@ export class FestaApp {
     if (x < 16) x = p.x + 36 * this.zoom;
     x = Math.max(16, Math.min(r.width - w - 16, x));
     let y = p.y - h / 2;
-    y = Math.max(76 * this.zoom, Math.min(r.height - h - 200 * this.zoom, y));
+    // Section 44.8: a card too tall for the gap above Maya may come down to 16 px from the bottom
+    y = Math.max(Math.min(76 * this.zoom, r.height - h - 16), Math.min(r.height - h - 200 * this.zoom, y));
     card.style.transform = `translate(${Math.round(x / this.zoom)}px, ${Math.round(y / this.zoom)}px)`;
   }
 
@@ -822,9 +831,14 @@ export class FestaApp {
     const rows = whatKeptWaterOut(this.day, this.plan, flood);
     // Section 44.5: the standing mangroves' row only with the homes they really kept; a cut's cost in its own box
     const nature = standingKept(this.day, this.plan, flood);
-    const cut = cutCost(this.day, this.plan, flood);
-    const pushed = pushedHomes(this.day, this.plan, flood);
-    const costs = [...(cut.banks ? [T.cutRow(cut.banks)] : []), ...(pushed.homes ? [T.pushRow(pushed.homes)] : [])];
+    // Section 44.8: "What it cost", only the rows that apply
+    const c = dayCosts(this.day, this.plan, flood);
+    const costs = [
+      ...(c.silt ? [T.siltRow(c.silt)] : []),
+      ...(c.cut ? [T.cutRow(c.cut)] : []),
+      ...(c.pushed ? [T.pushRow(c.pushed)] : []),
+      ...(c.nature < 100 - 1e-9 ? [T.natureRow(c.nature)] : [])
+    ];
     const kept = T.keptLine(s.kept, s.atRisk);
     const share = s.atRisk ? s.kept / s.atRisk : 1;
     // Section 44.7: the five stars, those won so far filled and the rest outlined, each with its line. After the high
@@ -838,7 +852,7 @@ export class FestaApp {
     this.maya.show(false);
     this.hud.hidden = true;
     this.layer.innerHTML = `<figure class="fs-card fs-nothing"><img alt="" src="${this.nothingPictures[flood]}"><figcaption><strong>${esc(T.NOTHING_BUILT)}</strong> ${esc(flood === 0 ? T.nothingTide(this.day.festWetBase[0]) : T.NOTHING_FLOOD)}</figcaption></figure>
-      <section class="fs-card fs-result fs-result-${flood}" role="dialog" aria-labelledby="fs-result-title">
+      <section class="fs-card fs-result fs-result-${flood}${costs.length ? " fs-result-wide" : ""}" role="dialog" aria-labelledby="fs-result-title">
         <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
         <div class="fs-result-body">
           <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, s.flooded, s.atRisk))}</h2>
@@ -846,10 +860,10 @@ export class FestaApp {
           <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
           <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
           <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
-          <div class="fs-kept-box"><h3>${esc(T.WHAT_KEPT)}</h3>
+          <div class="fs-boxes${costs.length ? " fs-boxes-two" : ""}"><div class="fs-kept-box"><h3>${esc(T.WHAT_KEPT)}</h3>
             ${rows.map((r) => `<p><span>${esc(T.YOUR[r.kind][r.tiles > 1 ? 1 : 0])}</span><b>${esc(T.keptCell(r.homes, r.festa))}</b></p>`).join("")}
             ${nature.homes || nature.festa ? `<p><span>${esc(T.STANDING)}</span><b>${esc(T.keptCell(nature.homes, nature.festa))}</b></p>` : ""}</div>
-          ${costs.length ? `<div class="fs-cost-box"><h3>${esc(T.WHAT_COST)}</h3>${costs.map((c) => `<p>${esc(c)}</p>`).join("")}</div>` : ""}
+          ${costs.length ? `<div class="fs-cost-box"><h3>${esc(T.WHAT_COST)}</h3>${costs.map((c) => `<p>${esc(c)}</p>`).join("")}</div>` : ""}</div>
           ${flood === 1 ? `<p class="fs-small">${esc(T.RAIN_FACT)}</p>` : ""}
           <div class="fs-row">${
             flood === 0
@@ -926,17 +940,18 @@ export class FestaApp {
       });
     }
     const line = day.festDry ? T.dryLine(day.homesDryAllDay, day.homes) : T.wetLine(day.homesDryAllDay, day.homes);
-    const advice = tryNext(this.day.board, this.plan);
+    // Section 44.8: the tip names the biggest cost and one way round it; with no cost, praise the mix (or, if homes
+    // were lost, what the builds left out)
+    const advice = costTip(this.day, this.plan) ?? (won ? PRAISE_MIX : tryNext(this.day.board, this.plan));
     this.layer.innerHTML = `<section class="fs-card fs-last ${day.festDry ? "fs-last-dry" : "fs-last-wet"}" role="dialog" aria-labelledby="fs-last-title">
       <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
       <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
       <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
-      <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div><span>${esc(T.STARS)}</span><b>${esc(T.starsOf(day.stars))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
-      ${this.natureBar(day.nature.percent)}
+      <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div><span>${esc(T.STARS)}</span><b>${esc(T.starsOf(day.stars))}</b></div><div class="fs-tile-nature"><span>${esc(T.NATURE)}</span><b><i aria-hidden="true">${LEAF}</i>${esc(T.naturePercent(day.nature.percent))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
       ${
-        won
-          ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>`
-          : `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`
+        `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`
+      }${
+        won ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>` : ""
       }
       <div class="fs-questions"></div>
       <div class="fs-row fs-last-buttons">${
@@ -1057,7 +1072,7 @@ export class FestaApp {
       <div class="fs-action-cards">${ACTION_KINDS
         .map((k) => {
           const c = T.ACTION_COPY[k];
-          return `<article class="fs-card fs-action-card"><img alt="" src="${this.actionPictures[k] ?? ""}"><div><h2 class="fs-h2">${esc(c.verb)}</h2><span class="fs-chip">${esc(c.where)}</span><p class="fs-body">${esc(c.body)}</p><p class="fs-small">${esc(c.rule)}</p></div></article>`;
+          return `<article class="fs-card fs-action-card"><img alt="" src="${this.actionPictures[k] ?? ""}"><div><h2 class="fs-h2">${esc(c.verb)}</h2><span class="fs-chip">${esc(c.where)}</span><p class="fs-body">${esc(c.body)}</p>${this.prosCons(k)}<p class="fs-small">${esc(c.rule)}</p></div></article>`;
         })
         .join("")}</div>
       <p class="fs-card fs-already"><b>${esc(T.ALREADY_THERE)}</b> ${esc(T.ALREADY_THERE_LINE)} <b>${esc(T.NOT_BUILDABLE_HEAD)}</b> ${esc(T.NOT_BUILDABLE_LINE)}</p>
