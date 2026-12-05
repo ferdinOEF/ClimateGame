@@ -607,7 +607,7 @@ function resolveDay(day, plan) {
   const f1 = scoreFlood(day, o1);
   const o0 = resolveHomes(day, plan, 0);
   let wetAny = 0;
-  for (const h of day.homes) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
+  for (const h of day.zone) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
   const nature = natureOf(day.board, plan);
   const naturePoints = nature.mangroveBanks * POINTS_PER_MANGROVE_BANK;
   const [festa, most, every] = floodStarLines(f1);
@@ -619,7 +619,7 @@ function resolveDay(day, plan) {
     nature,
     starLines,
     stars: starLines.filter(Boolean).length,
-    homesDryAllDay: day.homes.length - wetAny,
+    homesDryAllDay: Math.max(0, day.homes.length - wetAny),
     homes: day.homes.length,
     festDry: !f1.festWet
   };

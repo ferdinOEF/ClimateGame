@@ -114,7 +114,7 @@ export function costTip(day: FestaDay, plan: Plan): Advice | null {
   const homes = (n: number) => `${n} ${n === 1 ? "home" : "homes"}`;
   const tips: { weight: number; advice: Advice }[] = [];
   if (pushed > 0) {
-    tips.push({ weight: pushed, advice: { line: `Your walls held, but pushed water onto ${homes(pushed)} across the creek. Try a khazan to soak it up.`, rule: RULE_LINES.wall } });
+    tips.push({ weight: pushed, advice: { line: `Your walls held, but pushed water onto ${homes(pushed)}. Try a khazan to soak it up.`, rule: RULE_LINES.wall } });
   }
   if (b.cut > 0) {
     const reached = cutHomes > 0 ? `, and the water reached ${homes(cutHomes)} more` : "";
@@ -132,5 +132,5 @@ export function costTip(day: FestaDay, plan: Plan): Advice | null {
 }
 
 /** Section 44.8: the tip when nothing cost much. */
-export const PRAISE_MIX: Advice = { line: "A good mix! Each defence did its own job, and the creek kept its life.", rule: "In this game mangrove banks hold the most life, bare mud some, and a walled bank little." };
-const NATURE_RULE = PRAISE_MIX.rule;
+export const PRAISE_MIX: Advice = { line: "A good mix! Each defense did its own job, and the creek kept its life.", rule: "In this game mangrove banks hold the most life, bare mud some, and a walled bank little." };
+export const NATURE_RULE = PRAISE_MIX.rule;

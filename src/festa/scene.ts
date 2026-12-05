@@ -898,6 +898,7 @@ export class FestaScene {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
         (m.material as THREE.Material | undefined)?.dispose();
+        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
       });
       this.floodedMarks = null;
     }
@@ -1261,6 +1262,8 @@ export class FestaScene {
     if (!animate) return set(1);
     const start = performance.now();
     this.animations.push((now) => {
+      // the wall was taken away (or a new day) while the clumps fell: restoreMangroves has put them back
+      if (this.cut.get(tile) !== list) return false;
       const k = Math.min(1, Math.max(0, now - start) / 900);
       set(k);
       return k < 1;
@@ -1423,7 +1426,13 @@ export class FestaScene {
     const g = this.builds.get(tile);
     if (!g) return;
     this.scene.remove(g);
-    g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    const shared = new Set<THREE.Material>(this.mangroveMats ? [this.mangroveMats.crown, this.mangroveMats.root] : []);
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      for (const mat of ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? [])) if (!shared.has(mat)) mat.dispose();
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+    });
     this.builds.delete(tile);
     this.dirty = true;
   }

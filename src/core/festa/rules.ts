@@ -590,7 +590,7 @@ export interface DayResult {
   /** Section 44.7: the five star lines, in order (see floodStarLines), and how many are won. */
   starLines: boolean[];
   stars: number;
-  /** Homes dry through both floods, of every home. */
+  /** Homes at risk (day.homes) less every home in the zone that went under in either flood, pushed water included. */
   homesDryAllDay: number;
   homes: number;
   festDry: boolean;
@@ -601,8 +601,10 @@ export function resolveDay(day: FestaDay, plan: Plan): DayResult {
   const o1 = resolveHomes(day, plan, 1);
   const f1 = scoreFlood(day, o1);
   const o0 = resolveHomes(day, plan, 0);
+  // every home in the zone that went under in either flood, a home a wall pushed water onto included (Section 44 review):
+  // the cards' "every home stayed dry" agrees with the star lines and the red marks
   let wetAny = 0;
-  for (const h of day.homes) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
+  for (const h of day.zone) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
   const nature = natureOf(day.board, plan);
   const naturePoints = nature.mangroveBanks * POINTS_PER_MANGROVE_BANK;
   const [festa, most, every] = floodStarLines(f1);
@@ -614,7 +616,7 @@ export function resolveDay(day: FestaDay, plan: Plan): DayResult {
     nature,
     starLines,
     stars: starLines.filter(Boolean).length,
-    homesDryAllDay: day.homes.length - wetAny,
+    homesDryAllDay: Math.max(0, day.homes.length - wetAny),
     homes: day.homes.length,
     festDry: !f1.festWet
   };

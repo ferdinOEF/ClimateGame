@@ -4,6 +4,7 @@ import { WALL } from "@core/festa/board";
 import { PUSH_SHARE, creekPlaces, dropField, previewBuild, pushSources, pushedHomes, resolveDay, resolveFlood, resolveHomes, scoreFlood } from "@core/festa/rules";
 import { postFestaBoard, type FestaCtx } from "../../server/festa/handlers";
 import { memoryDb } from "../helpers/memoryDb";
+import saved from "../../docs/qa/section42/best_plan.json";
 
 /** Section 44.6 (owner decision, a game rule): a wall holds the water back, but the water has to go somewhere. */
 const { board, day } = loadFestaDay();
@@ -107,5 +108,20 @@ describe("Section 44.6: walls push the water", () => {
     const res = await postFestaBoard(ctx, { runId: "00000044-0000-4000-8000-000000000044", name: "Walls", builds: plan });
     expect(res.status).toBe(200);
     expect(res.body.points).toBe(resolveDay(day, plan).points);
+  });
+});
+
+describe("Section 44 review: a home flooded only by a wall's push counts as lost on the cards", () => {
+  it("homesDryAllDay takes off every home in the zone wet in either flood, pushed homes included", () => {
+    const { day } = loadFestaDay();
+    for (const plan of [[743 + WALL], [743 + WALL, 796 + WALL], (saved as { plan: number[] }).plan]) {
+      const r = resolveDay(day, plan);
+      const o0 = resolveHomes(day, plan, 0);
+      const o1 = resolveHomes(day, plan, 1);
+      const wet = day.zone.filter((h) => o0.wetBuildings.has(h) || o1.wetBuildings.has(h)).length;
+      expect(r.homesDryAllDay).toBe(Math.max(0, day.homes.length - wet));
+      // "every home stayed dry" only when no home went under at all
+      if (r.homesDryAllDay === r.homes) expect(r.floods[0].flooded + r.floods[1].flooded).toBe(0);
+    }
   });
 });

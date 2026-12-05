@@ -134,7 +134,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
 export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind, drop = 0, dried = Math.max(0, homes), wetted = 0): string {
   // Section 44.6: a build that floods homes says so before the player commits
   if (wetted > 0) {
-    const toward = `pushes water toward ${wetted} ${wetted === 1 ? "home" : "homes"} across the creek.`;
+    const toward = `pushes water toward ${wetted} ${wetted === 1 ? "home" : "homes"}.`;
     return dried > 0 ? `Keeps ${dried} ${dried === 1 ? "home" : "homes"} dry here, but ${toward}` : `Keeps no homes dry here, and ${toward}`;
   }
   const h = `${homes} ${homes === 1 ? "home" : "homes"}`;
@@ -243,7 +243,7 @@ export const starsLabel = (n: number) => `${n} of 5 stars`;
 /** Section 44.7: nature on the creek (crabs, mudskippers, fish and birds on the playable banks). */
 export const NATURE = "Nature on the creek";
 export const naturePercent = (p: number) => `${Math.round(p)}%`;
-export const NATURE_RULE = "In this game mangrove banks hold the most life, bare mud some, and a walled bank little.";
+export { NATURE_RULE } from "@core/festa/advice";
 export const MANGROVE_FACT = "Real mangroves still line long stretches of the Ourem creek, right beside this plaza. Go and see them!";
 export const TRY_NEXT = "Try this next time";
 export const FOUR_QUESTIONS = "Four quick questions";

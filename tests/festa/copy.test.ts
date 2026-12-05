@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as T from "../../src/festa/copy";
 import { QUESTIONS as PANJIM_QUESTIONS } from "../../src/core/lastCard";
-import { RULE_LINES, tryNext, placeName } from "../../src/core/festa/advice";
+import { RULE_LINES, tryNext, placeName, PRAISE_MIX, costTip } from "../../src/core/festa/advice";
 import { loadFestaDay } from "../../tools/festa/loadBoard";
 
 /**
@@ -31,6 +31,11 @@ function lines(): string[] {
   const byKind = (k: string) => b.tiles.map((t, i) => (t.action === k ? i : -1)).filter((i) => i >= 0);
   for (const plan of [[], byKind("mangrove").slice(0, 15), byKind("khazan").slice(0, 15), byKind("desilt").slice(0, 15), [...byKind("mangrove").slice(0, 5), ...byKind("desilt").slice(0, 10)]]) walk(tryNext(b, plan));
   for (const k of ["mangrove", "khazan", "desilt"]) walk(byKind(k).slice(0, 40).map((t) => placeName(b, t)));
+  // Section 44.8: the last card's praise and its cost tips (walls that push water, cut mangroves, silt back, nature down)
+  walk(PRAISE_MIX);
+  const WALL = 1 << 16;
+  const banks = b.tiles.map((t, i) => (t.actions.includes("wall") ? i : -1)).filter((i) => i >= 0);
+  for (const plan of [[743 + WALL], [b.standing[0] + WALL], banks.slice(0, 15).map((t) => t + WALL), byKind("desilt").slice(0, 3)]) walk(costTip(day, plan));
   return out;
 }
 
