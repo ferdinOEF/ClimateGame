@@ -226,6 +226,8 @@ export class FestaApp {
     const r = this.root.getBoundingClientRect();
     this.zoom = Math.min(2, Math.max(1, Math.min(r.width / 1366, r.height / 768)));
     this.root.style.setProperty("--fs-zoom", this.zoom.toFixed(3));
+    // the compact card rules (festa.css, fs-short) go by the height the zoomed UI has: below 800 UI pixels
+    this.root.classList.toggle("fs-short", r.height / this.zoom < 800);
   }
 
   private listen(): void {

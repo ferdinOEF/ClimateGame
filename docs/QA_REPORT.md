@@ -3643,6 +3643,16 @@ replayed on that board. Fixed: the bundle carries `bankTop` and `mangroveStandin
 now replays the best plan on the bundle's own day and on the game's and requires the same points, stars and homes
 (it failed on the old bundle). Only test tags were posted on previews; production does not have Section 44.
 
+### Found at 1920: the won last card was cut off (MAJOR, fixed)
+
+On the preview at 1920x1080 the won day's last card (with the mangrove fact) ran past the window: the two buttons
+were below the edge (`best_last_1920x1080.png`). The UI is zoomed (1.4 at 1920x1080), so the card has the room of a
+768 px window, but the compact card rules keyed on the real height (`max-height: 800px`) and never applied. Now they
+key on the height over the zoom (`fs-short`, set in `fitZoom`), so 1366x768, 1920x1080 and 2560x1440 all get them:
+`best_last_fitted_1920x1080.png`, `stars_flood_fitted_1920x1080.png`, `stars_last_fitted_1920x1080.png` (dev
+server, real clicks, zero console errors); 1366x768 unchanged. The best plan on the preview after the server fix:
+1,350 points stored at both sizes (`FestaDoPovo26_Test`), zero console errors.
+
 ### Reviewer findings
 
 Fixed (2edb39f): MAJOR, a home flooded only by a wall's push was missing from the cards' day count (so "every home

@@ -1220,74 +1220,74 @@ html.festa-page body {
   cursor: none !important;
 }
 
-/* smaller screens (desktop first; these keep the cards on screen at 1280x600 and 1366x768) */
-@media (max-height: 800px) {
-  /* Section 44.8: the bank card (two choices, each with its two lines) fits a 768 px window */
-  .festa .fs-build-two {
-    gap: 8px;
-    padding: 14px 16px 14px;
-  }
-  .festa .fs-build-two .fs-choice + .fs-choice {
-    padding-top: 8px;
-  }
-  .festa .fs-build-two .fs-option small {
-    display: none;
-  }
-  .festa .fs-build-two .fs-option {
-    padding: 6px 12px;
-  }
-  .festa .fs-build-two .fs-preview {
-    font-size: 15px;
-  }
-  .festa .fs-build-two .fs-btn {
-    min-height: 44px;
-    padding: 8px 20px;
-  }
-  .festa .fs-star-lines li {
-    font-size: 14px;
-  }
-  .festa .fs-star-lines {
-    gap: 1px;
-  }
-  .festa .fs-result-body {
-    gap: 8px;
-    padding: 14px 22px 16px;
-  }
-  .festa .fs-start-main {
-    padding: 28px 32px;
-    gap: 6px;
-  }
-  .festa .fs-goal {
-    font-size: 20px;
-  }
-  .festa .fm-maya-frame {
-    width: 120px;
-    height: 148px;
-  }
-  .festa .fm-maya-bubble {
-    font-size: 16px;
-    padding: 10px 16px;
-  }
-  .festa .fs-hud-action {
-    font-size: 26px;
-  }
-  .festa .fs-last {
-    padding: 22px 24px 18px;
-    gap: 10px;
-    top: 24px;
-  }
-  .festa .fs-last .fs-h1 {
-    font-size: 34px;
-  }
-  .festa .fs-result {
-    top: 24px;
-  }
-  .festa .fs-nothing {
-    top: 24px;
-  }
-  .festa .fs-actions {
-    padding: 24px 32px;
-  }
+/* smaller screens (desktop first; these keep the cards on screen at 1280x600 and 1366x768). Section 44 QA: on the
+   window's height in UI pixels (the height over --fs-zoom), so the cards fit at 1920x1080 and 2560x1440 too, where
+   the zoomed UI has the room of a 768 px window; fs-short is set by FestaApp.fitZoom */
+/* Section 44.8: the bank card (two choices, each with its two lines) fits a 768 px window */
+.festa.fs-short .fs-build-two {
+  gap: 8px;
+  padding: 14px 16px 14px;
+}
+.festa.fs-short .fs-build-two .fs-choice + .fs-choice {
+  padding-top: 8px;
+}
+.festa.fs-short .fs-build-two .fs-option small {
+  display: none;
+}
+.festa.fs-short .fs-build-two .fs-option {
+  padding: 6px 12px;
+}
+.festa.fs-short .fs-build-two .fs-preview {
+  font-size: 15px;
+}
+.festa.fs-short .fs-build-two .fs-btn {
+  min-height: 44px;
+  padding: 8px 20px;
+}
+.festa.fs-short .fs-star-lines li {
+  font-size: 14px;
+}
+.festa.fs-short .fs-star-lines {
+  gap: 1px;
+}
+.festa.fs-short .fs-result-body {
+  gap: 8px;
+  padding: 14px 22px 16px;
+}
+.festa.fs-short .fs-start-main {
+  padding: 28px 32px;
+  gap: 6px;
+}
+.festa.fs-short .fs-goal {
+  font-size: 20px;
+}
+.festa.fs-short .fm-maya-frame {
+  width: 120px;
+  height: 148px;
+}
+.festa.fs-short .fm-maya-bubble {
+  font-size: 16px;
+  padding: 10px 16px;
+}
+.festa.fs-short .fs-hud-action {
+  font-size: 26px;
+}
+.festa.fs-short .fs-last {
+  padding: 22px 24px 18px;
+  gap: 10px;
+  top: 24px;
+}
+.festa.fs-short .fs-last .fs-h1 {
+  font-size: 34px;
+}
+.festa.fs-short .fs-result {
+  top: 24px;
+}
+.festa.fs-short .fs-nothing {
+  top: 24px;
+}
+.festa.fs-short .fs-actions {
+  padding: 24px 32px;
 }
 @media (max-width: 980px) {
   .festa .fs-start {
