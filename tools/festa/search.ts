@@ -9,7 +9,7 @@
  */
 import { ACTION_KINDS, WALL, buildKind, buildOf, buildTile, type ActionKind } from "../../src/core/festa/board";
 import { HOME_WET_DEPTH, FEST_WET_SHARE } from "../../src/core/festa/flood";
-import { ACTIONS, EFFECTS, FLOOD_AFTER, HAZARDS, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, creekPlaces, giveAt, pushAt, pushSources, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
+import { ACTIONS, EFFECTS, FLOOD_AFTER, HAZARDS, NATURE_LIFE, POINTS_FESTA_DRY, POINTS_PER_MANGROVE_BANK, POINTS_PER_HOME, SILT_BACK_AFTER, STAR_HOMES_SHARE, creekPlaces, giveAt, pushAt, pushSources, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
 
 interface Target {
   flood: FloodIndex;
@@ -41,6 +41,8 @@ export interface SearchSpace {
    * the mangrove drop they all give with nothing built (the base the targets' depths already include).
    */
   standing: Map<number, { cells: Int32Array; a: Float32Array }>;
+  /** Section 44.7: the playable banks, for nature on the creek. */
+  banks: number[];
   baseMangrove: [Float32Array, Float32Array];
   /** Section 44.6: each search cell's board cell, centre and place along the creek (for the walls' push). */
   cellOf: Int32Array;
@@ -161,7 +163,7 @@ export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace
   const cellX = Float32Array.from(cellList, (c) => (c % board.W) * board.PX);
   const cellZ = Float32Array.from(cellList, (c) => Math.floor(c / board.W) * board.PZ);
   const cellS = Float32Array.from(cellList, (c) => along[c]);
-  return { day, candidates, give, targets, cellCount: cellList.length, standing, baseMangrove, cellOf, cellX, cellZ, cellS, pushCache: new Map() };
+  return { day, candidates, give, targets, cellCount: cellList.length, standing, banks: day.board.tiles.flatMap((t, i) => (t.playable && t.type === "bank" ? [i] : [])), baseMangrove, cellOf, cellX, cellZ, cellS, pushCache: new Map() };
 }
 
 /** Section 44.6: the walls' push for a plan in a flood, by search cell (the game's own pushSources and pushAt). */
@@ -225,15 +227,22 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
   let shaping = 0;
   const dry: [number, number] = [0, 0];
   const festDry: [boolean, boolean] = [false, false];
+  // Section 44.7: the stars a flood's homes win (every home dry in either flood; 85% in the big flood)
+  const homes: [number, number] = [0, 0];
+  const guardsWet: [number, number] = [0, 0];
   for (const t of space.targets) {
     const d = drops[t.flood];
     if (t.guard) {
       // water over the margin, summed: past the budget the home floods (the search wants none of that)
       let over = 0;
       for (let k = 0; k < t.cells.length; k++) over += Math.max(0, -d[t.cells[k]] - t.need[k]);
-      if (over > t.budget) shaping -= POINTS_PER_HOME * 2;
+      if (over > t.budget) {
+        shaping -= POINTS_PER_HOME * 2;
+        guardsWet[t.flood]++;
+      }
       continue;
     }
+    if (!t.allowWet) homes[t.flood]++;
     let wet = 0;
     let worst = 1;
     let progress = 0;
@@ -259,8 +268,32 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
       shaping += t.allowWet ? (Math.max(t.weight, 30) * 0.5 * progress) / t.cells.length : t.weight * 0.5 * Math.max(0, worst);
     }
   }
+  // Section 44.7: nature on the creek. 10 points a mangrove bank; star 5 wants the banks' life at least what it was, so
+  // every unit of life short of that costs the search about a star's worth.
+  let life = 0;
+  let base = 0;
+  let mangroveBanks = 0;
+  for (const tile of space.banks) {
+    const standing = space.day.board.tiles[tile].standing;
+    const was = standing ? "mangrove" : "mud";
+    let state: keyof typeof NATURE_LIFE = was;
+    for (const b of plan) if (b >= 0 && buildTile(b) === tile) state = b >= WALL ? "wall" : "mangrove";
+    life += NATURE_LIFE[state];
+    base += NATURE_LIFE[was];
+    if (state === "mangrove") mangroveBanks++;
+  }
+  points += mangroveBanks * POINTS_PER_MANGROVE_BANK;
+  for (const f of [0, 1] as FloodIndex[]) {
+    const lost = homes[f] - dry[f] + guardsWet[f];
+    if (lost === 0) shaping += NATURE_STAR;
+    if (f === 1 && lost <= homes[1] * (1 - STAR_HOMES_SHARE)) shaping += NATURE_STAR;
+  }
+  shaping += life >= base ? NATURE_STAR : -NATURE_STAR * 0.5 * (base - life);
   return { points, score: points + shaping, dry, festDry };
 }
+
+/** What a star is worth to the search. */
+const NATURE_STAR = 150;
 
 /** True when the plan already builds on c's tile (leaving out action `skip`, the one being replaced). */
 function taken(plan: readonly number[], c: number, skip = -1): boolean {

@@ -81,8 +81,20 @@ export const PUSH_END_GAP = 14;
 /** Points: 10 a home kept dry in each flood, 300 when the Festa ground stays dry in the second flood. */
 export const POINTS_PER_HOME = 10;
 export const POINTS_FESTA_DRY = 300;
-/** Stars for a flood at these shares of its at risk homes kept dry (1, 2, 3 stars). */
-export const STAR_SHARES = [0.3, 0.55, 0.85] as const;
+
+/**
+ * Section 44.7 (owner decision, a game rule): nature on the creek. Each playable bank holds life: most with mangroves
+ * (standing or planted), some as bare mud (crabs and mudskippers), little behind a wall. Nature on the creek is the
+ * playable banks' life now against their life with nothing built, as a percentage (100% with nothing built; planting
+ * takes it above 100%). Desilting and khazans leave it as it is.
+ */
+export const NATURE_LIFE = { mangrove: 4, mud: 2, wall: 1 } as const;
+/** Section 44.7: 10 points for each playable bank with mangroves at the end of the day. */
+export const POINTS_PER_MANGROVE_BANK = 10;
+/** Section 44.7: the third star, at least this share of the homes dry in the big flood. */
+export const STAR_HOMES_SHARE = 0.85;
+/** Section 44.7: five stars at most in a day. */
+export const STAR_COUNT = 5;
 
 /** A plan: the tile index (into scene.tiles) built at action 1, 2, 3... */
 export type Plan = readonly number[];
@@ -388,10 +400,65 @@ export interface FloodScore {
   points: number;
 }
 
-export function starsFor(kept: number, atRisk: number): number {
-  if (atRisk <= 0) return 3;
-  const share = kept / atRisk;
-  return STAR_SHARES.filter((s) => share >= s).length;
+/**
+ * Section 44.7: the five stars, each a line of its own. A flood's own stars: the high tide holds star 2; the big flood
+ * stars 1, 3 and 4. Star 5 (nature) is the day's.
+ *   1. The Festa stays dry in the big flood.
+ *   2. Every home dry at the high tide.
+ *   3. At least 85% of homes dry in the big flood.
+ *   4. Every home dry in the big flood.
+ *   5. Nature on the creek at 100% or more at the end of the day.
+ * "Homes dry" counts the at risk homes and any home the plan floods that was safe with nothing built.
+ */
+export function floodStarLines(s: { flood: FloodIndex; atRisk: number; flooded: number; festWet: boolean }): boolean[] {
+  if (s.flood === 0) return [s.flooded === 0];
+  return [!s.festWet, s.flooded <= s.atRisk * (1 - STAR_HOMES_SHARE) + 1e-9, s.flooded === 0];
+}
+
+/** What each playable bank is now: mangroves (standing and uncut, or planted), bare mud, or a wall. */
+export type BankState = "mangrove" | "mud" | "wall";
+
+export function bankStates(board: FestaBoard, plan: Plan): Map<number, BankState> {
+  const out = new Map<number, BankState>();
+  board.tiles.forEach((t, i) => {
+    if (t.playable && t.type === "bank") out.set(i, t.standing ? "mangrove" : "mud");
+  });
+  for (const b of plan) {
+    if (b < 0) continue;
+    const tile = buildTile(b);
+    if (!out.has(tile)) continue;
+    const kind = buildKind(board, b);
+    if (kind === "wall") out.set(tile, "wall");
+    else if (kind === "mangrove") out.set(tile, "mangrove");
+  }
+  return out;
+}
+
+export interface Nature {
+  /** Nature on the creek, as a percentage of its value with nothing built (100 with nothing built). */
+  percent: number;
+  life: number;
+  base: number;
+  /** Playable banks with mangroves. */
+  mangroveBanks: number;
+  /** Banks with standing mangroves that a wall cut down. */
+  cut: number;
+}
+
+export function natureOf(board: FestaBoard, plan: Plan): Nature {
+  const now = bankStates(board, plan);
+  const was = bankStates(board, []);
+  let life = 0;
+  let base = 0;
+  let mangroveBanks = 0;
+  let cut = 0;
+  for (const [tile, state] of now) {
+    life += NATURE_LIFE[state];
+    base += NATURE_LIFE[was.get(tile)!];
+    if (state === "mangrove") mangroveBanks++;
+    if (state === "wall" && board.tiles[tile].standing) cut++;
+  }
+  return { percent: base ? (100 * life) / base : 100, life, base, mangroveBanks, cut };
 }
 
 export function scoreFlood(day: FestaDay, outcome: FloodOutcome): FloodScore {
@@ -409,7 +476,7 @@ export function scoreFlood(day: FestaDay, outcome: FloodOutcome): FloodScore {
     kept,
     extra,
     festWet: outcome.festWet,
-    stars: starsFor(kept, risk.size),
+    stars: floodStarLines({ flood: outcome.flood, atRisk: risk.size, flooded, festWet: outcome.festWet }).filter(Boolean).length,
     points: kept * POINTS_PER_HOME + festPoints
   };
 }
@@ -512,7 +579,12 @@ export function dropNear(day: FestaDay, plan: Plan, build: number, flood: FloodI
 /** The whole day for a finished (or partly finished) plan: what the server stores and the last card shows. */
 export interface DayResult {
   floods: [FloodScore, FloodScore];
+  /** Homes, the Festa and nature (Section 44.7: 10 for each playable bank with mangroves at the end of the day). */
   points: number;
+  naturePoints: number;
+  nature: Nature;
+  /** Section 44.7: the five star lines, in order (see floodStarLines), and how many are won. */
+  starLines: boolean[];
   stars: number;
   /** Homes dry through both floods, of every home. */
   homesDryAllDay: number;
@@ -527,17 +599,24 @@ export function resolveDay(day: FestaDay, plan: Plan): DayResult {
   const o0 = resolveHomes(day, plan, 0);
   let wetAny = 0;
   for (const h of day.homes) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
+  const nature = natureOf(day.board, plan);
+  const naturePoints = nature.mangroveBanks * POINTS_PER_MANGROVE_BANK;
+  const [festa, most, every] = floodStarLines(f1);
+  const starLines = [festa, floodStarLines(f0)[0], most, every, nature.life >= nature.base];
   return {
     floods: [f0, f1],
-    points: f0.points + f1.points,
-    stars: f0.stars + f1.stars,
+    points: f0.points + f1.points + naturePoints,
+    naturePoints,
+    nature,
+    starLines,
+    stars: starLines.filter(Boolean).length,
     homesDryAllDay: day.homes.length - wetAny,
     homes: day.homes.length,
     festDry: !f1.festWet
   };
 }
 
-/** The most points a day can give: every at risk home dry in both floods and the Festa dry. */
+/** The most points homes and the Festa can give: every at risk home dry in both floods and the Festa dry (nature points come on top). */
 export function maxPoints(day: FestaDay): number {
   return (day.atRisk[0].size + day.atRisk[1].size) * POINTS_PER_HOME + POINTS_FESTA_DRY;
 }
@@ -597,4 +676,17 @@ export function cutCost(day: FestaDay, plan: Plan, flood: FloodIndex): { banks: 
   let homes = 0;
   for (const h of day.zone) if (all.wetBuildings.has(h) && !uncut.wetBuildings.has(h)) homes++;
   return { banks, homes, festa: all.festWet && !uncut.festWet };
+}
+
+/**
+ * Section 44.8: the desilted stretches whose silt had come back by this flood (desilted more than SILT_BACK_AFTER
+ * actions before it, so they count half).
+ */
+export function siltBack(board: FestaBoard, plan: Plan, flood: FloodIndex): number {
+  const floodAt = FLOOD_AFTER[flood];
+  let n = 0;
+  plan.forEach((b, i) => {
+    if (i + 1 <= floodAt && b >= 0 && buildKind(board, b) === "desilt" && floodAt - (i + 1) > SILT_BACK_AFTER) n++;
+  });
+  return n;
 }

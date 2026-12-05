@@ -14,7 +14,6 @@ import {
   nextFlood,
   resolveDay,
   resolveFlood,
-  starsFor,
   whatKeptWaterOut
 } from "@core/festa/rules";
 
@@ -183,23 +182,16 @@ describe("homes, the Festa, points and stars", () => {
     expect(resolveFlood(board, [], 1).festShare).toBeGreaterThan(0.1);
   });
 
-  it("10 points a home kept dry in each flood, 300 for a dry Festa in the second, never less for losses", () => {
+  it("10 points a home kept dry in each flood, 300 for a dry Festa in the second, 10 a mangrove bank, never less for losses", () => {
     const nothing = resolveDay(day, []);
-    expect(nothing.points).toBe(0);
-    expect(nothing.stars).toBe(0);
+    // Section 44.7: with nothing built, the standing mangrove banks earn their nature points and nature is at 100%
+    expect(nothing.points).toBe(board.standing.length * 10);
+    expect(nothing.stars).toBe(1);
+    expect(nothing.starLines).toEqual([false, false, false, false, true]);
     expect(maxPoints(day)).toBe((day.atRisk[0].size + day.atRisk[1].size) * POINTS_PER_HOME + POINTS_FESTA_DRY);
     const some = resolveDay(day, byAction("mangrove").slice(0, 15));
-    expect(some.points).toBe(some.floods[0].kept * 10 + some.floods[1].kept * 10 + (some.festDry ? 300 : 0));
+    expect(some.points).toBe(some.floods[0].kept * 10 + some.floods[1].kept * 10 + (some.festDry ? 300 : 0) + some.nature.mangroveBanks * 10);
     expect(some.points).toBeGreaterThanOrEqual(0);
-  });
-
-  it("stars at 30%, 55% and 85% of a flood's at risk homes kept dry", () => {
-    expect(starsFor(0, 100)).toBe(0);
-    expect(starsFor(29, 100)).toBe(0);
-    expect(starsFor(30, 100)).toBe(1);
-    expect(starsFor(55, 100)).toBe(2);
-    expect(starsFor(84, 100)).toBe(2);
-    expect(starsFor(85, 100)).toBe(3);
   });
 
   it("what kept the water out: a row for each kind the player built, none for the rest", () => {

@@ -48,7 +48,7 @@ describe("the Festa board's server", () => {
     const { day } = loadFestaDay();
     const a = await postFestaBoard(ctxFor(db), { runId: uuid(1), name: "Ana", builds: best, points: 99999 });
     expect(a.status).toBe(200);
-    expect(a.body.points).toBe(maxPoints(day));
+    expect(a.body.points).toBe(resolveDay(day, best).points);
     expect(a.body.rank).toBe(1);
     expect((await postFestaBoard(ctxFor(db), { runId: uuid(1), name: "Ana", builds: best })).status).toBe(409);
     const b = await postFestaBoard(ctxFor(db), { runId: uuid(2), name: "Ben", builds: worse });
@@ -57,7 +57,7 @@ describe("the Festa board's server", () => {
     // Ana again with fewer points: her better day stays.
     const a2 = await postFestaBoard(ctxFor(db), { runId: uuid(3), name: " ana ", builds: worse });
     expect(a2.body.kept).toBe(true);
-    expect(a2.body.points).toBe(maxPoints(day));
+    expect(a2.body.points).toBe(resolveDay(day, best).points);
     const unnamed = await postFestaBoard(ctxFor(db), { runId: uuid(4), name: "", builds: best });
     expect(unnamed.body.unnamed).toBe(true);
     const tagged = await postFestaBoard(ctxFor(db), { runId: uuid(5), name: "Tester", builds: best, tag: "FestTesters" });

@@ -32,7 +32,9 @@ describe("Section 42.2: the best Festa plan", () => {
     expect(r.floods[0].flooded).toBe(0);
     expect(r.floods[1].flooded).toBe(0);
     expect(r.festDry).toBe(true);
-    expect(r.points).toBe(maxPoints(day));
+    expect(r.floods[0].points + r.floods[1].points).toBe(maxPoints(day));
+    // Section 44.7: stars 1 to 4 (the homes and the Festa); star 5 (nature) waits for the balance step's new plan
+    expect(r.starLines.slice(0, 4)).toEqual([true, true, true, true]);
   });
 });
 

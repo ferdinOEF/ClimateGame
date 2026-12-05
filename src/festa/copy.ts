@@ -76,6 +76,9 @@ export interface ActionCopy {
   body: string;
   rule: string;
   short: string;
+  /** Section 44.8: what it does well, and its catch (game rules where they are game rules). */
+  good: string;
+  catch: string;
 }
 export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
   mangrove: {
@@ -85,7 +88,9 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     where: "On a creek bank",
     body: "Young mangroves on the mud slow the water before it reaches the street.",
     rule: "In this game they work at once. Real mangroves take years to grow.",
-    short: "On a creek bank. Roots slow the water down."
+    short: "On a creek bank. Roots slow the water down.",
+    good: "Slow the water and shelter crabs, fish and birds.",
+    catch: "Only where the bank is bare mud."
   },
   wall: {
     verb: "Build a wall",
@@ -94,7 +99,9 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     where: "On a creek bank",
     body: "A low wall of laterite blocks on the bank holds the creek back from the street right behind it.",
     rule: "In this game a wall holds the water back, but the water has to go somewhere: across the creek and along the bank. A khazan soaks the water up instead.",
-    short: "On a creek bank. Holds the water back behind it."
+    short: "On a creek bank. Holds the water back behind it.",
+    good: "The strongest, right behind it.",
+    catch: "Pushes water across and along the creek, and leaves less life on the bank."
   },
   khazan: {
     verb: "Build a khazan",
@@ -103,7 +110,9 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     where: "On khazan land",
     body: "An earth bund and a sluice gate let the field hold flood water off Patto.",
     rule: "In this game a khazan stores a set amount of water in each flood.",
-    short: "On khazan land. The field stores flood water."
+    short: "On khazan land. The field stores flood water.",
+    good: "Soaks up flood water.",
+    catch: "Far from the Festa, so each one helps less."
   },
   desilt: {
     verb: "Desilt the creek",
@@ -112,7 +121,9 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     where: "On the creek",
     body: "Clearing silt lets the creek drain faster, most of all in the second flood.",
     rule: "In this game silt builds back, so desilting early helps less later.",
-    short: "On the creek. Helps it drain. Silt builds back."
+    short: "On the creek. Helps it drain. Silt builds back.",
+    good: "Works at once: a deeper creek carries water away.",
+    catch: "The silt comes back."
   }
 };
 /** The build card's preview line, from previewBuild. */
@@ -145,8 +156,13 @@ export const CUT_WARNING = "The mangroves here will be cut down. Nature on the c
 /** Section 44.5: the result card's cost box. */
 export const WHAT_COST = "What it cost";
 /** Section 44.6 */
-export const pushRow = (n: number) => `Walls pushed water onto ${n} ${n === 1 ? "home" : "homes"}.`;
-export const cutRow = (n: number) => `Cut mangroves: the water reached ${n} more ${n === 1 ? "home" : "homes"}.`;
+/** Section 44.8: the "What it cost" rows, each only when it applies. */
+export const siltRow = (n: number) => `Silt came back: ${n} ${n === 1 ? "stretch" : "stretches"}`;
+export const cutRow = (n: number) => `Mangroves cut: ${n}`;
+export const pushRow = (n: number) => `Walls pushed water onto: ${n} ${n === 1 ? "home" : "homes"}`;
+export const natureRow = (p: number) => `Nature on the creek: ${Math.round(p)}%`;
+export const GOOD = "Does well";
+export const CATCH = "The catch";
 /** The build card on a bank (Section 43.2): two choices, each one action. */
 export const CHOOSE = "Choose one. Each is one action.";
 
@@ -214,7 +230,20 @@ export const WET_TITLE = "The water reached the Festa.";
 export const wetLine = (kept: number, of: number) => ({ before: "The night flood covered the Festa ground. You kept ", strong: `${kept} of ${of} homes`, after: " dry." });
 export const POINTS = "Points";
 export const STARS = "Stars";
-export const starsOf = (n: number) => `${n} of 6`;
+export const starsOf = (n: number) => `${n} of 5`;
+/** Section 44.7: the five stars, one line each, in the order of floodStarLines (src/core/festa/rules.ts). */
+export const STAR_LINES = [
+  "The Festa stays dry in the big flood",
+  "Every home dry at the high tide",
+  "At least 85% of homes dry in the big flood",
+  "Every home dry in the big flood",
+  "Nature on the creek at 100% or more"
+] as const;
+export const starsLabel = (n: number) => `${n} of 5 stars`;
+/** Section 44.7: nature on the creek (crabs, mudskippers, fish and birds on the playable banks). */
+export const NATURE = "Nature on the creek";
+export const naturePercent = (p: number) => `${Math.round(p)}%`;
+export const NATURE_RULE = "In this game mangrove banks hold the most life, bare mud some, and a walled bank little.";
 export const MANGROVE_FACT = "Real mangroves still line long stretches of the Ourem creek, right beside this plaza. Go and see them!";
 export const TRY_NEXT = "Try this next time";
 export const FOUR_QUESTIONS = "Four quick questions";

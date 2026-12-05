@@ -159,7 +159,7 @@ export async function postFestaBoard(ctx: FestaCtx, body: Record<string, unknown
   if ((await ctx.sql.query("SELECT id FROM runs WHERE id = $1", [runId])).length > 0) return fail(409, "already posted");
   await ctx.sql.query(
     "INSERT INTO runs (id, finished, points, stars, builds, ended_at, tag) VALUES ($1, true, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
-    [runId, result.points, [result.floods[0].stars, result.floods[1].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
+    [runId, result.points, [result.floods[0].stars, result.stars - result.floods[0].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
   );
   const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag = $2 RETURNING id", [runId, festaTag]);
   if (claimed.length === 0) return fail(409, "already posted");

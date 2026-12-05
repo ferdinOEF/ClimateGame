@@ -10,7 +10,7 @@ import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import { placeName, tryNext } from "@core/festa/advice";
-import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, pushedHomes, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene } from "./scene";
@@ -34,6 +34,10 @@ const ICON: Record<ActionKind, string> = {
   khazan: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18M5 16l2-6h10l2 6M9 10V7h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   desilt: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c3-2 6 2 9 0s6 2 9 0M6 13l8-8 3 3-8 8H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 };
+
+/** Section 44.7: the nature bar's leaf, and the percentage at its right end (100% sits at 100/130 of the bar). */
+const LEAF = `<svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15M5 19l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const NATURE_BAR_MAX = 130;
 
 function params(): URLSearchParams {
   const inHash = location.hash.includes("?") ? location.hash.slice(location.hash.indexOf("?")) : "";
@@ -542,6 +546,7 @@ export class FestaApp {
     this.screen = "play";
     this.clearLayer();
     this.plan = [];
+    this.natureShown = 100;
     this.runId = newRunId();
     this.answers = {};
     this.feedbackSent = false;
@@ -651,11 +656,35 @@ export class FestaApp {
       <div class="fs-hud-body"><div class="fs-steps" aria-hidden="true">${steps}</div>
       ${next === null || this.floodNow !== null ? "" : `<p class="fs-next">${esc(next === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
       ${flood === null ? "" : `<div class="fs-hud-boxes"><div class="fs-box"><span>${esc(T.HOMES_AT_RISK)}</span><b>${risk ? risk.homesAtRisk : 0}</b></div>
-      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? (this.floodNow !== null ? T.HUD_FLOODED : T.AT_RISK) : this.floodNow !== null ? T.HUD_DRY : T.SAFE)}</b></div></div>`}</div>`;
+      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? (this.floodNow !== null ? T.HUD_FLOODED : T.AT_RISK) : this.floodNow !== null ? T.HUD_DRY : T.SAFE)}</b></div></div>`}
+      ${this.natureBar(natureOf(this.day.board, this.plan).percent, this.natureShown)}</div>`;
     this.hud.querySelector(".fs-help")!.addEventListener("click", () => this.showActionsCard());
+    this.animateNature(this.hud, natureOf(this.day.board, this.plan).percent);
   }
 
   private pointsSoFar = 0;
+
+  /** Section 44.7: the nature bar's value as last drawn, so a change animates from it. */
+  private natureShown = 100;
+
+  /** Section 44.7: the leaf bar, "Nature on the creek", drawn at `from` (it then moves to its value: animateNature). */
+  private natureBar(percent: number, from = percent): string {
+    const w = (p: number) => `${(Math.min(1, p / NATURE_BAR_MAX) * 100).toFixed(1)}%`;
+    return `<div class="fs-nature" role="meter" aria-label="${esc(T.NATURE)}" aria-valuemin="0" aria-valuenow="${Math.round(percent)}"><span class="fs-nature-leaf" aria-hidden="true">${LEAF}</span><span class="fs-nature-name">${esc(T.NATURE)}</span><b class="fs-nature-pc">${esc(T.naturePercent(percent))}</b>
+      <span class="fs-nature-track" aria-hidden="true"><i class="fs-nature-fill" style="width:${w(from)}" data-to="${w(percent)}"></i><i class="fs-nature-mark" style="left:${w(100)}"></i></span></div>`;
+  }
+
+  /** Moves the bar to its value; a drop flashes. */
+  private animateNature(root: HTMLElement, percent: number): void {
+    const fill = root.querySelector<HTMLElement>(".fs-nature-fill");
+    if (!fill) return;
+    const dropped = percent < this.natureShown - 1e-6;
+    this.natureShown = percent;
+    requestAnimationFrame(() => {
+      fill.style.width = fill.dataset.to!;
+      if (dropped) root.querySelector(".fs-nature")?.classList.add("fs-nature-drop");
+    });
+  }
 
   private openBuildCard(tile: number): void {
     this.closeCard();
@@ -795,10 +824,15 @@ export class FestaApp {
     const nature = standingKept(this.day, this.plan, flood);
     const cut = cutCost(this.day, this.plan, flood);
     const pushed = pushedHomes(this.day, this.plan, flood);
-    const costs = [...(cut.banks ? [T.cutRow(cut.homes)] : []), ...(pushed.homes ? [T.pushRow(pushed.homes)] : [])];
+    const costs = [...(cut.banks ? [T.cutRow(cut.banks)] : []), ...(pushed.homes ? [T.pushRow(pushed.homes)] : [])];
     const kept = T.keptLine(s.kept, s.atRisk);
     const share = s.atRisk ? s.kept / s.atRisk : 1;
-    const stars = [0, 1, 2].map((i) => `<i class="fs-star ${i < s.stars ? "fs-star-on" : ""}"></i>`).join("");
+    // Section 44.7: the five stars, those won so far filled and the rest outlined, each with its line. After the high
+    // tide only star 2 is decided.
+    const decided = flood === 0 ? [false, true, false, false, false] : [true, true, true, true, true];
+    const won = day.starLines.map((w, i) => w && decided[i]);
+    const stars = T.STAR_LINES.map((line, i) => `<li class="${won[i] ? "fs-star-won" : ""}"><i class="fs-star ${won[i] ? "fs-star-on" : "fs-star-off"}" aria-hidden="true"></i><span>${esc(line)}</span></li>`).join("");
+    const wonCount = won.filter(Boolean).length;
     const left = ACTIONS - this.plan.length;
     this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.MAYA.close);
     this.maya.show(false);
@@ -808,7 +842,7 @@ export class FestaApp {
         <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
         <div class="fs-result-body">
           <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, s.flooded, s.atRisk))}</h2>
-          <div class="fs-stars" aria-label="${s.stars} of 3 stars">${stars}</div>
+          <ul class="fs-stars fs-star-lines" aria-label="${esc(T.starsLabel(wonCount))}">${stars}</ul>
           <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
           <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
           <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
@@ -898,6 +932,7 @@ export class FestaApp {
       <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
       <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
       <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div><span>${esc(T.STARS)}</span><b>${esc(T.starsOf(day.stars))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
+      ${this.natureBar(day.nature.percent)}
       ${
         won
           ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>`
@@ -986,7 +1021,7 @@ export class FestaApp {
     if (this.screen !== "board") return;
     const mine = this.name && p && !p.tagged ? p.rank : -1;
     const row = (r: FestaRow, you: boolean) =>
-      `<li class="fs-board-row ${you ? "fs-you" : ""}"><span class="fs-rank">${r.rank}</span><span class="fs-name">${you ? `${esc(T.YOU)} ` : ""}${esc(r.name)}</span><span class="fs-row-stars" aria-label="${r.stars} of 6 stars">${"★".repeat(Math.max(0, Math.min(6, r.stars)))}</span><span class="fs-pts">${fmt(r.points)}</span></li>`;
+      `<li class="fs-board-row ${you ? "fs-you" : ""}"><span class="fs-rank">${r.rank}</span><span class="fs-name">${you ? `${esc(T.YOU)} ` : ""}${esc(r.name)}</span><span class="fs-row-stars" aria-label="${esc(T.starsLabel(Math.max(0, Math.min(5, r.stars))))}">★ ${esc(T.starsOf(Math.max(0, Math.min(5, r.stars))))}</span><span class="fs-pts">${fmt(r.points)}</span></li>`;
     let list = "";
     if (!top) list = `<p class="fs-board-note">${esc(T.BOARD_OFFLINE)}</p>`;
     else if (!top.length) list = `<p class="fs-board-note">${esc(T.BOARD_EMPTY)}</p>`;

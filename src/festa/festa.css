@@ -832,6 +832,111 @@ html.festa-page body {
 .festa .fs-star-on {
   background: #f5b80b;
 }
+/* Section 44.7: five stars, each with its line; the ones not won are outlined */
+.festa .fs-star-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.festa .fs-star-lines li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  color: var(--fs-ink-2);
+}
+.festa .fs-star-lines li.fs-star-won {
+  color: var(--fs-ink);
+  font-weight: 700;
+}
+.festa .fs-star-lines .fs-star {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.festa .fs-star-off {
+  background: #b9b39f;
+  position: relative;
+}
+.festa .fs-star-off::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  clip-path: inherit;
+  background: #fff;
+}
+/* Section 44.7: the leaf bar, nature on the creek */
+.festa .fs-nature {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+  margin-top: 10px;
+  background: var(--fs-jade-soft);
+  color: #0f6d53;
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+.festa .fs-nature-leaf svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.festa .fs-nature-name {
+  font-size: 14px;
+}
+.festa .fs-nature-pc {
+  font-size: 20px;
+  color: var(--fs-jade);
+}
+.festa .fs-nature-track {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: #fff;
+  overflow: hidden;
+}
+.festa .fs-nature-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--fs-jade);
+  border-radius: 5px;
+  transition: width 0.9s ease;
+}
+.festa .fs-nature-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #0f6d53;
+}
+.festa .fs-nature-drop {
+  animation: fs-nature-drop 0.9s ease 2;
+}
+.festa .fs-nature-drop .fs-nature-fill {
+  background: var(--fs-pink);
+}
+@keyframes fs-nature-drop {
+  0%,
+  100% {
+    background: var(--fs-jade-soft);
+  }
+  50% {
+    background: var(--fs-pink-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .festa .fs-nature-fill {
+    transition: none;
+  }
+  .festa .fs-nature-drop {
+    animation: none;
+  }
+}
 .festa .fs-kept {
   font-size: 18px;
   font-weight: 600;

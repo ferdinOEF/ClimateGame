@@ -367,7 +367,9 @@ var PUSH_NEAR_CREEK = 160;
 var PUSH_END_GAP = 14;
 var POINTS_PER_HOME = 10;
 var POINTS_FESTA_DRY = 300;
-var STAR_SHARES = [0.3, 0.55, 0.85];
+var NATURE_LIFE = { mangrove: 4, mud: 2, wall: 1 };
+var POINTS_PER_MANGROVE_BANK = 10;
+var STAR_HOMES_SHARE = 0.85;
 function cannotBuild(board, plan, build) {
   if (!buildKind(board, build)) return "notBuildable";
   const tile = buildTile(build);
@@ -539,10 +541,39 @@ function prepareDay(board) {
     base
   };
 }
-function starsFor(kept, atRisk) {
-  if (atRisk <= 0) return 3;
-  const share = kept / atRisk;
-  return STAR_SHARES.filter((s) => share >= s).length;
+function floodStarLines(s) {
+  if (s.flood === 0) return [s.flooded === 0];
+  return [!s.festWet, s.flooded <= s.atRisk * (1 - STAR_HOMES_SHARE) + 1e-9, s.flooded === 0];
+}
+function bankStates(board, plan) {
+  const out = /* @__PURE__ */ new Map();
+  board.tiles.forEach((t, i) => {
+    if (t.playable && t.type === "bank") out.set(i, t.standing ? "mangrove" : "mud");
+  });
+  for (const b of plan) {
+    if (b < 0) continue;
+    const tile = buildTile(b);
+    if (!out.has(tile)) continue;
+    const kind = buildKind(board, b);
+    if (kind === "wall") out.set(tile, "wall");
+    else if (kind === "mangrove") out.set(tile, "mangrove");
+  }
+  return out;
+}
+function natureOf(board, plan) {
+  const now = bankStates(board, plan);
+  const was = bankStates(board, []);
+  let life = 0;
+  let base = 0;
+  let mangroveBanks = 0;
+  let cut = 0;
+  for (const [tile, state] of now) {
+    life += NATURE_LIFE[state];
+    base += NATURE_LIFE[was.get(tile)];
+    if (state === "mangrove") mangroveBanks++;
+    if (state === "wall" && board.tiles[tile].standing) cut++;
+  }
+  return { percent: base ? 100 * life / base : 100, life, base, mangroveBanks, cut };
 }
 function scoreFlood(day, outcome) {
   const risk = day.atRisk[outcome.flood];
@@ -559,7 +590,7 @@ function scoreFlood(day, outcome) {
     kept,
     extra,
     festWet: outcome.festWet,
-    stars: starsFor(kept, risk.size),
+    stars: floodStarLines({ flood: outcome.flood, atRisk: risk.size, flooded, festWet: outcome.festWet }).filter(Boolean).length,
     points: kept * POINTS_PER_HOME + festPoints
   };
 }
@@ -573,10 +604,17 @@ function resolveDay(day, plan) {
   const o0 = resolveHomes(day, plan, 0);
   let wetAny = 0;
   for (const h of day.homes) if (o0.wetBuildings.has(h) || o1.wetBuildings.has(h)) wetAny++;
+  const nature = natureOf(day.board, plan);
+  const naturePoints = nature.mangroveBanks * POINTS_PER_MANGROVE_BANK;
+  const [festa, most, every] = floodStarLines(f1);
+  const starLines = [festa, floodStarLines(f0)[0], most, every, nature.life >= nature.base];
   return {
     floods: [f0, f1],
-    points: f0.points + f1.points,
-    stars: f0.stars + f1.stars,
+    points: f0.points + f1.points + naturePoints,
+    naturePoints,
+    nature,
+    starLines,
+    stars: starLines.filter(Boolean).length,
     homesDryAllDay: day.homes.length - wetAny,
     homes: day.homes.length,
     festDry: !f1.festWet
@@ -1138,7 +1176,7 @@ async function postFestaBoard(ctx, body) {
   if ((await ctx.sql.query("SELECT id FROM runs WHERE id = $1", [runId])).length > 0) return fail(409, "already posted");
   await ctx.sql.query(
     "INSERT INTO runs (id, finished, points, stars, builds, ended_at, tag) VALUES ($1, true, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
-    [runId, result.points, [result.floods[0].stars, result.floods[1].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
+    [runId, result.points, [result.floods[0].stars, result.stars - result.floods[0].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
   );
   const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag = $2 RETURNING id", [runId, festaTag]);
   if (claimed.length === 0) return fail(409, "already posted");
