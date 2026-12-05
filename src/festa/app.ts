@@ -195,7 +195,7 @@ export class FestaApp {
     for (const f of [0, 1] as FloodIndex[]) {
       const base = this.day.base[f];
       s.setFlood(base.depth, 1);
-      s.setCrowd(base.festWet ? base.depth : null);
+      s.setCrowd(base.festWet ? base.depth : null, base.festWet);
       this.nothingPictures[f] = s.snapshot(720);
     }
     s.setFlood(null);
@@ -816,6 +816,8 @@ export class FestaApp {
     const leave = outcome.festWet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(outcome.depth, 2000).then(done), 1300)) : Promise.resolve();
     await Promise.all([rise, leave]);
     if (outcome.festWet) this.scene.setVenueWater(outcome.depth);
+    // Section 44.9: the homes this flood reached, marked
+    this.scene.markFlooded(this.day.zone.filter((h) => outcome.wetBuildings.has(h)));
     const day = resolveDay(this.day, this.plan);
     this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
     this.floodNow = null;
@@ -848,14 +850,15 @@ export class FestaApp {
     const stars = T.STAR_LINES.map((line, i) => `<li class="${won[i] ? "fs-star-won" : ""}"><i class="fs-star ${won[i] ? "fs-star-on" : "fs-star-off"}" aria-hidden="true"></i><span>${esc(line)}</span></li>`).join("");
     const wonCount = won.filter(Boolean).length;
     const left = ACTIONS - this.plan.length;
-    this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.MAYA.close);
+    // Section 44.9: after the big flood, "So close" only when it was close (the day's count, as the last card)
+    this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.closeOrLost(day.homesDryAllDay, day.homes));
     this.maya.show(false);
     this.hud.hidden = true;
     this.layer.innerHTML = `<figure class="fs-card fs-nothing"><img alt="" src="${this.nothingPictures[flood]}"><figcaption><strong>${esc(T.NOTHING_BUILT)}</strong> ${esc(flood === 0 ? T.nothingTide(this.day.festWetBase[0]) : T.NOTHING_FLOOD)}</figcaption></figure>
       <section class="fs-card fs-result fs-result-${flood}${costs.length ? " fs-result-wide" : ""}" role="dialog" aria-labelledby="fs-result-title">
         <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
         <div class="fs-result-body">
-          <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, s.flooded, s.atRisk))}</h2>
+          <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, day.homes - day.homesDryAllDay, day.homes))}</h2>
           <ul class="fs-stars fs-star-lines" aria-label="${esc(T.starsLabel(wonCount))}">${stars}</ul>
           <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
           <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
@@ -894,7 +897,7 @@ export class FestaApp {
     this.scene.view("game");
     this.hud.hidden = false;
     this.maya.show(true);
-    this.maya.say("greet", T.MAYA.greet);
+    this.maya.say("greet", T.MAYA.afterTide);
     this.renderHud();
   }
 
@@ -914,10 +917,12 @@ export class FestaApp {
     const day = resolveDay(this.day, this.plan);
     this.scene.view("fest");
     if (!day.festDry) {
-      const depth = resolveFlood(this.day.board, this.plan, 1).depth;
+      const o = resolveFlood(this.day.board, this.plan, 1, this.day.zone);
+      const depth = o.depth;
       this.scene.setFlood(depth, 1);
-      this.scene.setCrowd(depth);
+      this.scene.setCrowd(depth, true);
       this.scene.setVenueWater(depth);
+      this.scene.markFlooded(this.day.zone.filter((h) => o.wetBuildings.has(h)));
     } else {
       this.scene.setFlood(null);
       this.scene.setCrowd(null);
@@ -926,7 +931,7 @@ export class FestaApp {
     this.maya.place("right");
     // Section 43.3: the whole good news only when the Festa and at least 85% of the homes stayed dry.
     const won = day.festDry && T.lastTitle(true, day.homesDryAllDay, day.homes) === T.DRY_TITLE;
-    this.maya.say(won ? "happy" : "greet", won ? T.MAYA.happyDry : T.MAYA.close);
+    this.maya.say(won ? "happy" : "greet", won ? T.MAYA.happyDry : T.closeOrLost(day.homesDryAllDay, day.homes));
     if (!this.dayPost || this.dayPost.runId !== this.runId) {
       const runId = this.runId;
       const reply = postFestaDay(runId, this.name, [...this.plan], this.test);

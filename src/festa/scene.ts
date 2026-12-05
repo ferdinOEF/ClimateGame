@@ -31,6 +31,8 @@ const GAME_DISTANCE = 660;
 /** Section 43.8: the outline colours of free buildable tiles, by the action there. */
 const OUTLINE = { creek: "#3d8ff0", bank: "#18c79a", khazan: "#ffd23f" } as const;
 const HR = TILE_RADIUS;
+/** Section 44.9: ground below this (metres) by the creek is mud bank; flood water over it draws muddy teal. */
+const MUD_TOP = 1.0;
 /** Section 44.4: a planted bank's clumps stand on ground between these heights (metres): the mud and the water's edge. */
 const PLANT_LOW = -1.2;
 const PLANT_HIGH = 1.0;
@@ -726,12 +728,14 @@ export class FestaScene {
    * The Festa crowd and the people on the promenade. `wet` (a depth field) clears everyone standing in more than 5 cm
    * of water: a flooded Festa has no crowd. Null puts everyone back.
    */
-  setCrowd(wet: Float32Array | null): void {
+  setCrowd(wet: Float32Array | null, festaLost = false): void {
     type P = [number, number, number, string, number, number];
     const { W, H, PX, PZ } = this.data;
     const all = (this.data as unknown as { people: P[] }).people.filter((_, i) => !this.lite || i % 2 === 0);
     const depthAt = (p: P) => (wet ? wet[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] : 0);
-    const people = all.filter((p) => depthAt(p) <= 0.05);
+    // Section 44.9: when the Festa is lost, no one dances on its ground, dry patches and all (the last card, any later view)
+    const onFesta = (p: P) => festaLost && this.inFesta(p[0], p[1]);
+    const people = all.filter((p) => depthAt(p) <= 0.05 && !onFesta(p));
     this.crowdLeave = null;
     if (this.crowd) {
       this.scene.remove(this.crowd);
@@ -804,7 +808,8 @@ export class FestaScene {
      * at the end of it; the rest stay. Resolves when they are gone.
      */
     this.crowdLeave = (depth: Float32Array, ms: number) => {
-      const leaving = people.map((p) => (depth[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] > 0.05 ? 1 : 0));
+      // Section 44.9: the Festa is lost, so everyone on its ground leaves, dry patches and all
+      const leaving = people.map((p) => (depth[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] > 0.05 || this.inFesta(p[0], p[1]) ? 1 : 0));
       const dirs = people.map((p) => {
         const [cx, cz] = this.nearestCreek(p[0], p[1]);
         const a = Math.atan2(p[0] - cx, p[1] - cz) + (Math.sin(p[2] * 9) * 0.5);
@@ -850,14 +855,16 @@ export class FestaScene {
   async leaveCrowd(depth: Float32Array, ms = 2000): Promise<void> {
     if (!this.crowdLeave) return;
     await this.crowdLeave(depth, ms);
-    this.setCrowd(depth);
+    this.setCrowd(depth, true);
   }
 
   /**
    * Section 43.3: still water over a flooded Festa ground mirrors the stage, the stalls and the lights (three's Reflector,
    * clipped to the venue; not in ?lite=1). `depth` null takes it away.
    */
-  setVenueWater(depth: Float32Array | null): void {
+  setVenueWater(_depth: Float32Array | null): void {
+    // Section 44.9: the mirror over a flooded Festa drew as a flat violet triangle cutting through a building. The
+    // plaza now shows the same flood water as the streets (setFlood), under the stalls and clear of the buildings.
     if (this.venueMirror) {
       this.scene.remove(this.venueMirror);
       this.venueMirror.geometry.dispose();
@@ -865,36 +872,69 @@ export class FestaScene {
       this.venueMirror = null;
     }
     this.dirty = true;
-    if (!depth || this.lite) return;
-    const { W, H, PX, PZ } = this.data;
-    const F = this.data.fest;
-    let sum = 0;
-    let n = 0;
-    const xs = F.tri.map((p) => p[0]);
-    const zs = F.tri.map((p) => p[1]);
-    for (let gz = Math.floor(Math.min(...zs) / PZ); gz <= Math.ceil(Math.max(...zs) / PZ); gz++)
-      for (let gx = Math.floor(Math.min(...xs) / PX); gx <= Math.ceil(Math.max(...xs) / PX); gx++) {
-        if (gx < 0 || gz < 0 || gx >= W || gz >= H) continue;
-        const d = depth[gz * W + gx];
-        if (d > 0.05) {
-          sum += this.heights[gz * W + gx] + d;
-          n++;
-        }
-      }
-    if (n < 10) return;
-    const levelM = sum / n;
-    const T0 = F.tri.map((p) => new THREE.Vector2(F.centre[0] + (p[0] - F.centre[0]) * 1.3 - F.centre[0], -(F.centre[1] + (p[1] - F.centre[1]) * 1.3 - F.centre[1])));
-    const geo = new THREE.ShapeGeometry(new THREE.Shape(T0));
-    const r = this.renderer.getPixelRatio();
-    const mirror = new Reflector(geo, { clipBias: 0.003, textureWidth: Math.round(this.host.clientWidth * r * 0.5), textureHeight: Math.round(this.host.clientHeight * r * 0.5), color: new THREE.Color("#7f9fc0") });
-    mirror.rotation.x = -Math.PI / 2;
-    mirror.position.set(F.centre[0], levelM * EX + 0.16, F.centre[1]);
-    mirror.renderOrder = 2;
-    this.venueMirror = mirror;
-    this.scene.add(mirror);
   }
 
   private venueMirror: Reflector | null = null;
+
+  /** Section 44.9: inside the Festa ground's triangle, grown by 30% about its centre (the stalls stand at its edge). */
+  private inFesta(x: number, z: number): boolean {
+    const F = this.data.fest;
+    const t = F.tri.map((p) => [F.centre[0] + (p[0] - F.centre[0]) * 1.3, F.centre[1] + (p[1] - F.centre[1]) * 1.3]);
+    const side = (a: number[], b: number[]) => (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    const s0 = side(t[0], t[1]);
+    const s1 = side(t[1], t[2]);
+    const s2 = side(t[2], t[0]);
+    return (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0);
+  }
+
+  /**
+   * Section 44.9: flooded homes show. Each home in `homes` gets a red outline at its base and a band of flood water
+   * round it, so a lost day looks lost. Null takes them away.
+   */
+  markFlooded(homes: readonly number[] | null): void {
+    if (this.floodedMarks) {
+      this.scene.remove(this.floodedMarks);
+      this.floodedMarks.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+      this.floodedMarks = null;
+    }
+    this.dirty = true;
+    if (!homes || !homes.length) return;
+    const group = new THREE.Group();
+    const ring = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: "#e0303f" }), homes.length * 4);
+    const water = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: "#3f8fbf", transparent: true, opacity: 0.75, roughness: 0.25 }), homes.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    let k = 0;
+    homes.forEach((h, i) => {
+      const fp = footprintOf(this.data.buildings[h]);
+      const y = Math.max(this.hAt(fp.x, fp.z), 0) * EX;
+      q.setFromAxisAngle(up, fp.rot);
+      water.setMatrixAt(i, m.compose(new THREE.Vector3(fp.x, y + 0.5, fp.z), q, new THREE.Vector3(fp.w + 3, 1.2, fp.d + 3)));
+      // the outline: four thin red bars round the base, just outside the walls
+      const hw = fp.w / 2 + 1.6;
+      const hd = fp.d / 2 + 1.6;
+      const bars: [number, number, number, number][] = [[0, hd, fp.w + 3.6, 0.9], [0, -hd, fp.w + 3.6, 0.9], [hw, 0, 0.9, fp.d + 3.6], [-hw, 0, 0.9, fp.d + 3.6]];
+      for (const [ox, oz, sx, sz] of bars) {
+        const c = Math.cos(fp.rot);
+        const sn = Math.sin(fp.rot);
+        const px = fp.x + ox * c + oz * sn;
+        const pz = fp.z - ox * sn + oz * c;
+        ring.setMatrixAt(k++, m.compose(new THREE.Vector3(px, y + 1.3, pz), q, new THREE.Vector3(sx, 0.5, sz)));
+      }
+    });
+    ring.instanceMatrix.needsUpdate = true;
+    water.instanceMatrix.needsUpdate = true;
+    group.add(water, ring);
+    this.floodedMarks = group;
+    this.scene.add(group);
+  }
+
+  private floodedMarks: THREE.Group | null = null;
 
   private buildBridge(): void {
     const deckM = new THREE.MeshStandardMaterial({ color: "#c9c6bf", roughness: 0.6 });
@@ -1556,7 +1596,10 @@ export class FestaScene {
    * line. `rise` (0 to 1) is how far up it has come. Null clears it.
    */
   setFlood(depth: Float32Array | null, rise = 1): void {
-    if (!depth) this.setVenueWater(null);
+    if (!depth) {
+      this.setVenueWater(null);
+      this.markFlooded(null);
+    }
     if (this.floodMesh) {
       this.scene.remove(this.floodMesh);
       this.floodMesh.geometry.dispose();
@@ -1589,6 +1632,8 @@ export class FestaScene {
     const mid = new THREE.Color("#5db3dc");
     const street = new THREE.Color("#8fcbe6");
     const edge = new THREE.Color("#e4f4f8");
+    const mudTeal = new THREE.Color("#4f8077");
+    const mudDeep = new THREE.Color("#2f6b6a");
     const cc = new THREE.Color();
     const shore = (i: number, j: number) => {
       const k = j * nx + i;
@@ -1601,6 +1646,8 @@ export class FestaScene {
         pos[k * 3] = i * st * PX;
         pos[k * 3 + 2] = j * st * PZ;
         if (hv[k] < -0.3) cc.copy(deep).lerp(channel, Math.min(1, d / 1.5));
+        // Section 44.9: over the mud banks (low ground by the creek) the flood is muddy teal, not pale like snow
+        else if (hv[k] < MUD_TOP) cc.copy(mudTeal).lerp(mudDeep, Math.min(1, d / 1.2));
         else if (wet[k] && shore(i, j)) cc.copy(edge);
         else cc.copy(street).lerp(mid, Math.min(1, d / 0.8));
         colr[k * 3] = cc.r;

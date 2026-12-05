@@ -122,8 +122,9 @@ export class CreekLife {
         "uniform float time, clarity; varying vec2 vUv; varying vec3 vW;" +
         "void main(){ float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x) * smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.8, vUv.y);" +
         " float sh = 0.5 + 0.5 * sin(vW.x * 0.35 + time * 1.3) * sin(vW.z * 0.31 - time * 1.1);" +
-        " vec3 col = mix(vec3(0.1, 0.72, 0.7), vec3(0.6, 0.95, 0.88), sh * 0.5);" +
-        " gl_FragColor = vec4(col, (0.62 + 0.14 * sh) * edge * clarity); }"
+        // Section 44.9: clearer, lighter water, not a bright cyan patch that reads as a selection
+        " vec3 col = mix(vec3(0.34, 0.6, 0.62), vec3(0.62, 0.8, 0.8), sh * 0.5);" +
+        " gl_FragColor = vec4(col, (0.3 + 0.08 * sh) * edge * clarity); }"
     });
     const film = new THREE.Mesh(this.ribbon(s0, s1, WIDTH + 6), mat);
     film.position.y = this.waterY + 0.08;

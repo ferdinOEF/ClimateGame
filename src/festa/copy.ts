@@ -282,8 +282,16 @@ export const MAYA = {
   warnFlood: "Here comes the big one: the tide, the river and the rain. One more action!",
   happyBuild: "Nice! That keeps more homes dry.",
   happyDry: "You did it! The Festa is dancing.",
-  close: "So close! Want another go?"
+  close: "So close! Want another go?",
+  /** Section 44.9: a day that was not close (fewer than 85% of homes dry, or the Festa lost with homes lost too). */
+  lost: "The creek won this time. Try building nearer the Festa!",
+  /** Section 44.9: after the high tide, back in the game. */
+  afterTide: "Ten actions left. The big flood comes after action 15!"
 } as const;
+/** Section 44.9: "So close" only when the player kept at least 85% of homes dry, or every home but lost the Festa. */
+export function closeOrLost(homesDry: number, homes: number): string {
+  return homes <= 0 || homesDry / homes >= DRY_HOMES_SHARE ? MAYA.close : MAYA.lost;
+}
 
 // The idle reset and the kiosk
 export const STILL_THERE = "Still there?";
