@@ -229,7 +229,6 @@ export class FestaApp {
       this.fitZoom();
       this.placeCard();
     });
-    this.scene.controls.addEventListener("start", () => this.scene.stopGlance());
     const canvas = this.scene.renderer.domElement;
     canvas.addEventListener("pointerdown", (e) => {
       this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
@@ -737,11 +736,8 @@ export class FestaApp {
     this.ageSilt();
     this.setHover(-1);
     const done = this.plan.length;
-    // Section 43.8: the camera eases to the new build and back (not when a flood starts now: its view takes over)
-    if (!(FLOOD_AFTER as readonly number[]).includes(done)) {
-      const bt = this.day.board.tiles[tile];
-      void this.scene.glanceAt(bt.x, bt.z);
-    }
+    // Section 44.2 (owner decision): the camera stays still after a build; it moves only when the player drags or
+    // scrolls, and on screen changes.
     if ((FLOOD_AFTER as readonly number[]).includes(done)) {
       this.renderHud();
       void this.runFlood(done === FLOOD_AFTER[0] ? 0 : 1);
@@ -760,7 +756,6 @@ export class FestaApp {
     this.floodNow = flood;
     this.renderHud();
     this.setHover(-1);
-    this.scene.stopGlance();
     this.scene.setBuildable(null);
     const outcome = resolveFlood(this.day.board, this.plan, flood);
     this.scene.view("creek");

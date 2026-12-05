@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CreekLife } from "./creekLife";
+import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk, sapling } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, type ActionKind, type FestaSceneData } from "@core/festa/board";
@@ -22,7 +23,7 @@ export interface FestaSceneOptions {
 }
 
 const EX = 1.6; // vertical exaggeration, as the viewer
-/** Section 43.8: the farthest the camera may zoom out: just short of showing the board's dark edge. */
+/** Section 44.2: the farthest the camera may ever zoom out; keepOnBoard holds it closer where the board ends. */
 const MAX_DISTANCE = 1350;
 /** The game view's direction (from the target towards the camera) and distance: the locked screen 4's framing. */
 const GAME_DIR = new THREE.Vector3(-0.48, 0.72, 0.5).normalize();
@@ -91,30 +92,24 @@ export class FestaScene {
     this.controls.target.set(C[0] + 160, 0, C[1] - 60);
     this.controls.enableDamping = false;
     this.controls.screenSpacePanning = false;
-    // Section 43.8: zoom out only to just short of the board's edge; the camera between about 35 and 70 degrees above
-    // the ground (never straight down at roofs, never low enough to see under the board).
-    this.controls.minDistance = 120;
-    this.controls.maxDistance = MAX_DISTANCE;
-    this.controls.minPolarAngle = Math.PI / 2 - (70 * Math.PI) / 180;
-    this.controls.maxPolarAngle = Math.PI / 2 - (35 * Math.PI) / 180;
+    // Section 44.2: the camera stays on the board (cameraLimits.ts). The target stays inside the playable tiles' extent
+    // plus a margin; the camera between 35 and 70 degrees above the ground and within 60 degrees of the game view's turn;
+    // and it zooms out only as far as keeps the four screen corners on the board's ground where it is.
+    const pl = this.playable.map((i) => this.data.tiles[i]);
+    const playableRect = { x0: Math.min(...pl.map((t) => t[0])), x1: Math.max(...pl.map((t) => t[0])), z0: Math.min(...pl.map((t) => t[1])), z1: Math.max(...pl.map((t) => t[1])) };
+    this.limits = cameraLimits(playableRect, Math.atan2(GAME_DIR.x, GAME_DIR.z), MAX_DISTANCE);
+    this.boardRect = { x0: 0, x1: this.data.W * this.data.PX, z0: 0, z1: this.data.H * this.data.PZ };
+    this.controls.minDistance = this.limits.minDistance;
+    this.controls.maxDistance = this.limits.maxDistance;
+    this.controls.minPolarAngle = this.limits.minPolar;
+    this.controls.maxPolarAngle = this.limits.maxPolar;
+    this.controls.minAzimuthAngle = this.limits.minAzimuth;
+    this.controls.maxAzimuthAngle = this.limits.maxAzimuth;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this.controls.zoomToCursor = true;
-    // Section 43.8: the view's target stays inside the play zone (the tiles' extent), so a pan cannot drift into empty
-    // town far from the creek.
-    const tiles = this.data.tiles;
-    const zone = { x0: Math.min(...tiles.map((t) => t[0])), x1: Math.max(...tiles.map((t) => t[0])), z0: Math.min(...tiles.map((t) => t[1])), z1: Math.max(...tiles.map((t) => t[1])) };
     this.controls.addEventListener("change", () => {
-      const t = this.controls.target;
-      const cx = Math.min(zone.x1, Math.max(zone.x0, t.x));
-      const cz = Math.min(zone.z1, Math.max(zone.z0, t.z));
-      if (cx !== t.x || cz !== t.z || t.y !== 0) {
-        this.camera.position.x += cx - t.x;
-        this.camera.position.z += cz - t.z;
-        this.camera.position.y -= t.y;
-        t.set(cx, 0, cz);
-      }
-      if (this.camera.position.y < 40) this.camera.position.y = 40;
+      this.keepOnBoard();
       this.dirty = true;
     });
     this.controls.update();
@@ -159,6 +154,8 @@ export class FestaScene {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    // Section 44.2: a wider or shorter window sees more ground: back inside the board
+    this.keepOnBoard();
     this.dirty = true;
   }
 
@@ -1104,60 +1101,31 @@ export class FestaScene {
     this.dirty = true;
   }
 
-  private glancing = 0;
+  private readonly limits: CameraLimits;
+  private readonly boardRect: Rect;
 
   /**
-   * Section 43.8: after a build the camera eases to it (keeping its direction), holds, and eases back: about 1.5 s
-   * in all. A pan or zoom by the player during it ends it where it is.
+   * Section 44.2: after any camera move, the target back inside its region and the camera's angle, turn and zoom back
+   * inside the limits, so the view never shows past the board's edge.
    */
-  glanceAt(x: number, z: number): Promise<void> {
-    const id = ++this.glancing;
-    const fromP = this.camera.position.clone();
-    const fromT = this.controls.target.clone();
-    const dist = Math.min(fromP.distanceTo(fromT), 300);
-    const dir = fromP.clone().sub(fromT).normalize();
-    const toT = new THREE.Vector3(x, 0, z);
-    const toP = toT.clone().addScaledVector(dir, dist);
-    const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
-    const start = performance.now();
-    return new Promise((done) => {
-      this.animations.push((now) => {
-        if (id !== this.glancing || this.disposed) {
-          done();
-          return false;
-        }
-        // never before the start (a clock that jumps back would push the camera past its target)
-        const ms = Math.max(0, now - start);
-        const k = ms < 550 ? ease(ms / 550) : ms < 1050 ? 1 : ms < 1600 ? 1 - ease((ms - 1050) / 550) : 0;
-        this.controls.target.lerpVectors(fromT, toT, k);
-        this.camera.position.lerpVectors(fromP, toP, k);
-        this.camera.lookAt(this.controls.target);
-        // Review: the place names and the build card follow the camera through the glance
-        this.controls.dispatchEvent({ type: "change" });
-        if (ms >= 1600) {
-          this.controls.target.copy(fromT);
-          this.camera.position.copy(fromP);
-          this.controls.update();
-          done();
-          return false;
-        }
-        return true;
-      });
-    });
-  }
-
-  /** Ends a glance where it is (the player took the camera, or a flood view takes over). */
-  stopGlance(): void {
-    this.glancing++;
+  private keepOnBoard(): void {
+    const t = this.controls.target;
+    const r = this.limits.region;
+    t.set(Math.min(r.x1, Math.max(r.x0, t.x)), 0, Math.min(r.z1, Math.max(r.z0, t.z)));
+    const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(t));
+    const polar = Math.min(this.limits.maxPolar, Math.max(this.limits.minPolar, sph.phi));
+    const azimuth = Math.min(this.limits.maxAzimuth, Math.max(this.limits.minAzimuth, sph.theta));
+    const wanted = Math.min(this.limits.maxDistance, Math.max(this.limits.minDistance, sph.radius));
+    limitDistance(this.camera, t, wanted, polar, azimuth, this.boardRect);
   }
 
   /** Looks down at a point from `distance` metres, from the game view's side. */
   lookAt(x: number, z: number, distance: number): void {
-    this.stopGlance();
     const dir = GAME_DIR;
     this.controls.target.set(x, 0, z);
     this.camera.position.set(x + dir.x * distance, dir.y * distance, z + dir.z * distance);
     this.controls.update();
+    this.keepOnBoard();
     this.dirty = true;
   }
 
@@ -1687,7 +1655,6 @@ export class FestaScene {
 
   /** Moves the camera to a named view: the game view, or close to the Festa for the last cards. */
   view(name: "game" | "fest" | "creek"): void {
-    this.stopGlance();
     const C = this.data.fest.centre;
     if (name === "game") {
       // Section 44.1: the playable creek stretch, the Festa and the khazan field together. Aim at the middle of the
@@ -1718,6 +1685,7 @@ export class FestaScene {
       this.controls.target.set(C[0] + 8, 0, C[1] - 4);
     }
     this.controls.update();
+    this.keepOnBoard();
     this.dirty = true;
   }
 
