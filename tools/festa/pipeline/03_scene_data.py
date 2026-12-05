@@ -367,7 +367,90 @@ for t in tiles:
     tc[t[2]] = tc.get(t[2], 0) + 1
 print("tiles", len(tiles), tc)
 
+# ---------------------------------------------------------------- Section 44.3: the bank tops
+# On each side of the creek, the line where the mud bank meets dry land: walking out from the creek's centre line, square
+# to it, the first ground at BANK_TOP_MIN or above that is not water, pond, mangrove or mud (classes 1 to 4). A wall
+# stands on this line. Sides as the game's creekSide: walking the centre line from the Mandovi (north) to its end, side
+# +1 is on the right hand, which is the west bank. The line is cut where it would run under a building (its largest
+# possible footprint, plus BANK_TOP_CLEAR), and where no dry ground lies within BANK_TOP_REACH.
+BANK_TOP_MIN = 1.0      # m: dry ground starts here
+BANK_TOP_STEP = 4.0     # m between points along the creek
+BANK_TOP_REACH = 90.0   # m: the farthest out from the centre line a bank top may be
+BANK_TOP_CLEAR = 1.5    # m kept clear of a building's footprint
+def dry_at(x, z):
+    gxx, gzz = int(round(x / PX)), int(round(z / PZ))
+    if not (0 <= gxx < Wd and 0 <= gzz < H):
+        return None
+    return cls[gzz, gxx] not in (1, 2, 3, 4) and h[gzz, gxx] >= BANK_TOP_MIN
+def under_building(x, z):
+    for b in near_buildings(x, z):
+        w, d = b[2], b[3]
+        grow = 1.35 if b[6] == "hip" else 1.12 if b[10] == "podium" else 1.0
+        c, s_ = math.cos(b[5]), math.sin(b[5])
+        dx, dz = x - b[0], z - b[1]
+        lx, lz = dx * c - dz * s_, dx * s_ + dz * c
+        if abs(lx) <= w * grow / 2 + BANK_TOP_CLEAR and abs(lz) <= d * grow / 2 + BANK_TOP_CLEAR:
+            return True
+    return False
+bgrid = {}
+for b in buildings:
+    bgrid.setdefault((int(b[0] // 50), int(b[1] // 50)), []).append(b)
+def near_buildings(x, z):
+    gx_, gz_ = int(x // 50), int(z // 50)
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            yield from bgrid.get((gx_ + i, gz_ + j), [])
+samples = []  # (x, z, nx, nz): points along the centre line and the side +1 normal
+for (ax, az), (bx, bz) in zip(creek_m, creek_m[1:]):
+    L = math.hypot(bx - ax, bz - az)
+    nx, nz = -(bz - az) / L, (bx - ax) / L
+    n = max(1, int(L // BANK_TOP_STEP))
+    for i in range(n):
+        samples.append((ax + (bx - ax) * i / n, az + (bz - az) * i / n, nx, nz))
+bank_top = {}
+for name, sign in (("west", 1), ("east", -1)):
+    offs = []
+    for x, z, nx, nz in samples:
+        o = None
+        k = 0.5
+        while k <= BANK_TOP_REACH:
+            d_ = dry_at(x + sign * nx * k, z + sign * nz * k)
+            if d_ is None:
+                break
+            if d_:
+                o = k
+                break
+            k += 0.5
+        offs.append(o)
+    # a running median over five points takes out single steps of the raster
+    sm = []
+    for i in range(len(offs)):
+        win = [v for v in offs[max(0, i - 2): i + 3] if v is not None]
+        sm.append(None if offs[i] is None or not win else sorted(win)[len(win) // 2])
+    runs, run = [], []
+    for (x, z, nx, nz), o in zip(samples, sm):
+        pt = None
+        if o is not None:
+            px_, pz_ = x + sign * nx * o, z + sign * nz * o
+            # the smoothed point must still be on dry ground, clear of every building
+            if dry_at(px_, pz_) and not under_building(px_, pz_):
+                pt = [round(px_, 2), round(pz_, 2)]
+        if pt is None:
+            if len(run) > 1:
+                runs.append(run)
+            run = []
+        else:
+            if run and math.hypot(pt[0] - run[-1][0], pt[1] - run[-1][1]) > 3 * BANK_TOP_STEP:
+                if len(run) > 1:
+                    runs.append(run)
+                run = []
+            run.append(pt)
+    if len(run) > 1:
+        runs.append(run)
+    bank_top[name] = runs
+    print("bank top", name, "runs", len(runs), "points", sum(len(r) for r in runs))
+
 json.dump({"W": Wd, "H": H, "PX": PX, "PZ": PZ, "buildings": buildings, "landmarks": landmarks, "mangroves": mangroves, "scrub": scrub, "trees": trees,
            "cars": cars, "people": people, "stalls": stalls, "fest": fest, "poder": poder, "grid": lines, "tiles": tiles,
-           "creek": [[x * PX, y * PZ] for x, y in json.load(open(C + "creek_grid.json"))]}, open(O + "scene.json", "w"))
+           "creek": [[x * PX, y * PZ] for x, y in json.load(open(C + "creek_grid.json"))], "bankTop": bank_top}, open(O + "scene.json", "w"))
 print("size m", round(Wd * PX), round(H * PZ), "fest", [tuple(round(v) for v in p) for p in fest_m])

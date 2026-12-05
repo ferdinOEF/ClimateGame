@@ -116,6 +116,79 @@ function distanceTransform(source, W, H) {
   for (let i = 0; i < W * H; i++) out[i] = Math.sqrt(grid[i]);
   return out;
 }
+var WALL_HALF_SPAN = 21;
+function alongCreek(creek, x, z) {
+  let best = Infinity;
+  let at = 0;
+  let side = 1;
+  let run = 0;
+  for (let k = 0; k + 1 < creek.length; k++) {
+    const [ax, az] = creek[k];
+    const [bx, bz] = creek[k + 1];
+    const vx = bx - ax;
+    const vz = bz - az;
+    const L2 = vx * vx + vz * vz;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
+    const d = Math.hypot(x - ax - t * vx, z - az - t * vz);
+    if (d < best) {
+      best = d;
+      at = run + t * Math.sqrt(L2);
+      side = vx * (z - az) - vz * (x - ax) >= 0 ? 1 : -1;
+    }
+    run += Math.sqrt(L2);
+  }
+  return { s: at, side };
+}
+function wallLines(scene) {
+  const out = scene.tiles.map(() => []);
+  const top = scene.bankTop;
+  if (!top) return out;
+  const banks = scene.tiles.flatMap(([x, z, type], i) => type === "bank" ? [{ i, ...alongCreek(scene.creek, x, z) }] : []);
+  for (const [name, sideOf] of [["west", 1], ["east", -1]]) {
+    const runs = top[name].map((run) => run.map(([x, z]) => ({ x, z, s: alongCreek(scene.creek, x, z).s })));
+    const mine = banks.filter((b) => b.side === sideOf).sort((a, b) => a.s - b.s);
+    mine.forEach((b, k) => {
+      const lo = Math.max(b.s - WALL_HALF_SPAN, k > 0 ? (mine[k - 1].s + b.s) / 2 : -Infinity);
+      const hi = Math.min(b.s + WALL_HALF_SPAN, k + 1 < mine.length ? (b.s + mine[k + 1].s) / 2 : Infinity);
+      out[b.i] = clipAlong(runs, lo, hi);
+    });
+  }
+  return out;
+}
+function clipAlong(runs, lo, hi) {
+  const pieces = [];
+  const at = (p, q, s) => {
+    const t = (s - p.s) / (q.s - p.s);
+    return [p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t];
+  };
+  for (const run of runs) {
+    let cur = [];
+    const flush = () => {
+      if (cur.length > 1) pieces.push(cur);
+      cur = [];
+    };
+    for (let k = 0; k + 1 < run.length; k++) {
+      const p = run[k];
+      const q = run[k + 1];
+      const pin = p.s >= lo && p.s <= hi;
+      const qin = q.s >= lo && q.s <= hi;
+      if (pin && !cur.length) cur.push([p.x, p.z]);
+      if (pin && qin) cur.push([q.x, q.z]);
+      else if (pin && !qin) {
+        cur.push(at(p, q, q.s > hi ? hi : lo));
+        flush();
+      } else if (!pin && qin) {
+        flush();
+        cur.push(at(p, q, p.s < lo ? lo : hi), [q.x, q.z]);
+      } else if (p.s < lo && q.s > hi || p.s > hi && q.s < lo) {
+        flush();
+        pieces.push([at(p, q, p.s < lo ? lo : hi), at(p, q, p.s < lo ? hi : lo)]);
+      }
+    }
+    flush();
+  }
+  return pieces;
+}
 function segmentDistance(px, pz, ax, az, bx, bz) {
   const vx = bx - ax;
   const vz = bz - az;
@@ -215,7 +288,7 @@ function prepareBoard(scene, heights) {
     for (const c of cells2) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, walls: wallLines(scene), scene };
 }
 
 // src/core/festa/flood.ts

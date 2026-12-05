@@ -21,6 +21,11 @@ export interface FestaSceneData {
   fest: { tri: [number, number][]; stage: [number, number]; centre: [number, number]; h: number };
   /** The Ourem creek's traced centre line, in metres. */
   creek: [number, number][];
+  /**
+   * Section 44.3: on each side of the creek, where the mud bank meets dry land (03_scene_data.py), as runs of [x, z]
+   * points in metres. West is creekSide 1.
+   */
+  bankTop?: { west: [number, number][][]; east: [number, number][][] };
 }
 
 export type ActionKind = "mangrove" | "khazan" | "desilt" | "wall";
@@ -150,6 +155,8 @@ export interface FestaBoard {
    * none, and nothing can be built there.
    */
   tiles: { x: number; z: number; type: string; playable: boolean; action: ActionKind | null; actions: ActionKind[] }[];
+  /** Section 44.3: each tile's wall line (wallLines; empty but for banks). */
+  walls: [number, number][][][];
   scene: FestaSceneData;
 }
 
@@ -230,6 +237,93 @@ export function distanceTransform(source: Uint8Array, W: number, H: number): Flo
   const out = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) out[i] = Math.sqrt(grid[i]);
   return out;
+}
+
+/** Section 44.3: a bank tile's wall reaches at most this far (metres, along the creek) either side of its centre. */
+export const WALL_HALF_SPAN = 21;
+
+/** Where a point is along the creek's centre line (metres from its start) and which side it is on (1 west, -1 east). */
+export function alongCreek(creek: [number, number][], x: number, z: number): { s: number; side: 1 | -1 } {
+  let best = Infinity;
+  let at = 0;
+  let side: 1 | -1 = 1;
+  let run = 0;
+  for (let k = 0; k + 1 < creek.length; k++) {
+    const [ax, az] = creek[k];
+    const [bx, bz] = creek[k + 1];
+    const vx = bx - ax;
+    const vz = bz - az;
+    const L2 = vx * vx + vz * vz;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
+    const d = Math.hypot(x - ax - t * vx, z - az - t * vz);
+    if (d < best) {
+      best = d;
+      at = run + t * Math.sqrt(L2);
+      side = vx * (z - az) - vz * (x - ax) >= 0 ? 1 : -1;
+    }
+    run += Math.sqrt(L2);
+  }
+  return { s: at, side };
+}
+
+/**
+ * Section 44.3: each bank tile's wall, as runs of [x, z] points on its side's bank top. The bank tiles of a side share
+ * that side's bank top out along the creek: a tile takes the stretch from halfway to the bank tile before it to halfway
+ * to the one after (at most WALL_HALF_SPAN from its own place), so neighbouring walls meet end to end. Empty for a tile
+ * that is not a bank, or where its stretch holds no bank top (03_scene_data.py cut the line at a building or found no
+ * dry ground).
+ */
+export function wallLines(scene: FestaSceneData): [number, number][][][] {
+  const out: [number, number][][][] = scene.tiles.map(() => []);
+  const top = scene.bankTop;
+  if (!top) return out;
+  const banks = scene.tiles.flatMap(([x, z, type], i) => (type === "bank" ? [{ i, ...alongCreek(scene.creek, x, z) }] : []));
+  for (const [name, sideOf] of [["west", 1], ["east", -1]] as const) {
+    const runs = top[name].map((run) => run.map(([x, z]) => ({ x, z, s: alongCreek(scene.creek, x, z).s })));
+    const mine = banks.filter((b) => b.side === sideOf).sort((a, b) => a.s - b.s);
+    mine.forEach((b, k) => {
+      const lo = Math.max(b.s - WALL_HALF_SPAN, k > 0 ? (mine[k - 1].s + b.s) / 2 : -Infinity);
+      const hi = Math.min(b.s + WALL_HALF_SPAN, k + 1 < mine.length ? (b.s + mine[k + 1].s) / 2 : Infinity);
+      out[b.i] = clipAlong(runs, lo, hi);
+    });
+  }
+  return out;
+}
+
+/** The parts of the runs whose along-creek place is between lo and hi, cut exactly at lo and hi. */
+function clipAlong(runs: { x: number; z: number; s: number }[][], lo: number, hi: number): [number, number][][] {
+  const pieces: [number, number][][] = [];
+  const at = (p: { x: number; z: number; s: number }, q: { x: number; z: number; s: number }, s: number): [number, number] => {
+    const t = (s - p.s) / (q.s - p.s);
+    return [p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t];
+  };
+  for (const run of runs) {
+    let cur: [number, number][] = [];
+    const flush = () => {
+      if (cur.length > 1) pieces.push(cur);
+      cur = [];
+    };
+    for (let k = 0; k + 1 < run.length; k++) {
+      const p = run[k];
+      const q = run[k + 1];
+      const pin = p.s >= lo && p.s <= hi;
+      const qin = q.s >= lo && q.s <= hi;
+      if (pin && !cur.length) cur.push([p.x, p.z]);
+      if (pin && qin) cur.push([q.x, q.z]);
+      else if (pin && !qin) {
+        cur.push(at(p, q, q.s > hi ? hi : lo));
+        flush();
+      } else if (!pin && qin) {
+        flush();
+        cur.push(at(p, q, p.s < lo ? lo : hi), [q.x, q.z]);
+      } else if ((p.s < lo && q.s > hi) || (p.s > hi && q.s < lo)) {
+        flush();
+        pieces.push([at(p, q, p.s < lo ? lo : hi), at(p, q, p.s < lo ? hi : lo)]);
+      }
+    }
+    flush();
+  }
+  return pieces;
 }
 
 function segmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
@@ -337,5 +431,5 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
     for (const c of cells) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, scene };
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, walls: wallLines(scene), scene };
 }

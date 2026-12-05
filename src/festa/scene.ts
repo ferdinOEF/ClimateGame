@@ -5,7 +5,7 @@ import { CreekLife } from "./creekLife";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk, sapling } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
  * Section 42.3: the Festa do Povo edition's realistic board, ported from the bundle's viewer
@@ -63,12 +63,15 @@ export class FestaScene {
 
   /** Section 44.1: the playable tiles (playableTiles, the game's own rule), by index. */
   private readonly playable: number[];
+  /** Section 44.3: each bank tile's wall line on the bank top (wallLines, the game's own rule). */
+  private readonly walls: [number, number][][][];
 
   constructor(private readonly host: HTMLElement, opts: FestaSceneOptions, ground: THREE.Texture) {
     this.data = opts.scene;
     this.heights = opts.heights;
     this.lite = opts.lite;
     this.playable = playableTiles(opts.scene).flatMap((on, i) => (on ? [i] : []));
+    this.walls = wallLines(opts.scene);
     const { W, H, PX, PZ } = this.data;
     this.SX = W * PX;
     this.SZ = H * PZ;
@@ -1175,42 +1178,52 @@ export class FestaScene {
       this.inst(sp.plant, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, flatShading: true }), pts, place, grp);
       this.inst(sp.stake, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), pts, place, grp);
     } else if (kind === "wall") {
-      // Section 43.2: a low wall of red laterite blocks, about 1.2 m high, along the tile's creek side edge, with the mud
-      // below it. Blocks in three courses, each a little different in colour, as laterite is cut in Goa.
-      const [cx, cz] = this.nearestCreek(t[0], t[1]);
-      const ang = Math.atan2(cx - t[0], cz - t[1]);
-      const ux = Math.sin(ang);
-      const uz = Math.cos(ang);
-      const wx = t[0] + ux * HR * 0.72;
-      const wz = t[1] + uz * HR * 0.72;
-      const len = HR * 1.7;
+      // Section 44.3: a low wall of red laterite blocks, about 1.2 m high, on the bank top (scene.json bankTop: where the
+      // mud bank meets dry land), along this tile's stretch of it (wallLines, the game's own rule), each block turned to
+      // the line's own direction. Neighbouring walls meet end to end. Three courses, each block a little different in
+      // colour, as laterite is cut in Goa, and a darker capping course.
       const gy = (x: number, z: number) => Math.max(hAt(x, z), 0) * EX;
-      const mud = new THREE.Mesh(new THREE.BoxGeometry(len + 2, 0.3, 4.5), new THREE.MeshStandardMaterial({ color: "#5d4a36", roughness: 1 }));
-      mud.position.set(wx + ux * 1.6, gy(wx, wz) + 0.05, wz + uz * 1.6);
-      mud.rotation.y = ang;
-      grp.add(mud);
-      const blocks: [number, number, number, number][] = [];
       const COURSE = 0.4 * EX;
-      for (let row = 0; row < 3; row++) {
-        const n = Math.ceil(len / 1.2);
-        for (let i = 0; i < n; i++) {
-          const along = -len / 2 + (i + (row % 2 ? 0.5 : 0.25)) * (len / n);
-          if (Math.abs(along) > len / 2 - 0.2) continue;
-          const px = wx + Math.cos(ang) * along;
-          const pz = wz - Math.sin(ang) * along;
-          blocks.push([px, gy(px, pz) + row * COURSE, pz, rnd()]);
+      const BLOCK = 1.2;
+      const blocks: [number, number, number, number, number, number][] = [];
+      const caps: [number, number, number, number, number][] = [];
+      for (const piece of this.walls[tile] ?? []) {
+        for (let k = 0; k + 1 < piece.length; k++) {
+          const [ax, az] = piece[k];
+          const [bx, bz] = piece[k + 1];
+          const len = Math.hypot(bx - ax, bz - az);
+          if (len < 0.05) continue;
+          const ang = Math.atan2(-(bz - az), bx - ax);
+          const n = Math.max(1, Math.round(len / BLOCK));
+          for (let row = 0; row < 3; row++) {
+            for (let i = 0; i < n; i++) {
+              const f = (i + 0.5) / n;
+              const px = ax + (bx - ax) * f;
+              const pz = az + (bz - az) * f;
+              blocks.push([px, gy(px, pz) + row * COURSE, pz, rnd(), ang, len / n]);
+            }
+          }
+          for (let i = 0; i < n; i++) {
+            const f = (i + 0.5) / n;
+            const px = ax + (bx - ax) * f;
+            const pz = az + (bz - az) * f;
+            caps.push([px, gy(px, pz) + COURSE * 3, pz, len / n, ang]);
+          }
         }
       }
       const LAT = ["#a4462c", "#b6552f", "#8f3c27", "#c0603a", "#9b4a30"];
-      this.inst(new THREE.BoxGeometry(1.12, COURSE * 0.92, 0.9).translate(0, (COURSE * 0.92) / 2, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), blocks, (b, d) => {
+      this.inst(new THREE.BoxGeometry(1, COURSE * 0.92, 0.9).translate(0, (COURSE * 0.92) / 2, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), blocks, (b, d) => {
         d.position.set(b[0], b[1], b[2]);
-        d.rotation.set(0, ang, 0);
+        d.rotation.set(0, b[4], 0);
+        // each block as long as its share of the segment, less a thin joint
+        d.scale.set(Math.max(0.2, b[5] - 0.08), 1, 1);
         return LAT[Math.floor(b[3] * LAT.length)];
       }, grp);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(len, 0.18, 1.05), new THREE.MeshStandardMaterial({ color: "#7c3522", roughness: 0.9 }));
-      cap.position.set(wx, gy(wx, wz) + COURSE * 3 + 0.05, wz);
-      cap.rotation.y = ang;
-      grp.add(cap);
+      this.inst(new THREE.BoxGeometry(1, 0.18, 1.05).translate(0, 0.09, 0), new THREE.MeshStandardMaterial({ color: "#7c3522", roughness: 0.9 }), caps, (c, d) => {
+        d.position.set(c[0], c[1], c[2]);
+        d.rotation.set(0, c[4], 0);
+        d.scale.set(c[3] + 0.02, 1, 1);
+      }, grp);
     } else if (kind === "khazan") {
       // an earth bund round the field, water held inside, and a mano (sluice gate) facing the creek
       const gh = hAt(t[0], t[1]) * EX;
