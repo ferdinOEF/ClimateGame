@@ -1,4 +1,4 @@
-import { ACTION_KINDS, WALL, buildKind, buildTile, type ActionKind, type FestaBoard } from "./board";
+import { ACTION_KINDS, WALL, alongCreek, buildKind, buildTile, type ActionKind, type FestaBoard } from "./board";
 import { FEST_WET_SHARE, floodDepth, festWetShare, footprintWet, type Hazard } from "./flood";
 
 /**
@@ -59,6 +59,24 @@ export const EFFECTS: Record<ActionKind, ActionEffect> = {
 
 /** Desilting done more than this many actions before a flood gives half its effect (silt builds back). */
 export const SILT_BACK_AFTER = 8;
+
+/**
+ * Section 44.6 (owner decision, a game rule): a wall holds the water back, but the water has to go somewhere. It pushes
+ * this share of what it holds (its cap in that flood) onto the opposite bank, across from it, and along its own bank
+ * beyond the ends of its row. Khazans and mangroves push nothing.
+ */
+export const PUSH_SHARE = 0.6;
+/** The pushed water fades to nothing this far (metres) from where it is pushed. */
+export const PUSH_RADIUS = 110;
+/** The share of the push that goes across the creek: on a straight, and on a full bend (the rest goes along). */
+export const PUSH_ACROSS: readonly [number, number] = [0.3, 0.7];
+/** A full bend: the creek turns this many degrees between PUSH_BEND_SPAN metres before and after the wall. */
+export const PUSH_BEND_DEG = 60;
+export const PUSH_BEND_SPAN = 60;
+/** Water is pushed only onto ground this close (metres) to the creek's centre line. */
+export const PUSH_NEAR_CREEK = 160;
+/** Along the bank, the push starts this far (metres, along the creek) past the end wall's own place. */
+export const PUSH_END_GAP = 14;
 
 /** Points: 10 a home kept dry in each flood, 300 when the Festa ground stays dry in the second flood. */
 export const POINTS_PER_HOME = 10;
@@ -125,7 +143,7 @@ export function standingCut(plan: Plan, tile: number, flood: FloodIndex): boolea
  * Only builds made before the flood count; desilting more than SILT_BACK_AFTER actions before it counts half. Section
  * 44.5: the standing mangroves count as built mangrove banks (StandingMode).
  */
-export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex, standing: StandingMode = "kept"): Float32Array {
+export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex, standing: StandingMode = "kept", push = true): Float32Array {
   const { W, H, PX, PZ } = board;
   const n = W * H;
   const drop = new Float32Array(n);
@@ -162,7 +180,135 @@ export function dropField(board: FestaBoard, plan: Plan, flood: FloodIndex, stan
       for (let i = 0; i < n; i++) if (r[i] < 1) drop[i] += cap * (1 - r[i]);
     }
   }
+  // Section 44.6: the walls' push raises the water where it goes (a negative drop)
+  if (push) {
+    const sources = pushSources(board, plan, flood);
+    if (sources.length) {
+      const { s: along } = creekPlaces(board);
+      for (const src of sources) {
+        const x0 = Math.max(0, Math.floor((src.x - PUSH_RADIUS) / PX));
+        const x1 = Math.min(W - 1, Math.ceil((src.x + PUSH_RADIUS) / PX));
+        const z0 = Math.max(0, Math.floor((src.z - PUSH_RADIUS) / PZ));
+        const z1 = Math.min(H - 1, Math.ceil((src.z + PUSH_RADIUS) / PZ));
+        for (let gz = z0; gz <= z1; gz++) {
+          for (let gx = x0; gx <= x1; gx++) {
+            const i = gz * W + gx;
+            drop[i] -= pushAt(board, src, i, gx * PX, gz * PZ, along[i]);
+          }
+        }
+      }
+    }
+  }
   return drop;
+}
+
+/** Section 44.6: one place a wall's water is pushed to. */
+export interface PushSource {
+  x: number;
+  z: number;
+  /** The creek side the water goes to (creekSide). */
+  side: 1 | -1;
+  /** Metres it raises the level at the source (fading to 0 at PUSH_RADIUS). */
+  amount: number;
+  /** Along the bank: only past this place along the creek, below (-1) or above (1) it. */
+  beyond?: { s: number; dir: 1 | -1 };
+}
+
+/** What a push source adds to the level at a cell (centre x, z, along-creek place s). */
+export function pushAt(board: FestaBoard, src: PushSource, i: number, x: number, z: number, s: number): number {
+  if (board.creekSide[i] !== src.side || board.distCreek[i] > PUSH_NEAR_CREEK || board.water0[i]) return 0;
+  if (src.beyond && (s - src.beyond.s) * src.beyond.dir <= 0) return 0;
+  const f = 1 - (Math.hypot(x - src.x, z - src.z) / PUSH_RADIUS) ** 2;
+  return f > 0 ? src.amount * f : 0;
+}
+
+/** Section 44.6: each cell's place along the creek (metres from its start), and each bank tile's place, side and bend. */
+interface CreekPlaces {
+  s: Float32Array;
+  banks: Map<number, { s: number; side: 1 | -1; k: number; bend: number }>;
+}
+const placesCache = new WeakMap<FestaBoard, CreekPlaces>();
+
+export function creekPlaces(board: FestaBoard): CreekPlaces {
+  const hit = placesCache.get(board);
+  if (hit) return hit;
+  const creek = board.scene.creek;
+  const { W, H, PX, PZ } = board;
+  const s = new Float32Array(W * H);
+  for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) if (board.distCreek[gz * W + gx] <= PUSH_NEAR_CREEK + PUSH_RADIUS) s[gz * W + gx] = alongCreek(creek, gx * PX, gz * PZ).s;
+  // the creek's heading at a place along it
+  const runs: number[] = [0];
+  for (let k = 0; k + 1 < creek.length; k++) runs.push(runs[k] + Math.hypot(creek[k + 1][0] - creek[k][0], creek[k + 1][1] - creek[k][1]));
+  const heading = (at: number) => {
+    let k = 0;
+    while (k + 2 < creek.length && runs[k + 1] < at) k++;
+    return Math.atan2(creek[k + 1][1] - creek[k][1], creek[k + 1][0] - creek[k][0]);
+  };
+  const banks = new Map<number, { s: number; side: 1 | -1; k: number; bend: number }>();
+  const list = board.tiles.flatMap((t, i) => (t.type === "bank" ? [{ i, ...alongCreek(creek, t.x, t.z) }] : []));
+  for (const side of [1, -1] as const) {
+    list
+      .filter((b) => b.side === side)
+      .sort((a, b) => a.s - b.s)
+      .forEach((b, k) => {
+        let turn = heading(b.s + PUSH_BEND_SPAN) - heading(b.s - PUSH_BEND_SPAN);
+        while (turn > Math.PI) turn -= 2 * Math.PI;
+        while (turn < -Math.PI) turn += 2 * Math.PI;
+        banks.set(b.i, { s: b.s, side, k, bend: Math.min(1, Math.abs(turn) / ((PUSH_BEND_DEG * Math.PI) / 180)) });
+      });
+  }
+  const out = { s, banks };
+  placesCache.set(board, out);
+  return out;
+}
+
+/**
+ * Section 44.6: where the plan's walls push their water in a flood. Each wall pushes PUSH_SHARE of its cap; of that, a
+ * share by its bend (PUSH_ACROSS) goes across, onto the opposite bank across from it. Walls on neighbouring banks of a
+ * side make a row, and a row pushes the rest along its own bank from its two ends only, half beyond each.
+ */
+export function pushSources(board: FestaBoard, plan: Plan, flood: FloodIndex): PushSource[] {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  const walls = upTo.filter((b) => buildKind(board, b) === "wall").map(buildTile);
+  if (!walls.length) return [];
+  const { banks } = creekPlaces(board);
+  const held = PUSH_SHARE * EFFECTS.wall.cap[flood] * EFFECTS.wall.strength;
+  const across = (bend: number) => PUSH_ACROSS[0] + (PUSH_ACROSS[1] - PUSH_ACROSS[0]) * bend;
+  const out: PushSource[] = [];
+  const info = walls.map((tile) => ({ tile, ...banks.get(tile)! })).filter((w) => w.s !== undefined);
+  for (const w of info) {
+    const t = board.tiles[w.tile];
+    out.push({ x: t.x, z: t.z, side: w.side === 1 ? -1 : 1, amount: held * across(w.bend) });
+  }
+  for (const side of [1, -1] as const) {
+    const mine = info.filter((w) => w.side === side).sort((a, b) => a.k - b.k);
+    let start = 0;
+    for (let k = 1; k <= mine.length; k++) {
+      if (k < mine.length && mine[k].k === mine[k - 1].k + 1) continue;
+      const row = mine.slice(start, k);
+      start = k;
+      const along = row.reduce((sum, w) => sum + held * (1 - across(w.bend)), 0);
+      const lo = board.tiles[row[0].tile];
+      const hi = board.tiles[row[row.length - 1].tile];
+      out.push({ x: lo.x, z: lo.z, side, amount: along / 2, beyond: { s: row[0].s - PUSH_END_GAP, dir: -1 } });
+      out.push({ x: hi.x, z: hi.z, side, amount: along / 2, beyond: { s: row[row.length - 1].s + PUSH_END_GAP, dir: 1 } });
+    }
+  }
+  return out;
+}
+
+/**
+ * Section 44.6: "Walls pushed water onto N homes", the homes flooded in a flood with the plan that its walls' push
+ * floods (dry had the walls pushed nothing).
+ */
+export function pushedHomes(day: FestaDay, plan: Plan, flood: FloodIndex): { homes: number; festa: boolean } {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  if (!pushSources(day.board, upTo, flood).length) return { homes: 0, festa: false };
+  const all = resolveHomes(day, upTo, flood);
+  const still = resolveFlood(day.board, upTo, flood, day.zone, "kept", false);
+  let homes = 0;
+  for (const h of day.zone) if (all.wetBuildings.has(h) && !still.wetBuildings.has(h)) homes++;
+  return { homes, festa: all.festWet && !still.festWet };
 }
 
 /** One flood resolved for a plan. */
@@ -176,9 +322,9 @@ export interface FloodOutcome {
 }
 
 /** The one function that resolves a flood: the HUD, the build card, the result card, the bots and the server use it. */
-export function resolveFlood(board: FestaBoard, plan: Plan, flood: FloodIndex, among?: readonly number[], standing: StandingMode = "kept"): FloodOutcome {
+export function resolveFlood(board: FestaBoard, plan: Plan, flood: FloodIndex, among?: readonly number[], standing: StandingMode = "kept", push = true): FloodOutcome {
   const builtBefore = plan.slice(0, FLOOD_AFTER[flood]);
-  const field = builtBefore.length || (board.standing.length && standing !== "none") ? dropField(board, builtBefore, flood, standing) : undefined;
+  const field = builtBefore.length || (board.standing.length && standing !== "none") ? dropField(board, builtBefore, flood, standing, push) : undefined;
   const depth = floodDepth(board, HAZARDS[flood], field);
   const wetBuildings = new Set<number>();
   const list = among ?? board.footprints.map((_, i) => i);
@@ -307,6 +453,9 @@ export interface BuildPreview {
    * lowers at all. The same dropField as the result.
    */
   drop: number;
+  /** Section 44.6: homes this build keeps dry, and homes it floods (a wall's push, a cut mangrove bank). */
+  dried: number;
+  wetted: number;
   before: RiskNow;
   after: RiskNow;
 }
@@ -315,9 +464,22 @@ export const DROP_NEAR = 80;
 
 export function previewBuild(day: FestaDay, plan: Plan, tile: number): BuildPreview {
   const flood = nextFlood(plan.length) ?? 1;
-  const before = riskNow(day, plan, flood);
-  const after = riskNow(day, [...plan, tile], flood);
-  return { flood, homes: before.homesAtRisk - after.homesAtRisk, festa: before.festWet && !after.festWet, drop: dropNear(day, plan, tile, flood), before, after };
+  const o0 = resolveHomes(day, plan, flood);
+  const o1 = resolveHomes(day, [...plan, tile], flood);
+  const s0 = scoreFlood(day, o0);
+  const s1 = scoreFlood(day, o1);
+  const before = { flood, homesAtRisk: s0.flooded, festWet: s0.festWet };
+  const after = { flood, homesAtRisk: s1.flooded, festWet: s1.festWet };
+  // Section 44.6: a wall can keep homes dry behind it and push water onto others
+  let dried = 0;
+  let wetted = 0;
+  for (const h of day.zone) {
+    const was = o0.wetBuildings.has(h);
+    const now = o1.wetBuildings.has(h);
+    if (was && !now) dried++;
+    else if (!was && now) wetted++;
+  }
+  return { flood, homes: before.homesAtRisk - after.homesAtRisk, festa: before.festWet && !after.festWet, drop: dropNear(day, plan, tile, flood), dried, wetted, before, after };
 }
 
 /** How far a build lowers the water near its tile in a flood (metres): the median drop where it acts (see BuildPreview). */

@@ -55,7 +55,7 @@ export interface Advice {
 
 export const RULE_LINES: Record<ActionKind, string> = {
   mangrove: "In this game they work at once. Real mangroves take years to grow.",
-  wall: "In this game a wall holds the water back right behind it, but water can still get round its ends.",
+  wall: "In this game a wall holds the water back, but the water has to go somewhere: across the creek and along the bank. A khazan soaks the water up instead.",
   khazan: "In this game a khazan stores a set amount of water in each flood.",
   desilt: "In this game silt builds back, so desilting early helps less later."
 };

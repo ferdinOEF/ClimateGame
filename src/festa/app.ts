@@ -10,7 +10,7 @@ import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import { placeName, tryNext } from "@core/festa/advice";
-import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, pushedHomes, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene } from "./scene";
@@ -668,12 +668,14 @@ export class FestaApp {
       .map((kind) => {
         const c = standing && kind === "wall" ? { ...T.ACTION_COPY.wall, verb: T.CUT_VERB } : T.ACTION_COPY[kind];
         let preview = "";
+        let pushes = false;
         if (this.screen === "play") {
           const p = previewBuild(this.day, this.plan, buildOf(tile, kind));
-          preview = T.previewLine(p.homes, p.festa, p.flood, kind, p.drop);
+          preview = T.previewLine(p.homes, p.festa, p.flood, kind, p.drop, p.dried, p.wetted);
+          pushes = p.wetted > p.dried;
         }
         return `<div class="fs-choice"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
-      ${preview ? `<p class="fs-preview">${esc(preview)}</p>` : ""}
+      ${preview ? `<p class="fs-preview${pushes ? " fs-preview-push" : ""}">${esc(preview)}</p>` : ""}
       <p class="fs-small">${esc(c.rule)}</p>
       ${standing && kind === "wall" ? `<p class="fs-warn" role="note">${esc(T.CUT_WARNING)}</p>` : ""}
       <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do" data-kind="${kind}">${esc(c.button)}</button></div>`;
@@ -792,7 +794,8 @@ export class FestaApp {
     // Section 44.5: the standing mangroves' row only with the homes they really kept; a cut's cost in its own box
     const nature = standingKept(this.day, this.plan, flood);
     const cut = cutCost(this.day, this.plan, flood);
-    const costs = cut.banks ? [T.cutRow(cut.homes)] : [];
+    const pushed = pushedHomes(this.day, this.plan, flood);
+    const costs = [...(cut.banks ? [T.cutRow(cut.homes)] : []), ...(pushed.homes ? [T.pushRow(pushed.homes)] : [])];
     const kept = T.keptLine(s.kept, s.atRisk);
     const share = s.atRisk ? s.kept / s.atRisk : 1;
     const stars = [0, 1, 2].map((i) => `<i class="fs-star ${i < s.stars ? "fs-star-on" : ""}"></i>`).join("");

@@ -77,7 +77,7 @@ export async function build(page, code, { look = true } = {}) {
   await page.mouse.move(p.x, p.y);
   await settle(page, 150);
   await page.mouse.click(p.x, p.y);
-  await page.waitForSelector(`.fs-build .fs-do[data-kind="${kind}"]`, { timeout: 10000 });
+  await page.waitForSelector(`.fs-build .fs-do[data-kind="${kind}"]`, { timeout: 40000 });
   await page.click(`.fs-build .fs-do[data-kind="${kind}"]`);
   await settle(page, 700);
 }

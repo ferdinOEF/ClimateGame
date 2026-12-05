@@ -358,6 +358,13 @@ var EFFECTS = {
   wall: { radius: 90, cap: [1.6, 0.95], strength: 1, behind: 6 }
 };
 var SILT_BACK_AFTER = 8;
+var PUSH_SHARE = 0.6;
+var PUSH_RADIUS = 110;
+var PUSH_ACROSS = [0.3, 0.7];
+var PUSH_BEND_DEG = 60;
+var PUSH_BEND_SPAN = 60;
+var PUSH_NEAR_CREEK = 160;
+var PUSH_END_GAP = 14;
 var POINTS_PER_HOME = 10;
 var POINTS_FESTA_DRY = 300;
 var STAR_SHARES = [0.3, 0.55, 0.85];
@@ -388,7 +395,7 @@ function standingCut(plan, tile, flood) {
   const upTo = plan.slice(0, FLOOD_AFTER[flood]);
   return upTo.includes(tile + WALL);
 }
-function dropField(board, plan, flood, standing = "kept") {
+function dropField(board, plan, flood, standing = "kept", push = true) {
   const { W, H, PX, PZ } = board;
   const n = W * H;
   const drop = new Float32Array(n);
@@ -425,11 +432,93 @@ function dropField(board, plan, flood, standing = "kept") {
       for (let i = 0; i < n; i++) if (r[i] < 1) drop[i] += cap * (1 - r[i]);
     }
   }
+  if (push) {
+    const sources = pushSources(board, plan, flood);
+    if (sources.length) {
+      const { s: along } = creekPlaces(board);
+      for (const src of sources) {
+        const x0 = Math.max(0, Math.floor((src.x - PUSH_RADIUS) / PX));
+        const x1 = Math.min(W - 1, Math.ceil((src.x + PUSH_RADIUS) / PX));
+        const z0 = Math.max(0, Math.floor((src.z - PUSH_RADIUS) / PZ));
+        const z1 = Math.min(H - 1, Math.ceil((src.z + PUSH_RADIUS) / PZ));
+        for (let gz = z0; gz <= z1; gz++) {
+          for (let gx = x0; gx <= x1; gx++) {
+            const i = gz * W + gx;
+            drop[i] -= pushAt(board, src, i, gx * PX, gz * PZ, along[i]);
+          }
+        }
+      }
+    }
+  }
   return drop;
 }
-function resolveFlood(board, plan, flood, among, standing = "kept") {
+function pushAt(board, src, i, x, z, s) {
+  if (board.creekSide[i] !== src.side || board.distCreek[i] > PUSH_NEAR_CREEK || board.water0[i]) return 0;
+  if (src.beyond && (s - src.beyond.s) * src.beyond.dir <= 0) return 0;
+  const f = 1 - (Math.hypot(x - src.x, z - src.z) / PUSH_RADIUS) ** 2;
+  return f > 0 ? src.amount * f : 0;
+}
+var placesCache = /* @__PURE__ */ new WeakMap();
+function creekPlaces(board) {
+  const hit = placesCache.get(board);
+  if (hit) return hit;
+  const creek = board.scene.creek;
+  const { W, H, PX, PZ } = board;
+  const s = new Float32Array(W * H);
+  for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) if (board.distCreek[gz * W + gx] <= PUSH_NEAR_CREEK + PUSH_RADIUS) s[gz * W + gx] = alongCreek(creek, gx * PX, gz * PZ).s;
+  const runs = [0];
+  for (let k = 0; k + 1 < creek.length; k++) runs.push(runs[k] + Math.hypot(creek[k + 1][0] - creek[k][0], creek[k + 1][1] - creek[k][1]));
+  const heading = (at) => {
+    let k = 0;
+    while (k + 2 < creek.length && runs[k + 1] < at) k++;
+    return Math.atan2(creek[k + 1][1] - creek[k][1], creek[k + 1][0] - creek[k][0]);
+  };
+  const banks = /* @__PURE__ */ new Map();
+  const list = board.tiles.flatMap((t, i) => t.type === "bank" ? [{ i, ...alongCreek(creek, t.x, t.z) }] : []);
+  for (const side of [1, -1]) {
+    list.filter((b) => b.side === side).sort((a, b) => a.s - b.s).forEach((b, k) => {
+      let turn = heading(b.s + PUSH_BEND_SPAN) - heading(b.s - PUSH_BEND_SPAN);
+      while (turn > Math.PI) turn -= 2 * Math.PI;
+      while (turn < -Math.PI) turn += 2 * Math.PI;
+      banks.set(b.i, { s: b.s, side, k, bend: Math.min(1, Math.abs(turn) / (PUSH_BEND_DEG * Math.PI / 180)) });
+    });
+  }
+  const out = { s, banks };
+  placesCache.set(board, out);
+  return out;
+}
+function pushSources(board, plan, flood) {
+  const upTo = plan.slice(0, FLOOD_AFTER[flood]);
+  const walls = upTo.filter((b) => buildKind(board, b) === "wall").map(buildTile);
+  if (!walls.length) return [];
+  const { banks } = creekPlaces(board);
+  const held = PUSH_SHARE * EFFECTS.wall.cap[flood] * EFFECTS.wall.strength;
+  const across = (bend) => PUSH_ACROSS[0] + (PUSH_ACROSS[1] - PUSH_ACROSS[0]) * bend;
+  const out = [];
+  const info = walls.map((tile) => ({ tile, ...banks.get(tile) })).filter((w) => w.s !== void 0);
+  for (const w of info) {
+    const t = board.tiles[w.tile];
+    out.push({ x: t.x, z: t.z, side: w.side === 1 ? -1 : 1, amount: held * across(w.bend) });
+  }
+  for (const side of [1, -1]) {
+    const mine = info.filter((w) => w.side === side).sort((a, b) => a.k - b.k);
+    let start = 0;
+    for (let k = 1; k <= mine.length; k++) {
+      if (k < mine.length && mine[k].k === mine[k - 1].k + 1) continue;
+      const row = mine.slice(start, k);
+      start = k;
+      const along = row.reduce((sum, w) => sum + held * (1 - across(w.bend)), 0);
+      const lo = board.tiles[row[0].tile];
+      const hi = board.tiles[row[row.length - 1].tile];
+      out.push({ x: lo.x, z: lo.z, side, amount: along / 2, beyond: { s: row[0].s - PUSH_END_GAP, dir: -1 } });
+      out.push({ x: hi.x, z: hi.z, side, amount: along / 2, beyond: { s: row[row.length - 1].s + PUSH_END_GAP, dir: 1 } });
+    }
+  }
+  return out;
+}
+function resolveFlood(board, plan, flood, among, standing = "kept", push = true) {
   const builtBefore = plan.slice(0, FLOOD_AFTER[flood]);
-  const field = builtBefore.length || board.standing.length && standing !== "none" ? dropField(board, builtBefore, flood, standing) : void 0;
+  const field = builtBefore.length || board.standing.length && standing !== "none" ? dropField(board, builtBefore, flood, standing, push) : void 0;
   const depth = floodDepth(board, HAZARDS[flood], field);
   const wetBuildings = /* @__PURE__ */ new Set();
   const list = among ?? board.footprints.map((_, i) => i);

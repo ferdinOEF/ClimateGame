@@ -93,7 +93,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     button: "Build here",
     where: "On a creek bank",
     body: "A low wall of laterite blocks on the bank holds the creek back from the street right behind it.",
-    rule: "In this game a wall holds the water back right behind it, but water can still get round its ends.",
+    rule: "In this game a wall holds the water back, but the water has to go somewhere: across the creek and along the bank. A khazan soaks the water up instead.",
     short: "On a creek bank. Holds the water back behind it."
   },
   khazan: {
@@ -120,7 +120,12 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
  * The build card's preview line. Section 43.8: when the build keeps no more homes dry on its own, it says how far it
  * lowers the water near it (`drop`, metres, from the same dropField as the result), rounded to 5 cm.
  */
-export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind, drop = 0): string {
+export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind, drop = 0, dried = Math.max(0, homes), wetted = 0): string {
+  // Section 44.6: a build that floods homes says so before the player commits
+  if (wetted > 0) {
+    const toward = `pushes water toward ${wetted} ${wetted === 1 ? "home" : "homes"} across the creek.`;
+    return dried > 0 ? `Keeps ${dried} ${dried === 1 ? "home" : "homes"} dry here, but ${toward}` : `Keeps no homes dry here, and ${toward}`;
+  }
   const h = `${homes} ${homes === 1 ? "home" : "homes"}`;
   if (homes > 0 && festa) return `${h} and the Festa stay dry`;
   if (homes > 0) return `${h} ${homes === 1 ? "stays" : "stay"} dry`;
@@ -139,6 +144,8 @@ export const CUT_VERB = "Cut the mangroves and build a wall";
 export const CUT_WARNING = "The mangroves here will be cut down. Nature on the creek will be poorer.";
 /** Section 44.5: the result card's cost box. */
 export const WHAT_COST = "What it cost";
+/** Section 44.6 */
+export const pushRow = (n: number) => `Walls pushed water onto ${n} ${n === 1 ? "home" : "homes"}.`;
 export const cutRow = (n: number) => `Cut mangroves: the water reached ${n} more ${n === 1 ? "home" : "homes"}.`;
 /** The build card on a bank (Section 43.2): two choices, each one action. */
 export const CHOOSE = "Choose one. Each is one action.";

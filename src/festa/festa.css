@@ -640,6 +640,10 @@ html.festa-page body {
   font-weight: 700;
   font-size: 17px;
 }
+/* Section 44.6: a wall that floods more homes than it keeps dry */
+.festa .fs-preview.fs-preview-push {
+  color: var(--fs-pink);
+}
 /* Section 44.5: a bank with standing mangroves, and the warning before its wall */
 .festa .fs-already {
   color: var(--fs-jade);

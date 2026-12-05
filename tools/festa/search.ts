@@ -9,7 +9,7 @@
  */
 import { ACTION_KINDS, WALL, buildKind, buildOf, buildTile, type ActionKind } from "../../src/core/festa/board";
 import { HOME_WET_DEPTH, FEST_WET_SHARE } from "../../src/core/festa/flood";
-import { ACTIONS, EFFECTS, FLOOD_AFTER, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, giveAt, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
+import { ACTIONS, EFFECTS, FLOOD_AFTER, HAZARDS, POINTS_FESTA_DRY, POINTS_PER_HOME, SILT_BACK_AFTER, creekPlaces, giveAt, pushAt, pushSources, type FestaDay, type FloodIndex } from "../../src/core/festa/rules";
 
 interface Target {
   flood: FloodIndex;
@@ -21,6 +21,11 @@ interface Target {
   allowWet: number;
   /** For a home: how much water (metres, summed over its cells) may stay. */
   budget: number;
+  /**
+   * Section 44.6: a home dry with nothing built. `need` holds each cell's margin (metres the level may rise there and
+   * leave it dry); the home floods when the water over its cells, summed, passes `budget`.
+   */
+  guard?: boolean;
 }
 
 export interface SearchSpace {
@@ -37,6 +42,13 @@ export interface SearchSpace {
    */
   standing: Map<number, { cells: Int32Array; a: Float32Array }>;
   baseMangrove: [Float32Array, Float32Array];
+  /** Section 44.6: each search cell's board cell, centre and place along the creek (for the walls' push). */
+  cellOf: Int32Array;
+  cellX: Float32Array;
+  cellZ: Float32Array;
+  cellS: Float32Array;
+  /** The push for a set of walls in a flood, by search cell (cached by the walls built before the flood). */
+  pushCache: Map<string, Float32Array>;
 }
 
 export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace {
@@ -68,6 +80,19 @@ export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace
       }
       // A home is dry when its mean depth is at most HOME_WET_DEPTH: the water left over its land cells, summed, at most this.
       if (cells.length) targets.push({ flood, cells: Int32Array.from(cells), need: Float32Array.from(need), weight: POINTS_PER_HOME, allowWet: 0, budget: HOME_WET_DEPTH * land - 1e-5 });
+    }
+    // Section 44.5 and 44.6: the homes the flood does not reach with nothing built. A cut mangrove bank or a wall's
+    // push can still flood them: a guard target (weight 0) whose cells may lose at most their margin (filled in below)
+    for (const h of day.zone) {
+      if (day.atRisk[flood].has(h)) continue;
+      const cells: number[] = [];
+      let land = 0;
+      for (const c of board.footprints[h]) {
+        if (board.water0[c]) continue;
+        land++;
+        cells.push(idOf(c));
+      }
+      if (cells.length) targets.push({ flood, cells: Int32Array.from(cells), need: new Float32Array(cells.length), weight: 0, allowWet: 0, budget: HOME_WET_DEPTH * land - 1e-5, guard: true });
     }
     {
       const cells: number[] = [];
@@ -120,7 +145,41 @@ export function buildSpace(day: FestaDay, onlyKinds?: ActionKind[]): SearchSpace
     for (const g of standing.values()) for (let k = 0; k < g.cells.length; k++) remain[g.cells[k]] *= 1 - g.a[k];
     return remain.map((r) => EFFECTS.mangrove.cap[flood] * (1 - r));
   }) as [Float32Array, Float32Array];
-  return { day, candidates, give, targets, cellCount: cellList.length, standing, baseMangrove };
+  // The guards' margins: how far below each cell's ground the level stands with nothing built (the standing mangroves'
+  // drop included), by the flood model's own level (flood.ts)
+  for (const t of targets) {
+    if (!t.guard) continue;
+    const hz = HAZARDS[t.flood];
+    for (let k = 0; k < t.cells.length; k++) {
+      const c = cellList[t.cells[k]];
+      const level = hz.level - (hz.fallPer100m / 100) * board.distWater[c] - baseMangrove[t.flood][t.cells[k]];
+      t.need[k] = Math.max(0, board.heights[c] - level);
+    }
+  }
+  const { s: along } = creekPlaces(board);
+  const cellOf = Int32Array.from(cellList);
+  const cellX = Float32Array.from(cellList, (c) => (c % board.W) * board.PX);
+  const cellZ = Float32Array.from(cellList, (c) => Math.floor(c / board.W) * board.PZ);
+  const cellS = Float32Array.from(cellList, (c) => along[c]);
+  return { day, candidates, give, targets, cellCount: cellList.length, standing, baseMangrove, cellOf, cellX, cellZ, cellS, pushCache: new Map() };
+}
+
+/** Section 44.6: the walls' push for a plan in a flood, by search cell (the game's own pushSources and pushAt). */
+function pushFor(space: SearchSpace, plan: readonly number[], flood: FloodIndex): Float32Array | null {
+  const board = space.day.board;
+  const walls = plan.slice(0, FLOOD_AFTER[flood]).filter((b) => b >= 0 && buildKind(board, b) === "wall");
+  if (!walls.length) return null;
+  const key = `${flood}:${[...walls].sort((a, b) => a - b).join(",")}`;
+  let raise = space.pushCache.get(key);
+  if (!raise) {
+    raise = new Float32Array(space.cellCount);
+    for (const src of pushSources(board, walls, flood)) {
+      for (let k = 0; k < space.cellCount; k++) raise[k] += pushAt(board, src, space.cellOf[k], space.cellX[k], space.cellZ[k], space.cellS[k]);
+    }
+    if (space.pushCache.size > 20000) space.pushCache.clear();
+    space.pushCache.set(key, raise);
+  }
+  return raise;
 }
 
 /** The search's score of a plan: points by the sufficient test, plus a little for progress towards each home. */
@@ -159,6 +218,8 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
         for (let i = 0; i < n; i++) d[i] += cap * (1 - remain[i]) - (base ? base[i] : 0);
       }
     }
+    const raise = pushFor(space, plan, flood);
+    if (raise) for (let i = 0; i < n; i++) drops[flood][i] -= raise[i];
   }
   let points = 0;
   let shaping = 0;
@@ -166,6 +227,13 @@ export function proxyScore(space: SearchSpace, plan: readonly number[]): { point
   const festDry: [boolean, boolean] = [false, false];
   for (const t of space.targets) {
     const d = drops[t.flood];
+    if (t.guard) {
+      // water over the margin, summed: past the budget the home floods (the search wants none of that)
+      let over = 0;
+      for (let k = 0; k < t.cells.length; k++) over += Math.max(0, -d[t.cells[k]] - t.need[k]);
+      if (over > t.budget) shaping -= POINTS_PER_HOME * 2;
+      continue;
+    }
     let wet = 0;
     let worst = 1;
     let progress = 0;
