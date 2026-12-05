@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CreekLife } from "./creekLife";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
-import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk, sapling } from "./plants";
+import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
@@ -31,6 +31,9 @@ const GAME_DISTANCE = 660;
 /** Section 43.8: the outline colours of free buildable tiles, by the action there. */
 const OUTLINE = { creek: "#3d8ff0", bank: "#18c79a", khazan: "#ffd23f" } as const;
 const HR = TILE_RADIUS;
+/** Section 44.4: a planted bank's clumps stand on ground between these heights (metres): the mud and the water's edge. */
+const PLANT_LOW = -1.2;
+const PLANT_HIGH = 1.0;
 
 type Item = Record<number, unknown> & unknown[];
 
@@ -467,6 +470,58 @@ export class FestaScene {
     }
   }
 
+  /** Section 44.4: the one mangrove material set, shared by the standing fringe and every planted bank. */
+  private mangroveMats: { crown: THREE.MeshStandardMaterial; root: THREE.MeshStandardMaterial } | null = null;
+  /** The standing fringe's crown meshes and the clumps in each (for 44.5's cut). */
+  private standingMangroves: { mesh: THREE.InstancedMesh; items: [number, number, number][] }[] = [];
+
+  /**
+   * Section 43.7: mangroves (the marsh, the creek fringe, the plaza bank): low, wide, dense crowns 2 to 5 m high, glossy
+   * olive with lighter yellow green tips, on arching prop roots into the mud and water. Three crown shapes, varied sizes;
+   * roots under every fourth one (every eighth in lite), enough to read along the water's edge. Section 44.4: a planted
+   * bank is drawn by this same function, so it looks exactly like a natural one.
+   */
+  private drawMangroves(mangroves: [number, number, number][], parent: THREE.Object3D): { mesh: THREE.InstancedMesh; items: [number, number, number][] }[] {
+    type M = [number, number, number];
+    const hAt = (x: number, z: number) => this.hAt(x, z);
+    this.mangroveMats ??= {
+      crown: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.04, flatShading: true }),
+      root: new THREE.MeshStandardMaterial({ color: "#7a5a3e", roughness: 0.9 })
+    };
+    const { crown: crownMat, root: rootMat } = this.mangroveMats;
+    const TINT = ["#ffffff", "#e8efd6", "#d7e2c0", "#f3efd8", "#cfdcb6"];
+    const size = (m: M) => {
+      const k = Math.abs(Math.sin(m[0] * 12.9898 + m[1] * 78.233)) % 1;
+      const H = 1.9 + Math.min(3, m[2]) * 0.85 + k * 0.6; // 2 to 5 m to the crown's top
+      return { H, W: H * (0.42 + k * 0.18), k };
+    };
+    const base = (m: M) => Math.max(hAt(m[0], m[1]), -0.05) * EX;
+    const out: { mesh: THREE.InstancedMesh; items: M[] }[] = [];
+    for (let v = 0; v < 3; v++) {
+      const set = mangroves.filter((_, i) => i % 3 === v);
+      if (!set.length) continue;
+      const mesh = this.inst(mangroveCrown(v), crownMat, set, (m, d) => {
+        const { H, W, k } = size(m);
+        d.position.set(m[0], base(m) + H * 0.5, m[1]);
+        d.rotation.set(0, m[0] * 3.1 + m[1], 0);
+        d.scale.set(W, (H * 0.5) / 1.2, W * (0.85 + k * 0.3));
+        return TINT[Math.floor(k * 997) % TINT.length];
+      }, parent);
+      out.push({ mesh, items: set });
+      const step = this.lite ? 8 : 4;
+      const rooted = set.filter((_, i) => i % step === 0);
+      if (!rooted.length) continue;
+      // thin roots cast no shadow (it would cost a second pass for little to see)
+      this.inst(mangroveRoots(v), rootMat, rooted, (m, d) => {
+        const { H, W } = size(m);
+        d.position.set(m[0], base(m), m[1]);
+        d.rotation.set(0, m[1] * 2.3, 0);
+        d.scale.set(W * 0.95, (H * 0.52) / 0.62, W * 0.95);
+      }, parent).castShadow = false;
+    }
+    return out;
+  }
+
   private buildNature(): void {
     const { data } = this;
     const hAt = (x: number, z: number) => this.hAt(x, z);
@@ -476,34 +531,7 @@ export class FestaScene {
     // high, glossy olive with lighter yellow green tips, on arching prop roots into the mud and water. Three crown shapes,
     // varied sizes; roots under every fourth one (every eighth in lite), enough to read along the water's edge.
     const mangroves = (data as unknown as { mangroves: M[] }).mangroves.filter((_, i) => !this.lite || i % 2 === 0);
-    const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.04, flatShading: true });
-    const rootMat = new THREE.MeshStandardMaterial({ color: "#7a5a3e", roughness: 0.9 });
-    const TINT = ["#ffffff", "#e8efd6", "#d7e2c0", "#f3efd8", "#cfdcb6"];
-    const size = (m: M) => {
-      const k = Math.abs(Math.sin(m[0] * 12.9898 + m[1] * 78.233)) % 1;
-      const H = 1.9 + Math.min(3, m[2]) * 0.85 + k * 0.6; // 2 to 5 m to the crown's top
-      return { H, W: H * (0.42 + k * 0.18), k };
-    };
-    const base = (m: M) => Math.max(hAt(m[0], m[1]), -0.05) * EX;
-    for (let v = 0; v < 3; v++) {
-      const set = mangroves.filter((_, i) => i % 3 === v);
-      this.inst(mangroveCrown(v), crownMat, set, (m, d) => {
-        const { H, W, k } = size(m);
-        d.position.set(m[0], base(m) + H * 0.5, m[1]);
-        d.rotation.set(0, m[0] * 3.1 + m[1], 0);
-        d.scale.set(W, (H * 0.5) / 1.2, W * (0.85 + k * 0.3));
-        return TINT[Math.floor(k * 997) % TINT.length];
-      });
-      const step = this.lite ? 8 : 4;
-      const rooted = set.filter((_, i) => i % step === 0);
-      // thin roots cast no shadow (it would cost a second pass for little to see)
-      this.inst(mangroveRoots(v), rootMat, rooted, (m, d) => {
-        const { H, W } = size(m);
-        d.position.set(m[0], base(m), m[1]);
-        d.rotation.set(0, m[1] * 2.3, 0);
-        d.scale.set(W * 0.95, (H * 0.52) / 0.62, W * 0.95);
-      }).castShadow = false;
-    }
+    this.standingMangroves = this.drawMangroves(mangroves, this.scene);
     const scrub = (data as unknown as { scrub: M[] }).scrub;
     this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), scrub, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.4) * EX, m[1]); d.scale.set(m[2], m[2] * 0.6, m[2]); return "#566b3a"; });
     // Street and garden trees: varied sizes, and about a third are coconut palms (the scene's own palms and one in three
@@ -1140,6 +1168,13 @@ export class FestaScene {
     return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
   }
 
+  /** Whether a point is inside the (pointy topped) hex tile centred at cx, cz. */
+  private inHex(x: number, z: number, cx: number, cz: number): boolean {
+    const dx = Math.abs(x - cx);
+    const dz = Math.abs(z - cz);
+    return dx <= (HR * Math.sqrt(3)) / 2 && dz + dx / Math.sqrt(3) <= HR;
+  }
+
   /** Shows a build on its tile, as the viewer draws it. */
   addBuild(tile: number, kind: ActionKind, grow = true): void {
     this.removeBuild(tile);
@@ -1149,34 +1184,22 @@ export class FestaScene {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const hAt = (x: number, z: number) => this.hAt(x, z);
     if (kind === "mangrove") {
-      // Section 43.7: a restored mangrove bank: young saplings in rows on the mud, along the creek, each with a few prop
-      // roots and a bamboo stake; smaller and brighter than the standing mangroves.
-      const mud = new THREE.Mesh(new THREE.ShapeGeometry(this.hexShape(HR * 0.88)), new THREE.MeshStandardMaterial({ color: "#5b4733", roughness: 1 }));
-      mud.rotation.x = -Math.PI / 2;
-      mud.position.set(t[0], Math.max(hAt(t[0], t[1]), -0.05) * EX + 0.06, t[1]);
-      grp.add(mud);
-      const dir = this.creekDirection(t[0], t[1]);
-      const ax = Math.sin(dir);
-      const az = Math.cos(dir);
+      // Section 44.4 (owner decision): a planted bank is the same full grown mangrove clumps that stand along the creek,
+      // on the tile's mud and water edge (ground between PLANT_LOW and PLANT_HIGH), as dense as the standing fringe (the
+      // pipeline puts one on half the mangrove cells). In this game they work at once; real ones take years to grow.
+      const { PX, PZ } = this.data;
       const pts: [number, number, number][] = [];
-      for (let row = -4; row <= 4; row++) {
-        for (let col = -6; col <= 6; col++) {
-          const along = col * 2.6 + (row % 2 ? 1.3 : 0) + (rnd() - 0.5) * 0.6;
-          const across = row * 2.8 + (rnd() - 0.5) * 0.5;
-          const x = t[0] + ax * along + az * across;
-          const z = t[1] + az * along - ax * across;
-          if (Math.hypot(x - t[0], z - t[1]) > HR * 0.8) continue;
-          pts.push([x, z, 1.3 + rnd() * 0.7]);
+      for (let z = t[1] - HR; z <= t[1] + HR; z += PZ) {
+        for (let x = t[0] - HR; x <= t[0] + HR; x += PX) {
+          const px = x + (rnd() - 0.5) * PX;
+          const pz = z + (rnd() - 0.5) * PZ;
+          if (!this.inHex(px, pz, t[0], t[1])) continue;
+          const g = hAt(px, pz);
+          if (g < PLANT_LOW || g > PLANT_HIGH || rnd() >= 0.5) continue;
+          pts.push([px, pz, 1.6 + rnd() * 1.8]);
         }
       }
-      const sp = sapling();
-      const place = (p: [number, number, number], d: THREE.Object3D) => {
-        d.position.set(p[0], Math.max(hAt(p[0], p[1]), -0.05) * EX + 0.06, p[1]);
-        d.rotation.set(0, dir, 0);
-        d.scale.setScalar(p[2]);
-      };
-      this.inst(sp.plant, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, flatShading: true }), pts, place, grp);
-      this.inst(sp.stake, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), pts, place, grp);
+      this.drawMangroves(this.lite ? pts.filter((_, i) => i % 2 === 0) : pts, grp);
     } else if (kind === "wall") {
       // Section 44.3: a low wall of red laterite blocks, about 1.2 m high, on the bank top (scene.json bankTop: where the
       // mud bank meets dry land), along this tile's stretch of it (wallLines, the game's own rule), each block turned to

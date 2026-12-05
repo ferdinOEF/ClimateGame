@@ -4,8 +4,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 /**
  * Section 43.7: plant shapes, each a unit geometry the scene instances. Mangroves are low, wide, dense crowns (much
  * wider than tall, olive with lighter yellow green tips, as vertex colours under the instance colour) on arching prop
- * roots; young restored mangroves are saplings with a few prop roots and a bamboo stake; coconut palms have a thin
- * curved trunk and a crown of drooping fronds, so no street tree reads as a mangrove.
+ * roots (Section 44.4: a planted bank uses the same); coconut palms have a thin curved trunk and a crown of drooping
+ * fronds, so no street tree reads as a mangrove.
  */
 
 /** Paints a geometry: `low` at its bottom, `high` on its top, by height (vertex colours). */
@@ -69,29 +69,6 @@ export function mangroveRoots(variant: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < n; i++) parts.push(rootArc((i / n) * Math.PI * 2 + r() * 0.5, 1.0 + r() * 0.5, 0.55 + r() * 0.15, 0.035));
   return mergeGeometries(parts)!;
-}
-
-/**
- * A young restored mangrove, unit size (about 1 m high): a thin stem, a small bright crown, three prop roots, and the
- * bamboo stake beside it.
- */
-export function sapling(): { plant: THREE.BufferGeometry; stake: THREE.BufferGeometry } {
-  const stem = new THREE.CylinderGeometry(0.03, 0.05, 0.7, 4).translate(0, 0.35, 0).toNonIndexed();
-  const crown = new THREE.IcosahedronGeometry(0.34, 0);
-  crown.scale(1.25, 0.6, 1.25);
-  crown.translate(0, 0.78, 0);
-  const crown2 = new THREE.IcosahedronGeometry(0.22, 0);
-  crown2.scale(1.2, 0.6, 1.2);
-  crown2.translate(0.18, 0.62, 0.08);
-  const leaves = shade(mergeGeometries([crown.toNonIndexed(), crown2.toNonIndexed()])!, "#5aa83c", "#a8dc62", 0.2);
-  const roots = [0, 2.1, 4.2].map((a) => rootArc(a, 0.32, 0.22, 0.018));
-  const wood = mergeGeometries([stem, ...roots])!;
-  shade(wood, "#6b4a32", "#7b5a3c");
-  const plant = mergeGeometries([wood, leaves])!;
-  plant.computeVertexNormals();
-  const stake = new THREE.CylinderGeometry(0.025, 0.03, 1.25, 4).translate(0.22, 0.55, -0.12);
-  shade(stake, "#b59a5e", "#d6c08a");
-  return { plant, stake };
 }
 
 /** A coconut palm's trunk, unit height: thin and gently curved, its foot at the origin. */
