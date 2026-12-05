@@ -4,7 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CreekLife } from "./creekLife";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk, sapling } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { TILE_RADIUS, buildingRandom, footprintOf, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
  * Section 42.3: the Festa do Povo edition's realistic board, ported from the bundle's viewer
@@ -60,10 +60,14 @@ export class FestaScene {
   /** Called after each frame drawn, with how long the frame took (ms), for the frame time report. */
   onFrame: ((ms: number) => void) | null = null;
 
+  /** Section 44.1: the playable tiles (playableTiles, the game's own rule), by index. */
+  private readonly playable: number[];
+
   constructor(private readonly host: HTMLElement, opts: FestaSceneOptions, ground: THREE.Texture) {
     this.data = opts.scene;
     this.heights = opts.heights;
     this.lite = opts.lite;
+    this.playable = playableTiles(opts.scene).flatMap((on, i) => (on ? [i] : []));
     const { W, H, PX, PZ } = this.data;
     this.SX = W * PX;
     this.SZ = H * PZ;
@@ -892,11 +896,25 @@ export class FestaScene {
     });
   }
 
-  /** The faint hex grid over the play zone (the tiles' edges, from scene.json). */
+  /**
+   * The faint hex grid. Section 44.1 (owner decision): only on the playable tiles (playableTiles, the same rule as the
+   * game's); every other tile has no outline at all.
+   */
   private buildGrid(): void {
-    const grid = (this.data as unknown as { grid: [number, number, number, number, number, number][] }).grid;
+    const playable = playableTiles(this.data as unknown as FestaSceneData);
     const v: number[] = [];
-    grid.forEach((s) => v.push(s[0], Math.max(s[4], 0) * EX + 0.6, s[1], s[2], Math.max(s[5], 0) * EX + 0.6, s[3]));
+    this.data.tiles.forEach((t, i) => {
+      if (!playable[i]) return;
+      for (let k = 0; k < 6; k++) {
+        const a0 = (Math.PI / 180) * (60 * k - 30);
+        const a1 = (Math.PI / 180) * (60 * (k + 1) - 30);
+        const x0 = t[0] + HR * Math.cos(a0);
+        const z0 = t[1] + HR * Math.sin(a0);
+        const x1 = t[0] + HR * Math.cos(a1);
+        const z1 = t[1] + HR * Math.sin(a1);
+        v.push(x0, Math.max(this.hAt(x0, z0), 0) * EX + 0.6, z0, x1, Math.max(this.hAt(x1, z1), 0) * EX + 0.6, z1);
+      }
+    });
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
     this.scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: "#8fe6d2", transparent: true, opacity: 0.22 })));
@@ -1672,12 +1690,26 @@ export class FestaScene {
     this.stopGlance();
     const C = this.data.fest.centre;
     if (name === "game") {
-      // Section 43.8: the creek strip, the plaza and the nearest khazan land, at about the locked screen 4's distance
-      // (the plaza and the creek beside it, and the nearest khazan land, about 400 m to the south east)
-      const tx = C[0] + 80;
-      const tz = C[1] + 130;
+      // Section 44.1: the playable creek stretch, the Festa and the khazan field together. Aim at the middle of the
+      // playable tiles, then come as close as keeps every one of them on screen, clear of the HUD and Maya.
+      const pts = this.playable.map((i) => this.data.tiles[i]);
+      const tx = (Math.min(...pts.map((p) => p[0])) + Math.max(...pts.map((p) => p[0]))) / 2;
+      const tz = (Math.min(...pts.map((p) => p[1])) + Math.max(...pts.map((p) => p[1]))) / 2;
       this.controls.target.set(tx, 0, tz);
-      this.camera.position.set(tx + GAME_DIR.x * GAME_DISTANCE, GAME_DIR.y * GAME_DISTANCE, tz + GAME_DIR.z * GAME_DISTANCE);
+      const v = new THREE.Vector3();
+      let dist = GAME_DISTANCE;
+      for (let d = 360; d <= MAX_DISTANCE; d += 15) {
+        this.camera.position.set(tx + GAME_DIR.x * d, GAME_DIR.y * d, tz + GAME_DIR.z * d);
+        this.camera.lookAt(tx, 0, tz);
+        this.camera.updateMatrixWorld();
+        const fits = pts.every((p) => {
+          v.set(p[0], 0, p[1]).project(this.camera);
+          return Math.abs(v.x) < 0.78 && v.y > -0.62 && v.y < 0.72;
+        });
+        dist = d;
+        if (fits) break;
+      }
+      this.camera.position.set(tx + GAME_DIR.x * dist, GAME_DIR.y * dist, tz + GAME_DIR.z * dist);
     } else if (name === "creek") {
       this.camera.position.set(C[0] - 230, 250, C[1] + 360);
       this.controls.target.set(C[0] + 30, 0, C[1] - 70);

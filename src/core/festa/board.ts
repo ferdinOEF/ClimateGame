@@ -78,6 +78,19 @@ export function buildKind(board: { tiles: { type: string; action: ActionKind | n
  */
 export const HOMES_BY_CREEK = 150;
 
+/**
+ * Section 44.1, the small board (owner decision): creek and bank tiles whose centre is at most this far (metres) from the
+ * Festa's centre are playable.
+ */
+export const PLAYABLE_CREEK_RADIUS = 250;
+/**
+ * Section 44.1: one khazan field is playable, the field at the creek bend (the one holding the khazan tile nearest the
+ * Festa), and of it only this many tiles, those nearest the Festa.
+ */
+export const KHAZAN_FIELD_TILES = 8;
+/** Section 44.1: a home counts only if some of its footprint is at most this far (metres) from the Festa's centre. */
+export const HOMES_NEAR_FESTA = 300;
+
 /** A building whose footprint reaches ground lower than this (metres) stands on the mud bank or the river's edge. */
 export const HOME_GROUND_MIN = 0.5;
 
@@ -132,8 +145,42 @@ export interface FestaBoard {
   onLand: Uint8Array;
   /** The cells inside the Festa ground triangle. */
   festCells: Int32Array;
-  tiles: { x: number; z: number; type: string; action: ActionKind | null; actions: ActionKind[] }[];
+  /**
+   * Every tile. Section 44.1: only `playable` tiles take an action (their `action` and `actions`); every other tile has
+   * none, and nothing can be built there.
+   */
+  tiles: { x: number; z: number; type: string; playable: boolean; action: ActionKind | null; actions: ActionKind[] }[];
   scene: FestaSceneData;
+}
+
+/**
+ * Section 44.1: which tiles are playable. The creek and bank tiles within PLAYABLE_CREEK_RADIUS of the Festa's centre,
+ * and the KHAZAN_FIELD_TILES tiles nearest the Festa of the khazan field at the bend: the field (khazan tiles joined
+ * edge to edge) that holds the khazan tile nearest the Festa.
+ */
+export function playableTiles(scene: FestaSceneData): boolean[] {
+  const [cx, cz] = scene.fest.centre;
+  const T = scene.tiles;
+  const dist = (i: number) => Math.hypot(T[i][0] - cx, T[i][1] - cz);
+  const out = T.map(([, , type], i) => (type === "creek" || type === "bank") && dist(i) <= PLAYABLE_CREEK_RADIUS);
+  const khazans = T.map((_, i) => i).filter((i) => T[i][2] === "khazan");
+  if (!khazans.length) return out;
+  const first = khazans.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+  // the field: khazan tiles joined edge to edge (neighbouring centres one tile across apart)
+  const touching = (a: number, b: number) => Math.hypot(T[a][0] - T[b][0], T[a][1] - T[b][1]) < TILE_ACROSS * 1.1;
+  const field = new Set([first]);
+  const queue = [first];
+  while (queue.length) {
+    const a = queue.pop()!;
+    for (const b of khazans) {
+      if (!field.has(b) && touching(a, b)) {
+        field.add(b);
+        queue.push(b);
+      }
+    }
+  }
+  [...field].sort((a, b) => dist(a) - dist(b)).slice(0, KHAZAN_FIELD_TILES).forEach((i) => (out[i] = true));
+  return out;
 }
 
 /**
@@ -266,12 +313,23 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
       if (gx >= 0 && gx < W && gz >= 0 && gz < H && pointInTriangle(gx * PX, gz * PZ, tri)) fest.push(gz * W + gx);
     }
   }
-  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type), actions: actionsForTile(type) }));
+  const playable = playableTiles(scene);
+  const tiles = scene.tiles.map(([x, z, type], i) => ({
+    x,
+    z,
+    type,
+    playable: playable[i],
+    action: playable[i] ? actionForTile(type) : null,
+    actions: playable[i] ? actionsForTile(type) : []
+  }));
   const inPlayZone = new Uint8Array(scene.buildings.length);
+  const [fx, fz] = scene.fest.centre;
   scene.buildings.forEach((b, i) => {
     const gx = Math.min(W - 1, Math.max(0, Math.round(b[0] / PX)));
     const gz = Math.min(H - 1, Math.max(0, Math.round(b[1] / PZ)));
-    inPlayZone[i] = distCreek[gz * W + gx] <= HOMES_BY_CREEK ? 1 : 0;
+    // by the creek (Section 42.2), and Section 44.1: some of its footprint near the Festa
+    const nearFesta = [...footprints[i]].some((c) => Math.hypot((c % W) * PX - fx, Math.floor(c / W) * PZ - fz) <= HOMES_NEAR_FESTA);
+    inPlayZone[i] = distCreek[gz * W + gx] <= HOMES_BY_CREEK && nearFesta ? 1 : 0;
   });
   const onLand = new Uint8Array(scene.buildings.length);
   footprints.forEach((cells, i) => {

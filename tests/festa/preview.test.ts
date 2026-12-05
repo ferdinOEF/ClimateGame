@@ -48,15 +48,20 @@ describe("the build card's water line", () => {
   it("names the drop when no home is saved, from the same dropField as the flood", async () => {
     const { previewLine } = await import("../../src/festa/copy");
     const { resolveFlood, dropNear } = await import("@core/festa/rules");
-    const bank = board.tiles.findIndex((t, i) => t.type === "bank" && previewBuild(day, [], i).homes === 0 && previewBuild(day, [], i).drop > 0.1);
+    // Section 44.1: on the small board every bank saves homes on an empty day; after one bank is planted, the next
+    // bank's card may save none and name the drop instead.
+    const banks = board.tiles.flatMap((t, i) => (t.type === "bank" && t.playable ? [i] : []));
+    const first = banks.reduce((m, i) => (previewBuild(day, [], i).homes > previewBuild(day, [], m).homes ? i : m));
+    const base = [first];
+    const bank = board.tiles.findIndex((t, i) => i !== first && t.type === "bank" && previewBuild(day, base, i).homes === 0 && previewBuild(day, base, i).drop > 0.1);
     expect(bank).toBeGreaterThanOrEqual(0);
-    const p = previewBuild(day, [], bank);
-    expect(p.drop).toBe(dropNear(day, [], bank, p.flood));
+    const p = previewBuild(day, base, bank);
+    expect(p.drop).toBe(dropNear(day, base, bank, p.flood));
     const line = previewLine(p.homes, p.festa, p.flood, "mangrove", p.drop);
     expect(line).toMatch(/^Lowers the water by about \d+ cm along this bank$/);
     // the flood with the build is lower near the tile by about that much
-    const before = resolveFlood(board, [], p.flood).depth;
-    const after = resolveFlood(board, [bank], p.flood).depth;
+    const before = resolveFlood(board, base, p.flood).depth;
+    const after = resolveFlood(board, [...base, bank], p.flood).depth;
     let most = 0;
     const t = board.tiles[bank];
     for (let i = 0; i < before.length; i++) {

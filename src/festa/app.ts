@@ -288,11 +288,8 @@ export class FestaApp {
       return;
     }
     const why = cannotBuild(this.day.board, this.plan, tile);
-    if (why === "notBuildable") {
-      this.closeCard();
-      this.toast(T.NOT_BUILDABLE);
-      return;
-    }
+    // Section 44.1 (owner decision): a tile where nothing can be built does nothing at all, no card and no toast
+    if (why === "notBuildable") return this.closeCard();
     if (why === "taken") {
       this.closeCard();
       this.toast(T.TAKEN);
@@ -596,7 +593,7 @@ export class FestaApp {
         { text: L.fontainhas, tone: "rust", pts: homes.filter((p) => side(p) !== festSide) },
         { text: L.festa, tone: "pink", pts: [{ x: cx, z: cz - 30 }] },
         { text: L.creek, tone: "blue", pts: sc.creek.map(([x, z]) => ({ x, z })) },
-        { text: L.khazan, tone: "olive", pts: b.tiles.filter((t) => t.type === "khazan").map((t) => ({ x: t.x, z: t.z })) }
+        { text: L.khazan, tone: "olive", pts: b.tiles.filter((t) => t.type === "khazan" && t.playable).map((t) => ({ x: t.x, z: t.z })) }
       ];
       this.places.innerHTML = this.placeSpots.map((l) => `<span class="fs-label fs-label-${l.tone}">${esc(l.text)}</span>`).join("");
     }

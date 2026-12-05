@@ -44,10 +44,11 @@ export const SKIP = "Skip";
 export const THREE_ACTIONS = "Three actions";
 export const TUTORIAL_STEPS = [
   "Tap the glowing creek bank below the plaza and plant mangroves. Their roots slow the water down.",
-  "Great planting! Now tap the glowing field east of Patto and build a khazan. It holds flood water off the streets.",
+  "Great planting! Now tap the glowing khazan field at the creek bend and build a khazan. It holds flood water off the streets.",
   "Now tap the glowing stretch of creek and desilt it. A clear creek drains faster.",
   "Here comes a small tide. Watch where the water goes!",
-  "That's how it works. Now the real day: 15 actions, two floods."
+  // Section 44.1: the last line meets the fourth defence, so all four are met
+  "That's how it works. A bank can take a wall too: in this game it holds the water back, but the water has to go somewhere. Now the real day: 15 actions, two floods."
 ] as const;
 export const TUTORIAL_PLAY = "Start the day";
 

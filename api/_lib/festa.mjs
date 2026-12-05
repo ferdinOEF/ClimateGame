@@ -27,6 +27,9 @@ function buildKind(board, build) {
   return t.action;
 }
 var HOMES_BY_CREEK = 150;
+var PLAYABLE_CREEK_RADIUS = 250;
+var KHAZAN_FIELD_TILES = 8;
+var HOMES_NEAR_FESTA = 300;
 var HOME_GROUND_MIN = 0.5;
 var TILE_ACROSS = 28;
 var TILE_RADIUS = TILE_ACROSS / Math.sqrt(3);
@@ -45,6 +48,29 @@ function footprintOf(b) {
     d *= 1.12;
   }
   return { x: b[0], z: b[1], w, d, rot: b[5] };
+}
+function playableTiles(scene) {
+  const [cx, cz] = scene.fest.centre;
+  const T = scene.tiles;
+  const dist = (i) => Math.hypot(T[i][0] - cx, T[i][1] - cz);
+  const out = T.map(([, , type], i) => (type === "creek" || type === "bank") && dist(i) <= PLAYABLE_CREEK_RADIUS);
+  const khazans = T.map((_, i) => i).filter((i) => T[i][2] === "khazan");
+  if (!khazans.length) return out;
+  const first = khazans.reduce((a, b) => dist(b) < dist(a) ? b : a);
+  const touching = (a, b) => Math.hypot(T[a][0] - T[b][0], T[a][1] - T[b][1]) < TILE_ACROSS * 1.1;
+  const field = /* @__PURE__ */ new Set([first]);
+  const queue = [first];
+  while (queue.length) {
+    const a = queue.pop();
+    for (const b of khazans) {
+      if (!field.has(b) && touching(a, b)) {
+        field.add(b);
+        queue.push(b);
+      }
+    }
+  }
+  [...field].sort((a, b) => dist(a) - dist(b)).slice(0, KHAZAN_FIELD_TILES).forEach((i) => out[i] = true);
+  return out;
 }
 function distanceTransform(source, W, H) {
   const INF = 1e20;
@@ -166,12 +192,22 @@ function prepareBoard(scene, heights) {
       if (gx >= 0 && gx < W && gz >= 0 && gz < H && pointInTriangle(gx * PX, gz * PZ, tri)) fest.push(gz * W + gx);
     }
   }
-  const tiles = scene.tiles.map(([x, z, type]) => ({ x, z, type, action: actionForTile(type), actions: actionsForTile(type) }));
+  const playable = playableTiles(scene);
+  const tiles = scene.tiles.map(([x, z, type], i) => ({
+    x,
+    z,
+    type,
+    playable: playable[i],
+    action: playable[i] ? actionForTile(type) : null,
+    actions: playable[i] ? actionsForTile(type) : []
+  }));
   const inPlayZone = new Uint8Array(scene.buildings.length);
+  const [fx, fz] = scene.fest.centre;
   scene.buildings.forEach((b, i) => {
     const gx = Math.min(W - 1, Math.max(0, Math.round(b[0] / PX)));
     const gz = Math.min(H - 1, Math.max(0, Math.round(b[1] / PZ)));
-    inPlayZone[i] = distCreek[gz * W + gx] <= HOMES_BY_CREEK ? 1 : 0;
+    const nearFesta = [...footprints[i]].some((c) => Math.hypot(c % W * PX - fx, Math.floor(c / W) * PZ - fz) <= HOMES_NEAR_FESTA);
+    inPlayZone[i] = distCreek[gz * W + gx] <= HOMES_BY_CREEK && nearFesta ? 1 : 0;
   });
   const onLand = new Uint8Array(scene.buildings.length);
   footprints.forEach((cells2, i) => {

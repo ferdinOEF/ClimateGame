@@ -73,7 +73,7 @@ describe("tiles and actions", () => {
   it("a tile takes one build, and there are 15 actions", () => {
     const banks = byAction("mangrove");
     expect(cannotBuild(board, [banks[0]], banks[0])).toBe("taken");
-    const full = byAction("khazan").slice(0, ACTIONS);
+    const full = [...byAction("khazan"), ...byAction("desilt")].slice(0, ACTIONS);
     expect(cannotBuild(board, full, banks[1])).toBe("noActionsLeft");
     expect(cannotBuild(board, [], banks[1])).toBeNull();
   });
@@ -88,7 +88,7 @@ describe("tiles and actions", () => {
   });
 
   it("each action only lowers the water near its tile, and only builds made before a flood count", () => {
-    const k = byAction("khazan")[100];
+    const k = byAction("mangrove")[0];
     const t = board.tiles[k];
     const drop = dropField(board, [k], 0);
     const { W, PX, PZ } = board;
@@ -96,13 +96,13 @@ describe("tiles and actions", () => {
     expect(at(t.x, t.z)).toBeGreaterThan(0);
     expect(at(t.x + 400, t.z)).toBe(0);
     // A build at action 6 is not there for the high tide.
-    const plan = [...byAction("khazan").slice(200, 205), k];
+    const plan = [...byAction("desilt").slice(0, 5), k];
     expect(dropField(board, plan, 0)[Math.round(t.z / PZ) * W + Math.round(t.x / PX)]).toBe(dropField(board, plan.slice(0, 5), 0)[Math.round(t.z / PZ) * W + Math.round(t.x / PX)]);
   });
 
   it("desilting more than 8 actions before a flood gives half its effect", () => {
-    const c = byAction("desilt")[40];
-    const filler = byAction("khazan").slice(500, 515);
+    const c = byAction("desilt")[10];
+    const filler = [...byAction("khazan"), ...byAction("mangrove")].slice(0, 15);
     const early = [c, ...filler.slice(0, 14)]; // action 1: 14 actions before the second flood
     const late = [...filler.slice(0, 14), c]; // action 15
     const t = board.tiles[c];
@@ -115,7 +115,7 @@ describe("tiles and actions", () => {
 });
 
 describe("Section 43.2: a wall on a bank", () => {
-  const bank = byAction("mangrove")[60];
+  const bank = byAction("mangrove")[15];
   const t = board.tiles[bank];
   const { W, PX, PZ } = board;
   const cell = (x: number, z: number) => Math.round(z / PZ) * W + Math.round(x / PX);
@@ -201,7 +201,7 @@ describe("homes, the Festa, points and stars", () => {
   });
 
   it("what kept the water out: a row for each kind the player built, none for the rest", () => {
-    const plan = [byAction("mangrove")[10], byAction("mangrove")[11], byAction("desilt")[30]];
+    const plan = [byAction("mangrove")[10], byAction("mangrove")[11], byAction("desilt")[5]];
     const rows = whatKeptWaterOut(day, plan, 0);
     expect(rows.map((r) => r.kind).sort()).toEqual(["desilt", "mangrove"]);
     expect(rows.find((r) => r.kind === "mangrove")!.tiles).toBe(2);
