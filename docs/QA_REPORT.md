@@ -3479,3 +3479,90 @@ board is offline, the run is still recorded in `runs` (tag "Festa") and the feed
 - Desilting alone saves almost as much as the best plan (1,980 of 2,290 points); the other kinds alone do far less.
 - The last card asks Panjim's four questions word for word (the same feedback endpoint); the first names "mangroves, dunes and khazans", and the Festa has no dunes.
 - `pre-section-42` tag not on the remote.
+
+## Section 43: the Festa, played and fixed (branch `section-42-festa`, not merged)
+
+Continued on `section-42-festa` (safety copy `backup/pre-section-43` at `ebab806`). One commit a step, each pushed:
+`3594569` 43.1 the creek strip, `4b3e553` 43.2 Build a wall, `3ce89a1` 43.3 the Festa floods unless fully protected,
+`d5d70d5` 43.4 balance, `3128e45` 43.5 the FestaDoPovo26 tag, `0113a69` 43.6 desilting you can see, `41c15c2` 43.7
+mangroves and palms, `e7f14a5` 43.8 see where to build, `e40f424` 43.9 fixes players hit, `ab80c63` 43.10 the flood
+rises and drains, `4f5729d` and `97f3339` 43.11 place names, `62f068d` Part C gentle sounds, `0e57a6a` the reviewer's
+fixes; QA commits in between. master untouched; nothing applied to the database. Ran in a Linux cloud container,
+Chromium on SwiftShader (software GL).
+
+### Balance (43.4; `npm run bestplan:festa`, docs/qa/section42/best_plan.md)
+
+At risk with nothing built: 20 homes in the high tide, 131 in the second flood. Nothing built: all lost, 0 of 6 stars.
+One kind alone (the best plan of that kind): mangroves 0 and 93 lost (3 stars, 580 points), walls 5 and 118 (2, 280),
+khazans 3 and 93 (3, 550), desilting 15 and 81 (1, 550); each floods the Festa. The best plan: 0 and 0 lost, the Festa
+dry, 6 of 6 stars, 1,810 points. 200 random days by kind: stars median 1, worst 0, best 5; the Festa dry in 55. No
+rule changed after 43.4 (43.8's water line reads the same dropField), so the plan and its test stand.
+
+### The gate
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npx vitest run` | 123 files, 1,087 passed, 6 skipped (Festa 51) |
+| `npm run build` | clean; `api/_lib/server.mjs` unchanged by Section 43 (no diff from `backup/pre-section-43`); `api/_lib/festa.mjs` current |
+| Panjim best plan | `tests/bestPlan.test.ts` passing, unchanged |
+| Panjim bots, 20 seeds | `npm run bots` on the branch and on a master worktree: identical reports (empty diff) |
+| Panjim's files | Section 43 changes nothing of Panjim's: outside the Festa's folders only CLAUDE.md, the Festa's bundle and the dropped `festa_board` block of db/schema.sql |
+| Screens, real clicks | 1366x768 and 1920x1080 (and 2560x1440 for the scaling): 0 console errors in every run |
+| Branch preview, a whole day | `climate-game-git-section-42-festa-…vercel.app/#/festa?lite=1`, the best plan by real clicks, name "QA Section 43", the four questions answered: 0 console errors; the reply carried `tag: FestaDoPovo26_Test` |
+| Reviewer subagent | 0 BLOCKER, 1 MAJOR (fixed), 9 MINOR (6 fixed; below) |
+
+### The tag (43.5): the queries and the preview's rows
+
+Panjim's reads are all `tag IS NULL` (server/handlers.ts: the board SELECTs, the rename and delete by edit token);
+`tools/exportFeedback.ts` exports every row with its tag column. Before the preview run no row carried a Festa tag.
+After it (read only, Neon):
+
+| Table | Tag | Rows |
+|---|---|---|
+| runs | FestaDoPovo26_Test | 1 |
+| board | FestaDoPovo26_Test (season FestaDoPovo26, edit token `tagged:`, 1,810 points, never ranked) | 1 |
+| feedback | FestaDoPovo26_Test | 1 |
+
+The review's MAJOR: Panjim's `/api/board` takes a test tag from its body, so a Panjim post tagged `FestaDoPovo26` could
+have been ranked on the Festa board. The Festa now reads, changes and removes only board rows it wrote (edit token
+`festa:`); `tests/festa/server.test.ts` pins it. Panjim's code is unchanged.
+
+### Frame times and load time
+
+SwiftShader at 1920x1080, so not a graphics card's numbers (docs/qa/section43/perf_*.txt):
+
+| Mode | Frame interval | `render` call | Triangles | Load (dev server) |
+|---|---|---|---|---|
+| Full, before 43.7 | 2,654 ms | 2.3 ms | 3.57 M | 18.3 s |
+| Full, after 43.7 | 2,946 ms | 2.6 ms | 4.35 M | 20.7 s |
+| `?lite=1`, before | 1,267 ms | 2.2 ms | 2.48 M | 10.9 s |
+| `?lite=1`, after | 1,316 ms | 2.7 ms | 2.75 M | 11.5 s |
+
+The branch preview, `?lite=1`: 9.6 s to the main screen at 1366x768 on this container's network; throttled to 600 kB/s,
+12.8 s at 1366x768 and 14.8 s at 1920x1080, the bar filling in steps from 0 to 85% (downloads) and then the board's set
+up (`loading_preview_*.png`).
+
+### Screenshots (docs/qa/section43/)
+
+- The opening view with the glowing tiles, and the bank card with both choices: `opening_*`, `bank_card_choices_*`, `hover_*`.
+- A wall and a mangrove bank side by side: `wall_and_mangroves_*`. Standing mangroves close up: `standing_mangroves_*`.
+- A desilt during its 5 s and the clear water with fish after: `desilt_t1300/t2800/t4600_*`, `desilt_after(_fish)_*`.
+- A day where the Festa floods (fifteen khazans): the venue water and the crowd leaving `flood_festa_t900…t3500_*`, the
+  result and its last card `flood_festa_result_*`, `flood_festa_last_*`.
+- A day where the Festa stays dry but most homes flood (found by `tools/festa/qa/findDry.ts`: 120 of 131 lost):
+  `dry_homes_result_*` ("The Festa stayed dry, but the water reached 120 homes."), `dry_homes_last_*`.
+- The best plan's last card: `best_last_1366x768.png`, played on the preview: 1,810 points, 6 of 6, "Not on the board"
+  (a Preview day is a test day, never ranked; ranking is covered by the server tests).
+- 43.9 to 43.11: `main_*` (before: `main_before_43_9_*`), `loading_*`, `hud_flood1_*`, `hud_after_last_*`, `drain_mid_*`, `places_*`.
+
+### Left as they are
+
+- Review MINOR 7: the second flood's card judges that flood's at risk homes, the last card the whole day, so after a
+  day where the tide took homes the second flood spared, the two titles can differ. Words, not a bug; for the owner.
+- Review MINOR 8: a retry after a post that failed between the run row and the claim gets 409 (the client posts once).
+- Review MINOR 9: two Section 43.4 tests check the committed plans and a constant, not every possible plan.
+- The second flood card's "Standing nature: the marsh held the rest" shows even when most homes flood (Section 42 words).
+- The main screen's "Mandovi" label is hidden, not cut off, when its point is above the window (the opening framing).
+- Not run: a real graphics card, a Windows laptop, the stall laptop, Safari and Firefox; the full browser check
+  (not asked for).

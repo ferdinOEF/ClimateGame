@@ -1,3 +1,18 @@
+## Section 43 — the Festa, played and fixed — NOT MERGED (branch `section-42-festa`)
+
+On `section-42-festa` (safety copy `backup/pre-section-43`). QA in docs/QA_REPORT.md ("Section 43").
+- 43.1 The creek strip. 43.2 Build a wall (a bank takes mangroves or a wall). 43.3 The Festa floods unless fully protected.
+- 43.4 Balance: no single kind keeps the Festa dry; the best plan 1,810 points, 6 of 6 stars, every home dry.
+- 43.5 One set of tables: the Festa's runs, board and feedback rows are Panjim's tables under the tag FestaDoPovo26
+  (test FestaDoPovo26_X, Preview FestaDoPovo26_Test); `festa_board` dropped. The Festa touches only rows it wrote.
+- 43.6 Desilting you can see (an excavator for 5 s, clear water and fish). 43.7 Mangroves and coconut palms.
+- 43.8 Glowing buildable tiles, hover and selection, the opening view, camera limits, the UI scaling with the window,
+  the water line on the build card, the camera's glance after a build.
+- 43.9 An empty name plays; the HUD during and after the floods; the Festa's own first question; labels kept on
+  screen; one smooth sky; a sunset progress bar.
+- 43.10 The flood colours and the drain after the first flood. 43.11 Place names during play. Part C gentle sounds
+  (Panjim's sound switch, S).
+
 ## Section 42 — the Festa do Povo edition — NOT MERGED (branch `section-42-festa`)
 
 Branch from master `846d3dd` (safety copy: `backup/pre-section-42`, same point). A one day game on the real ground
