@@ -142,7 +142,6 @@ export const BUILD_MENU: Record<ActionKind, { line: string; hint?: string }> = {
 };
 export const HINT = "Hint";
 export const TAKEN = "Already built here";
-export const NOT_BUILDABLE = "Nothing can be built here. Try a creek bank, khazan land or the creek.";
 /** Section 44.5: a bank with standing mangroves: no planting, and the wall cuts them down. */
 export const MANGROVES_HERE = "Mangroves already grow here.";
 export const CUT_VERB = "Cut the mangroves and build a wall";
@@ -231,14 +230,11 @@ export const rankShort = (n: number) => `${n} points short of the top 10`;
 export const rankBehind = (n: number, place: string) => `${n} points behind ${place}`;
 export const rankKept = (n: number) => `Your best day under this name stays on the board, with ${n} points.`;
 export const SEE_BOARD = "See the Festa board";
-export const BOARD_SHORT = "Festa board";
 export const NEXT_PLAYER = "Next player";
 export const ordinal = (n: number) => {
   const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${s}`;
 };
-export const NOT_ON_BOARD = "Not on the board";
-export const OFFLINE_SHORT = "Offline";
 
 // (10) the board
 export const BOARD_INTRO = "Everyone who played at the Festa, by points. The Panjim board is separate.";

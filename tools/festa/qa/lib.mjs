@@ -86,12 +86,6 @@ export async function build(page, code, { look = true } = {}) {
   await settle(page, 700);
 }
 
-/** After a flood starts: waits for its result card. */
-export async function waitResult(page) {
-  await page.waitForSelector(".fs-result", { timeout: 60000 });
-  await settle(page, 500);
-}
-
 /**
  * SwiftShader draws a frame in about a second, so an animation finishes between two screenshots. Freeze the page's
  * clock (Playwright's clock: Date, timers, performance.now and requestAnimationFrame), then step it: each step fires the

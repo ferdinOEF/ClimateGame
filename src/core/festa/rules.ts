@@ -1,4 +1,4 @@
-import { WALL, buildKind, buildTile, type ActionKind, type FestaBoard } from "./board";
+import { buildKind, buildTile, type FestaBoard } from "./board";
 
 /**
  * Section 46.1 (owner decisions of 6 December): the Festa do Povo edition's game rules. Save the Festa: one day of 10
@@ -13,7 +13,6 @@ import { WALL, buildKind, buildTile, type ActionKind, type FestaBoard } from "./
 export const ACTIONS = 10;
 /** The one surge comes after this action (Section 46.1: no high tide any more). */
 export const FLOOD_AFTER = [10] as const;
-export type FloodIndex = 0;
 
 /** The surge with nothing built, over the Festa ground (cm). The standing mangroves are already counted in it. */
 export const SURGE_CM = 98;
@@ -224,11 +223,6 @@ export function festaSafeNow(board: FestaBoard, plan: Plan): boolean {
   return festaWater(board, plan) <= 0;
 }
 
-/** Walls in the plan on standing mangrove banks (Section 44.5's "cut"). */
-export function standingCut(plan: Plan, tile: number): boolean {
-  return plan.includes(tile + WALL);
-}
-
 /**
  * The surge's slope inland (metres the level loses per 100 m from the water it started in), for the picture only: the
  * water stands highest by the creek and fades inland, as the old flood model did.
@@ -293,9 +287,6 @@ export function festaDepthOf(board: FestaBoard, depth: Float32Array): number {
   }
   return most;
 }
-
-/** The kinds in the order the cards list their parts. */
-export const PART_KINDS: readonly ActionKind[] = ["khazan", "mangrove", "desilt", "wall"];
 
 /** The board as the server and the tools hold it, made once (Section 46.1: nothing else to work out in advance). */
 export interface FestaDay {
