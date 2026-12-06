@@ -7,6 +7,7 @@ import { FestaShow } from "./festaShow";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { WALL_COURSE, WALL_ROWS, WALL_THICK, layWalls, type WallLayout } from "@core/festa/wallBlocks";
 import { KHAZAN_TILES, TILE_RADIUS, buildingRandom, footprintOf, playableTiles, segmentDistance, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
@@ -93,6 +94,8 @@ export class FestaScene {
   private readonly playable: number[];
   /** Section 44.3: each bank tile's wall line on the bank top (wallLines, the game's own rule). */
   private readonly walls: [number, number][][][];
+  /** Section 46.4: every wall's blocks, laid once (layWalls). */
+  private laidWalls: WallLayout[][] | null = null;
   /** Section 44.5: the playable banks with standing mangroves (a wall there cuts them down). */
   private readonly standingTiles: Set<number>;
 
@@ -1915,11 +1918,13 @@ export class FestaScene {
       // mortar core behind the blocks and a post at every corner, coloured by its position, so the stretches of one
       // wall and of neighbouring walls (which meet end to end) join without a gap.
       const gy = (x: number, z: number) => Math.max(hAt(x, z), 0) * EX;
-      const COURSE = 0.4 * EX;
-      const ROWS = 6;
-      const THICK = 1.3;
-      const BLOCK = 1.2;
-      const TOP = COURSE * ROWS;
+      // Section 46.4: the blocks are laid by layWalls (src/core/festa/wallBlocks.ts, tested): one line per wall, every
+      // course end to end, a straight base between its points that never dips into the ground, and neighbours sharing
+      // the base where they meet, so the walls in front of the Festa read as one wall.
+      const COURSE = WALL_COURSE * EX;
+      const THICK = WALL_THICK;
+      const TOP = COURSE * WALL_ROWS;
+      this.laidWalls ??= layWalls(this.walls, gy, COURSE);
       const blocks: [number, number, number, number, number, number][] = [];
       const caps: [number, number, number, number, number][] = [];
       const cores: [number, number, number, number, number, number][] = [];
@@ -1927,44 +1932,21 @@ export class FestaScene {
       const segs: [number, number, number, number][] = [];
       const LAT = ["#a4462c", "#b6552f", "#8f3c27", "#c0603a", "#9b4a30"];
       const byPlace = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
-      for (const piece of this.walls[tile] ?? []) {
-        for (let k = 0; k < piece.length; k++) {
-          const [px, pz] = piece[k];
-          posts.push([px, gy(px, pz), pz, byPlace(px, pz)]);
+      (this.walls[tile] ?? []).forEach((piece, j) => {
+        const laid = this.laidWalls![tile][j];
+        piece.forEach(([px, pz], k) => posts.push([px, laid.bases[k], pz, byPlace(px, pz)]));
+        for (let k = 0; k + 1 < piece.length; k++) segs.push([piece[k][0], piece[k][1], piece[k + 1][0], piece[k + 1][1]]);
+        for (const c of laid.cores) cores.push([c.x, c.y, c.z, c.len, c.ang, c.height]);
+        for (const bl of laid.blocks) {
+          blocks.push([bl.x, bl.y, bl.z, rnd(), bl.ang, bl.len]);
+          if (bl.row === WALL_ROWS - 1) caps.push([bl.x, bl.y + COURSE, bl.z, bl.len, bl.ang]);
         }
-        for (let k = 0; k + 1 < piece.length; k++) {
-          const [ax, az] = piece[k];
-          const [bx, bz] = piece[k + 1];
-          const len = Math.hypot(bx - ax, bz - az);
-          if (len < 0.05) continue;
-          segs.push([ax, az, bx, bz]);
-          const ang = Math.atan2(-(bz - az), bx - ax);
-          const n = Math.max(1, Math.round(len / BLOCK));
-          const mx = (ax + bx) / 2;
-          const mz = (az + bz) / 2;
-          cores.push([mx, Math.min(gy(ax, az), gy(bx, bz)), mz, len, ang, Math.max(gy(ax, az), gy(bx, bz)) - Math.min(gy(ax, az), gy(bx, bz))]);
-          for (let row = 0; row < ROWS; row++) {
-            for (let i = 0; i < n; i++) {
-              // running bond: every other course shifted by half a block
-              const f = Math.min(1, Math.max(0, (i + 0.5 + (row % 2 ? 0.25 : -0.25) * (n > 1 ? 1 : 0)) / n));
-              const px = ax + (bx - ax) * f;
-              const pz = az + (bz - az) * f;
-              blocks.push([px, gy(px, pz) + row * COURSE, pz, rnd(), ang, len / n]);
-            }
-          }
-          for (let i = 0; i < n; i++) {
-            const f = (i + 0.5) / n;
-            const px = ax + (bx - ax) * f;
-            const pz = az + (bz - az) * f;
-            caps.push([px, gy(px, pz) + TOP, pz, len / n, ang]);
-          }
-        }
-      }
+      });
       // the mortar core: one box per stretch, full height, just inside the blocks' faces
       this.inst(new THREE.BoxGeometry(1, 1, THICK - 0.12).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#6b3423", roughness: 1 }), cores, (c, d) => {
         d.position.set(c[0], c[1], c[2]);
         d.rotation.set(0, c[4], 0);
-        d.scale.set(c[3], TOP + c[5], 1);
+        d.scale.set(c[3], c[5], 1);
       }, grp);
       this.inst(new THREE.BoxGeometry(1, COURSE * 0.92, THICK).translate(0, (COURSE * 0.92) / 2, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), blocks, (b, d) => {
         d.position.set(b[0], b[1], b[2]);

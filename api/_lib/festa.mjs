@@ -138,18 +138,33 @@ function alongCreek(creek, x, z) {
   }
   return { s: at, side };
 }
+function bankLine(scene, runs) {
+  const dist = (x, z) => {
+    let best = Infinity;
+    for (let k = 0; k + 1 < scene.creek.length; k++) best = Math.min(best, segmentDistance(x, z, scene.creek[k][0], scene.creek[k][1], scene.creek[k + 1][0], scene.creek[k + 1][1]));
+    return best;
+  };
+  const items = runs.map((run) => {
+    let pts = run.map(([x, z]) => ({ x, z, s: alongCreek(scene.creek, x, z).s }));
+    if (pts.length > 1 && pts[pts.length - 1].s < pts[0].s) pts = pts.reverse();
+    return { pts, lo: Math.min(...pts.map((p) => p.s)), hi: Math.max(...pts.map((p) => p.s)), d: pts.reduce((sum, p) => sum + dist(p.x, p.z), 0) / pts.length };
+  }).filter((r) => r.pts.length > 0);
+  const kept = [];
+  for (const r of [...items].sort((a, b) => a.d - b.d)) if (!kept.some((k) => r.lo < k.hi && r.hi > k.lo)) kept.push(r);
+  return kept.sort((a, b) => a.lo - b.lo).flatMap((r) => r.pts);
+}
 function wallLines(scene) {
   const out = scene.tiles.map(() => []);
   const top = scene.bankTop;
   if (!top) return out;
   const banks = scene.tiles.flatMap(([x, z, type], i) => type === "bank" ? [{ i, ...alongCreek(scene.creek, x, z) }] : []);
   for (const [name, sideOf] of [["west", 1], ["east", -1]]) {
-    const runs = top[name].map((run) => run.map(([x, z]) => ({ x, z, s: alongCreek(scene.creek, x, z).s })));
+    const line = [bankLine(scene, top[name])];
     const mine = banks.filter((b) => b.side === sideOf).sort((a, b) => a.s - b.s);
     mine.forEach((b, k) => {
       const lo = Math.max(b.s - WALL_HALF_SPAN, k > 0 ? (mine[k - 1].s + b.s) / 2 : -Infinity);
       const hi = Math.min(b.s + WALL_HALF_SPAN, k + 1 < mine.length ? (b.s + mine[k + 1].s) / 2 : Infinity);
-      out[b.i] = clipAlong(runs, lo, hi);
+      out[b.i] = clipAlong(line, lo, hi);
     });
   }
   return out;

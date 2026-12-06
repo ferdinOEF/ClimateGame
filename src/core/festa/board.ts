@@ -290,11 +290,36 @@ export function alongCreek(creek: [number, number][], x: number, z: number): { s
 }
 
 /**
+ * Section 46.4: one side's bank top as one continuous line, in order along the creek. The pipeline traced the bank top
+ * in runs, cut wherever a building's footprint touched it; here the runs are joined end to end in order along the creek
+ * and every gap between them is bridged straight, so a wall passes in front of a building rather than stopping at it.
+ * Where two runs overlap along the creek, the one nearer the creek's centre line is kept.
+ */
+export function bankLine(scene: FestaSceneData, runs: [number, number][][]): { x: number; z: number; s: number }[] {
+  const dist = (x: number, z: number) => {
+    let best = Infinity;
+    for (let k = 0; k + 1 < scene.creek.length; k++) best = Math.min(best, segmentDistance(x, z, scene.creek[k][0], scene.creek[k][1], scene.creek[k + 1][0], scene.creek[k + 1][1]));
+    return best;
+  };
+  const items = runs
+    .map((run) => {
+      let pts = run.map(([x, z]) => ({ x, z, s: alongCreek(scene.creek, x, z).s }));
+      if (pts.length > 1 && pts[pts.length - 1].s < pts[0].s) pts = pts.reverse();
+      return { pts, lo: Math.min(...pts.map((p) => p.s)), hi: Math.max(...pts.map((p) => p.s)), d: pts.reduce((sum, p) => sum + dist(p.x, p.z), 0) / pts.length };
+    })
+    .filter((r) => r.pts.length > 0);
+  // nearest the creek first: a run that overlaps one already kept is left out
+  const kept: typeof items = [];
+  for (const r of [...items].sort((a, b) => a.d - b.d)) if (!kept.some((k) => r.lo < k.hi && r.hi > k.lo)) kept.push(r);
+  return kept.sort((a, b) => a.lo - b.lo).flatMap((r) => r.pts);
+}
+
+/**
  * Section 44.3: each bank tile's wall, as runs of [x, z] points on its side's bank top. The bank tiles of a side share
  * that side's bank top out along the creek: a tile takes the stretch from halfway to the bank tile before it to halfway
- * to the one after (at most WALL_HALF_SPAN from its own place), so neighbouring walls meet end to end. Empty for a tile
- * that is not a bank, or where its stretch holds no bank top (03_scene_data.py cut the line at a building or found no
- * dry ground).
+ * to the one after (at most WALL_HALF_SPAN from its own place), so neighbouring walls meet end to end. Section 46.4: on
+ * the side's continuous bank line (bankLine), so each wall is one piece with no gap, and neighbours share their ends.
+ * Empty for a tile that is not a bank, or where its stretch lies beyond either end of the bank line.
  */
 export function wallLines(scene: FestaSceneData): [number, number][][][] {
   const out: [number, number][][][] = scene.tiles.map(() => []);
@@ -302,12 +327,12 @@ export function wallLines(scene: FestaSceneData): [number, number][][][] {
   if (!top) return out;
   const banks = scene.tiles.flatMap(([x, z, type], i) => (type === "bank" ? [{ i, ...alongCreek(scene.creek, x, z) }] : []));
   for (const [name, sideOf] of [["west", 1], ["east", -1]] as const) {
-    const runs = top[name].map((run) => run.map(([x, z]) => ({ x, z, s: alongCreek(scene.creek, x, z).s })));
+    const line = [bankLine(scene, top[name])];
     const mine = banks.filter((b) => b.side === sideOf).sort((a, b) => a.s - b.s);
     mine.forEach((b, k) => {
       const lo = Math.max(b.s - WALL_HALF_SPAN, k > 0 ? (mine[k - 1].s + b.s) / 2 : -Infinity);
       const hi = Math.min(b.s + WALL_HALF_SPAN, k + 1 < mine.length ? (b.s + mine[k + 1].s) / 2 : Infinity);
-      out[b.i] = clipAlong(runs, lo, hi);
+      out[b.i] = clipAlong(line, lo, hi);
     });
   }
   return out;
