@@ -36,6 +36,9 @@ const OUTLINE = { creek: "#3d8ff0", bank: "#18c79a", khazan: "#ffd23f" } as cons
 const HR = TILE_RADIUS;
 /** Section 44.9: ground below this (metres) by the creek is mud bank; flood water over it draws muddy teal. */
 const MUD_TOP = 1.0;
+/** Section 45.9: a khazan's field before the flood reaches it (low, muddy) and full of stored water. */
+const KHAZAN_EMPTY = new THREE.Color("#6b5636");
+const KHAZAN_FULL = new THREE.Color("#2f6a6a");
 /** Section 44.4: a planted bank's clumps stand on ground between these heights (metres): the mud and the water's edge. */
 const PLANT_LOW = -1.2;
 const PLANT_HIGH = 1.0;
@@ -69,6 +72,13 @@ export class FestaScene {
   /** Section 45.8: one frame of the dancing crowd (set by setCrowd while the Festa is dry). */
   private crowdTick: ((now: number) => void) | null = null;
   private lastDraw = 0;
+  /** Section 45.9: each built khazan's pond, pouring sheets and gate (where the flood reaches it), and how full it is. */
+  private khazanFill = new Map<number, { pond: THREE.Mesh; pours: THREE.Mesh[]; gate: [number, number]; fill: number }>();
+  private pourTex: THREE.CanvasTexture | null = null;
+  private pourMat: THREE.MeshBasicMaterial | null = null;
+  private pourGeo: THREE.BufferGeometry | null = null;
+  /** Section 45.9: the water rising up the walls of the homes a flood reaches (one instanced mesh), or null. */
+  private homeWater: THREE.InstancedMesh | null = null;
   private crowdHidden: Uint8Array | null = null;
   private readonly ripple: THREE.Texture;
   /** Section 43.6: the creek's murky film, and each desilted stretch's clear water and fish. */
@@ -156,6 +166,12 @@ export class FestaScene {
       }
       // Section 45.8: while the Festa is dry it dances (and its lights sweep and twinkle), and while a flood is on
       // screen it moves: draw every frame then, at most 30 a second in lite; still screens keep the dirty flag
+      // Section 45.9: the flood's ripples move (its normal map scrolls) and the water pouring into khazans falls
+      if (this.floodMesh) {
+        const nm = (this.floodMesh.material as THREE.MeshPhysicalMaterial).normalMap;
+        nm?.offset.set((now / 1000) * 0.018, (now / 1000) * 0.011);
+        if (this.pourTex) this.pourTex.offset.y = (now / 1000) * 1.6;
+      }
       const live = (this.show?.isOn ?? false) || this.floodMesh !== null;
       if (live) {
         if (this.lite && now - this.lastDraw < 32) return;
@@ -1042,16 +1058,15 @@ export class FestaScene {
     if (!homes || !homes.length) return;
     const group = new THREE.Group();
     const ring = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: "#e0303f" }), homes.length * 4);
-    const water = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: "#3f8fbf", transparent: true, opacity: 0.75, roughness: 0.25 }), homes.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     let k = 0;
-    homes.forEach((h, i) => {
+    // Section 45.9: the water round each home is the flood's own (homeWater, rising up its walls); here the outline
+    homes.forEach((h) => {
       const fp = footprintOf(this.data.buildings[h]);
       const y = Math.max(this.hAt(fp.x, fp.z), 0) * EX;
       q.setFromAxisAngle(up, fp.rot);
-      water.setMatrixAt(i, m.compose(new THREE.Vector3(fp.x, y + 0.5, fp.z), q, new THREE.Vector3(fp.w + 3, 1.2, fp.d + 3)));
       // the outline: four thin red bars round the base, just outside the walls
       const hw = fp.w / 2 + 1.6;
       const hd = fp.d / 2 + 1.6;
@@ -1065,8 +1080,7 @@ export class FestaScene {
       }
     });
     ring.instanceMatrix.needsUpdate = true;
-    water.instanceMatrix.needsUpdate = true;
-    group.add(water, ring);
+    group.add(ring);
     this.floodedMarks = group;
     this.scene.add(group);
   }
@@ -1716,6 +1730,22 @@ export class FestaScene {
       gate.rotation.y = ang;
       gate.scale.setScalar(1.6);
       inner.add(gate);
+      // Section 45.9: in a flood, water pours over the bund and through the sluice into the field, which fills. Three
+      // falling sheets (the gate and the bund either side of it, facing the creek), hidden until a flood reaches them.
+      const pours: THREE.Mesh[] = [];
+      for (const da of [0, -0.55, 0.55]) {
+        const a = ang + da;
+        const sheet = new THREE.Mesh(this.pourGeometry(), this.pourMaterial());
+        // at the bund's inner edge, so the falling water shows over the field, not inside the bank
+        // (the bund's inner face is 0.71 of the tile radius out along an edge, 0.82 at a corner)
+        sheet.position.set(Math.sin(a) * HR * 0.7, 0, Math.cos(a) * HR * 0.7);
+        sheet.rotation.y = a + Math.PI;
+        sheet.visible = false;
+        sheet.userData.noShadow = true;
+        inner.add(sheet);
+        pours.push(sheet);
+      }
+      this.khazanFill.set(tile, { pond, pours, gate: [t[0] + Math.sin(ang) * HR * 1.05, t[1] + Math.cos(ang) * HR * 1.05], fill: 1 });
       grp.add(inner);
       // Section 45.5: no tree or palm stands inside the field's bund
       this.hideTrees(tile, (x, z) => this.inHex(x, z, t[0], t[1]));
@@ -1746,15 +1776,17 @@ export class FestaScene {
 
   removeBuild(tile: number): void {
     this.creekLife.remove(tile);
+    this.khazanFill.delete(tile);
     this.restoreMangroves(tile);
     this.restoreTrees(tile);
     const g = this.builds.get(tile);
     if (!g) return;
     this.scene.remove(g);
     const shared = new Set<THREE.Material>(this.mangroveMats ? [this.mangroveMats.crown, this.mangroveMats.root] : []);
+    if (this.pourMat) shared.add(this.pourMat);
     g.traverse((o) => {
       const m = o as THREE.Mesh;
-      m.geometry?.dispose();
+      if (m.geometry !== this.pourGeo) m.geometry?.dispose();
       for (const mat of ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? [])) if (!shared.has(mat)) mat.dispose();
       if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
     });
@@ -1937,8 +1969,24 @@ export class FestaScene {
     if (this.floodMesh) {
       this.scene.remove(this.floodMesh);
       this.floodMesh.geometry.dispose();
-      (this.floodMesh.material as THREE.Material).dispose();
+      const fm = this.floodMesh.material as THREE.MeshPhysicalMaterial;
+      fm.normalMap?.dispose();
+      fm.dispose();
       this.floodMesh = null;
+    }
+    if (this.homeWater) {
+      this.scene.remove(this.homeWater);
+      this.homeWater.geometry.dispose();
+      (this.homeWater.material as THREE.Material).dispose();
+      this.homeWater.dispose();
+      this.homeWater = null;
+    }
+    // Section 45.9: the khazans full and still again; a new flood starts them low
+    for (const k of this.khazanFill.values()) {
+      k.fill = depth ? 0 : 1;
+      k.pond.position.y = depth ? 0.3 : 1.2;
+      (k.pond.material as THREE.MeshPhysicalMaterial).color.copy(depth ? KHAZAN_EMPTY : KHAZAN_FULL);
+      k.pours.forEach((p) => (p.visible = false));
     }
     this.dirty = true;
     if (!depth) return;
@@ -2065,6 +2113,52 @@ export class FestaScene {
       for (let k = 0; k < nx * nz; k++) arrive[k] = arrive[k] < 0 ? 0 : arrive[k] / most;
     }
     const on = new Uint8Array(nx * nz);
+    // Section 45.9: the colours as drawn when still, so the moving foam can be laid over them and taken off again
+    const baseCol = colr.slice();
+    const vertexAt = (x: number, z: number) => Math.min(nz - 1, Math.max(0, Math.round(z / (st * PZ)))) * nx + Math.min(nx - 1, Math.max(0, Math.round(x / (st * PX))));
+    // the homes this flood reaches, each with the grid point of its wettest corner
+    const homes: { fp: ReturnType<typeof footprintOf>; k: number }[] = [];
+    this.data.buildings.forEach((b) => {
+      const fp = footprintOf(b);
+      let best = -1;
+      let bd = 0.05;
+      for (const [ox, oz] of [[0, 0], [-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+        const c = Math.cos(fp.rot);
+        const sn = Math.sin(fp.rot);
+        const x = fp.x + ox * fp.w * c + oz * fp.d * sn;
+        const z = fp.z - ox * fp.w * sn + oz * fp.d * c;
+        const k = vertexAt(x, z);
+        if (dv[k] > bd) {
+          bd = dv[k];
+          best = k;
+        }
+      }
+      if (best >= 0) homes.push({ fp, k: best });
+    });
+    const hw = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#3f8fbf", transparent: true, opacity: 0.62, roughness: 0.25, depthWrite: false }), Math.max(1, homes.length));
+    hw.count = homes.length;
+    hw.castShadow = false;
+    hw.frustumCulled = false;
+    this.homeWater = hw;
+    this.scene.add(hw);
+    const hm = new THREE.Matrix4();
+    const hq = new THREE.Quaternion();
+    const hp = new THREE.Vector3();
+    const hs = new THREE.Vector3();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    // where the flood reaches each built khazan's gate: the earliest wet point near it
+    const gates = [...this.khazanFill.values()].map((kf) => {
+      let a = Infinity;
+      const [gx, gz] = kf.gate;
+      const R = 26;
+      for (let z = gz - R; z <= gz + R; z += st * PZ)
+        for (let x = gx - R; x <= gx + R; x += st * PX) {
+          const k = vertexAt(x, z);
+          if (wet[k] && Math.hypot(x - gx, z - gz) <= R) a = Math.min(a, arrive[k]);
+        }
+      return { kf, at: Number.isFinite(a) ? a : 0.4 };
+    });
+    const foamCol = new THREE.Color("#f4fbfd");
     const level = (r: number) => {
       // r from 0 to 1: the front reaches arrival r * 1.2; a point fills over the next 0.2 after the front reaches it.
       for (let k = 0; k < nx * nz; k++) {
@@ -2088,10 +2182,82 @@ export class FestaScene {
       for (let k = 0; k < nx * nz; k++) pos[k * 3 + 1] = lev[k] * EX + 0.12;
       // Section 45.7: positions only, each frame; the normals stay up (the ripple's normal map gives the surface)
       fg.attributes.position.needsUpdate = true;
+      // Section 45.9: a foam front where the water is arriving (it runs up the creek from the mouth, then over the
+      // streets), and a foamy edge wherever the water meets dry ground while it spreads; plain water once it is up
+      const front = r * 1.2;
+      for (let k = 0; k < nx * nz; k++) {
+        let f = 0;
+        if (r < 1 && wet[k]) {
+          const g = front - arrive[k];
+          if (g >= 0 && g < 0.07) f = 1 - g / 0.07;
+          if (on[k] && f < 0.85) {
+            const i = k % nx;
+            if ((i > 0 && !on[k - 1]) || (i < nx - 1 && !on[k + 1]) || (k >= nx && !on[k - nx]) || (k < nx * (nz - 1) && !on[k + nx])) f = 0.85;
+          }
+        }
+        const b = k * 3;
+        colr[b] = baseCol[b] + (foamCol.r - baseCol[b]) * f;
+        colr[b + 1] = baseCol[b + 1] + (foamCol.g - baseCol[b + 1]) * f;
+        colr[b + 2] = baseCol[b + 2] + (foamCol.b - baseCol[b + 2]) * f;
+      }
+      fg.attributes.color.needsUpdate = true;
+      // the water rising up the walls of the homes it reaches, as deep as the flood there
+      homes.forEach((h, i) => {
+        const d = on[h.k] && Number.isFinite(lev[h.k]) ? Math.max(0, lev[h.k] - hv[h.k]) * EX : 0;
+        const y = Math.max(hv[h.k], 0) * EX;
+        hq.setFromAxisAngle(yAxis, h.fp.rot);
+        hw.setMatrixAt(i, hm.compose(hp.set(h.fp.x, y, h.fp.z), hq, hs.set(h.fp.w + 1.4, Math.max(0.001, d + 0.15 * (d > 0 ? 1 : 0)), h.fp.d + 1.4)));
+      });
+      hw.instanceMatrix.needsUpdate = true;
+      // the khazans: once the water reaches a gate, it pours in over the bund and the field fills (never empties in
+      // the drain: a khazan keeps what it stored)
+      for (const g of gates) {
+        const f = Math.max(g.kf.fill, Math.min(1, Math.max(0, (front - g.at) / 0.45)));
+        g.kf.fill = f;
+        g.kf.pond.position.y = 0.3 + 0.9 * f;
+        (g.kf.pond.material as THREE.MeshPhysicalMaterial).color.lerpColors(KHAZAN_EMPTY, KHAZAN_FULL, Math.min(1, f * 1.6));
+        g.kf.pours.forEach((p) => (p.visible = f > 0 && f < 1));
+      }
       this.dirty = true;
     };
     level(rise);
     (mesh.userData as { level: (r: number) => void }).level = level;
+  }
+
+  /** Section 45.9: a falling sheet of water, from the bund's top (y 2.6) down into the field, 3 m wide. Shared. */
+  private pourGeometry(): THREE.BufferGeometry {
+    if (!this.pourGeo) {
+      const g = new THREE.PlaneGeometry(5.2, 3.6, 1, 6);
+      const p = g.attributes.position;
+      // bend it: over the lip, then down the inner face into the field
+      for (let i = 0; i < p.count; i++) {
+        const v = (p.getY(i) + 1.8) / 3.6; // 0 at the bottom, 1 at the lip
+        p.setXYZ(i, p.getX(i), 0.4 + v * 2.9, (1 - v) * (1 - v) * 3.6 - 0.6);
+      }
+      g.computeVertexNormals();
+      this.pourGeo = g;
+    }
+    return this.pourGeo;
+  }
+
+  private pourMaterial(): THREE.MeshBasicMaterial {
+    if (!this.pourMat) {
+      const c = document.createElement("canvas");
+      c.width = 32;
+      c.height = 128;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#a9dcef";
+      g.fillRect(0, 0, 32, 128);
+      for (let i = 0; i < 60; i++) {
+        g.fillStyle = `rgba(250,253,255,${0.5 + (i % 3) * 0.2})`;
+        g.fillRect((i * 13) % 32, (i * 37) % 128, 2 + (i % 3), 14 + (i % 5) * 6);
+      }
+      this.pourTex = new THREE.CanvasTexture(c);
+      this.pourTex.wrapS = this.pourTex.wrapT = THREE.RepeatWrapping;
+      this.pourTex.colorSpace = THREE.SRGBColorSpace;
+      this.pourMat = new THREE.MeshBasicMaterial({ map: this.pourTex, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+    }
+    return this.pourMat;
   }
 
   /** Raises the flood already set from nothing to its full depth over `ms`; resolves when it is up. */
