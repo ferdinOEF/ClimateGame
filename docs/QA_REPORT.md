@@ -3710,22 +3710,21 @@ the board box and feedback. Six runs, zero console errors. Preview load 19.3 s a
 
 | Run | 1366x768 | 1920x1080 |
 |---|---|---|
-| qa45a (build cards, Hint, open field, walls, show, points row) | 0 errors | first run: a Playwright click timeout after "Build here" (waiting for navigation, no console error); re-run: see below |
+| qa45a (build cards, Hint, open field, walls, show, points row) | 0 errors | two runs stopped by a Playwright click timeout (the click landed, then Playwright waited 30 s for a navigation: software GL at 1920 starves the page; no console error); with the clicks set to skip that wait (67e71f3): 0 errors, the Hint opens, every card on screen, points row "90 points so far" |
 | last card won (with both result cards) | 0 errors; no scroll, 81 px spare | 0 errors |
 | last card lost | 0 errors | 0 errors; no scroll, 92 px spare; the board list scrolls to the player's row (290 of 290) |
 | glide frames, click during a glide | 0 errors | 0 errors; the click during a glide opened tile 744's card and stopped the camera |
 | bridges (main screen, game, each bridge) | 0 errors | 0 errors; lengths 51, 41, 44, 41, 52 m |
 | creatures | 0 errors; moving 7 to 10 | 0 errors; moving 7 to 10 |
 | flood: creek front, khazans, high tide | 0 errors | 0 errors |
-| flood: losing day, damaged homes | 0 errors | first run stopped by the 2 hour limit of the whole runner; re-run: see below |
+| flood: losing day, damaged homes | 0 errors | first run stopped by the 2 hour limit of the whole runner; re-run on its own: 0 errors |
 
 Looked at: the foam front running down from the mouth with the water rising behind it; water pouring over the bunds of
 three open field khazans as they fill; on a losing day the crowd running with arms up, the lights flickering, then an
 empty dark plaza with sagging awnings; flooded homes with stains, hanging shutters, floating debris and the red
 outline; New Patto Bridge at the mouth and Gyan Setu (pylon, stays, colourful deck) with their labels, which keep
 clear of the other names; crocodiles on the mud and swimming; birds, fish, crabs and mudskippers. Screenshots in
-`docs/qa/section45/` (`qa2_*`, `*_qa2_*`, `bridge_*`, `bridges_*`, `glide_*_19*`/`_13*`, `flood_qa2_*`,
-`creatures_qa2_*`).
+`docs/qa/section45/` (`qa2_*`, including `qa2_bridge_*`, `qa2_bridges_*` and `qa2_glide_*`; `*_qa2_*`; `flood_qa2_*`; `creatures_qa2_*`).
 
 ### Frame times, triangles and load (SwiftShader, production build, 1920x1080, game view; `tools/festa/qa/perf.mjs`)
 
