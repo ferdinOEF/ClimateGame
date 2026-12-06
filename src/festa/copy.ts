@@ -229,17 +229,10 @@ export const dryLine = (kept: number, of: number) => ({ before: "Through the hig
 export const WET_TITLE = "The water reached the Festa.";
 export const wetLine = (kept: number, of: number) => ({ before: "The night flood covered the Festa ground. You kept ", strong: `${kept} of ${of} homes`, after: " dry." });
 export const POINTS = "Points";
-export const STARS = "Stars";
-export const starsOf = (n: number) => `${n} of 5`;
-/** Section 44.7: the five stars, one line each, in the order of floodStarLines (src/core/festa/rules.ts). */
-export const STAR_LINES = [
-  "The Festa stays dry in the big flood",
-  "Every home dry at the high tide",
-  "At least 85% of homes dry in the big flood",
-  "Every home dry in the big flood",
-  "Nature on the creek at 100% or more"
-] as const;
-export const starsLabel = (n: number) => `${n} of 5 stars`;
+/** Section 45.1 (owner decision): points only, no stars. Each result card shows the flood's points and the day's. */
+export const FLOOD_POINTS = "Points from this flood";
+export const pointsSoFar = (n: string) => `${n} points so far`;
+export const naturePointsLine = (n: number) => `${n} of them for the creek banks with mangroves.`;
 /** Section 44.7: nature on the creek (crabs, mudskippers, fish and birds on the playable banks). */
 export const NATURE = "Nature on the creek";
 export const naturePercent = (p: number) => `${Math.round(p)}%`;

@@ -839,53 +839,26 @@ html.festa-page body {
   display: grid;
   gap: 12px;
 }
-.festa .fs-stars {
-  display: flex;
-  gap: 6px;
-}
-.festa .fs-star {
-  width: 32px;
-  height: 32px;
-  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-  background: #e5e2d6;
-}
-.festa .fs-star-on {
-  background: #f5b80b;
-}
-/* Section 44.7: five stars, each with its line; the ones not won are outlined */
-.festa .fs-star-lines {
-  list-style: none;
+/* Section 45.1: the flood's points and the day's so far */
+.festa .fs-points-row {
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-.festa .fs-star-lines li {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--fs-ink-2);
 }
-.festa .fs-star-lines li.fs-star-won {
+.festa .fs-points-row b {
+  font-size: 26px;
   color: var(--fs-ink);
+}
+.festa .fs-points-row .fs-so-far {
+  margin-left: auto;
   font-weight: 700;
+  color: var(--fs-ink);
 }
-.festa .fs-star-lines .fs-star {
-  width: 22px;
-  height: 22px;
-  flex: none;
-}
-.festa .fs-star-off {
-  background: #b9b39f;
-  position: relative;
-}
-.festa .fs-star-off::after {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  clip-path: inherit;
-  background: #fff;
+.festa .fs-nature-points {
+  margin: -6px 0 0;
 }
 /* Section 44.7: the leaf bar, nature on the creek */
 .festa .fs-nature {
@@ -1064,7 +1037,7 @@ html.festa-page body {
 }
 .festa .fs-tiles {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
 }
 .festa .fs-tiles > div {
@@ -1185,10 +1158,6 @@ html.festa-page body {
   outline: 3px solid var(--fs-yellow);
   outline-offset: -3px;
 }
-.festa .fs-row-stars {
-  color: #e2a906;
-  letter-spacing: 1px;
-}
 .festa .fs-pts {
   min-width: 56px;
   text-align: right;
@@ -1243,12 +1212,6 @@ html.festa-page body {
 .festa.fs-short .fs-build-two .fs-btn {
   min-height: 44px;
   padding: 8px 20px;
-}
-.festa.fs-short .fs-star-lines li {
-  font-size: 14px;
-}
-.festa.fs-short .fs-star-lines {
-  gap: 1px;
 }
 .festa.fs-short .fs-result-body {
   gap: 8px;

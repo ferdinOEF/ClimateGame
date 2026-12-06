@@ -845,12 +845,10 @@ export class FestaApp {
     ];
     const kept = T.keptLine(s.kept, s.atRisk);
     const share = s.atRisk ? s.kept / s.atRisk : 1;
-    // Section 44.7: the five stars, those won so far filled and the rest outlined, each with its line. After the high
-    // tide only star 2 is decided.
-    const decided = flood === 0 ? [false, true, false, false, false] : [true, true, true, true, true];
-    const won = day.starLines.map((w, i) => w && decided[i]);
-    const stars = T.STAR_LINES.map((line, i) => `<li class="${won[i] ? "fs-star-won" : ""}"><i class="fs-star ${won[i] ? "fs-star-on" : "fs-star-off"}" aria-hidden="true"></i><span>${esc(line)}</span></li>`).join("");
-    const wonCount = won.filter(Boolean).length;
+    // Section 45.1 (owner decision): points only. This flood's points, and the day's so far (after the big flood the
+    // day's total, the mangrove banks' points included)
+    const floodPoints = s.points;
+    const soFar = flood === 0 ? s.points : day.points;
     const left = ACTIONS - this.plan.length;
     // Section 44.9: after the big flood, "So close" only when it was close (the day's count, as the last card)
     this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.closeOrLost(day.homesDryAllDay, day.homes));
@@ -861,7 +859,8 @@ export class FestaApp {
         <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
         <div class="fs-result-body">
           <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, day.homes - day.homesDryAllDay, day.homes))}</h2>
-          <ul class="fs-stars fs-star-lines" aria-label="${esc(T.starsLabel(wonCount))}">${stars}</ul>
+          <p class="fs-points-row"><span>${esc(T.FLOOD_POINTS)}</span><b>${fmt(floodPoints)}</b><span class="fs-so-far">${esc(T.pointsSoFar(fmt(soFar)))}</span></p>
+          ${flood === 1 && day.naturePoints ? `<p class="fs-small fs-nature-points">${esc(T.naturePointsLine(day.naturePoints))}</p>` : ""}
           <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
           <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
           <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
@@ -954,7 +953,7 @@ export class FestaApp {
       <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
       <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
       <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
-      <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div><span>${esc(T.STARS)}</span><b>${esc(T.starsOf(day.stars))}</b></div><div class="fs-tile-nature"><span>${esc(T.NATURE)}</span><b><i aria-hidden="true">${LEAF}</i>${esc(T.naturePercent(day.nature.percent))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
+      <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div class="fs-tile-nature"><span>${esc(T.NATURE)}</span><b><i aria-hidden="true">${LEAF}</i>${esc(T.naturePercent(day.nature.percent))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
       ${
         `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`
       }${
@@ -1043,7 +1042,7 @@ export class FestaApp {
     if (this.screen !== "board") return;
     const mine = this.name && p && !p.tagged ? p.rank : -1;
     const row = (r: FestaRow, you: boolean) =>
-      `<li class="fs-board-row ${you ? "fs-you" : ""}"><span class="fs-rank">${r.rank}</span><span class="fs-name">${you ? `${esc(T.YOU)} ` : ""}${esc(r.name)}</span><span class="fs-row-stars" aria-label="${esc(T.starsLabel(Math.max(0, Math.min(5, r.stars))))}">★ ${esc(T.starsOf(Math.max(0, Math.min(5, r.stars))))}</span><span class="fs-pts">${fmt(r.points)}</span></li>`;
+      `<li class="fs-board-row ${you ? "fs-you" : ""}"><span class="fs-rank">${r.rank}</span><span class="fs-name">${you ? `${esc(T.YOU)} ` : ""}${esc(r.name)}</span><span class="fs-pts">${fmt(r.points)}</span></li>`;
     let list = "";
     if (!top) list = `<p class="fs-board-note">${esc(T.BOARD_OFFLINE)}</p>`;
     else if (!top.length) list = `<p class="fs-board-note">${esc(T.BOARD_EMPTY)}</p>`;
