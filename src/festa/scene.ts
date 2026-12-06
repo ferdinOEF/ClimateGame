@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CreekLife } from "./creekLife";
+import { FestaShow } from "./festaShow";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -60,6 +61,14 @@ export class FestaScene {
   private selectMesh: THREE.Group | null = null;
   private floodMesh: THREE.Mesh | null = null;
   private crowd: THREE.Group | null = null;
+  /** Section 45.8: the stage (on the creek side of the Festa ground, facing into the plaza) and the show. */
+  private stagePos = new THREE.Vector2();
+  private stageFacing = new THREE.Vector2();
+  private walkPath: [THREE.Vector2, THREE.Vector2] = [new THREE.Vector2(), new THREE.Vector2()];
+  private show: FestaShow | null = null;
+  /** Section 45.8: one frame of the dancing crowd (set by setCrowd while the Festa is dry). */
+  private crowdTick: ((now: number) => void) | null = null;
+  private lastDraw = 0;
   private crowdHidden: Uint8Array | null = null;
   private readonly ripple: THREE.Texture;
   /** Section 43.6: the creek's murky film, and each desilted stretch's clear water and fish. */
@@ -145,7 +154,17 @@ export class FestaScene {
         this.creekLife.tick(now);
         this.dirty = true;
       }
+      // Section 45.8: while the Festa is dry it dances (and its lights sweep and twinkle), and while a flood is on
+      // screen it moves: draw every frame then, at most 30 a second in lite; still screens keep the dirty flag
+      const live = (this.show?.isOn ?? false) || this.floodMesh !== null;
+      if (live) {
+        if (this.lite && now - this.lastDraw < 32) return;
+        this.crowdTick?.(now);
+        this.show?.tick(now);
+        this.dirty = true;
+      }
       if (!this.dirty) return;
+      this.lastDraw = now;
       this.dirty = false;
       const t0 = performance.now();
       this.renderer.render(this.scene, this.camera);
@@ -601,7 +620,6 @@ export class FestaScene {
     const F = data.fest;
     const fy = F.h * EX;
     const T0 = F.tri.map((p) => [F.centre[0] + (p[0] - F.centre[0]) * 1.25, F.centre[1] + (p[1] - F.centre[1]) * 1.25]);
-    this.setCrowd(null);
     type Stall = [number, number, number, string];
     const stalls = (data as unknown as { stalls: Stall[] }).stalls;
     const stallBody = new THREE.BoxGeometry(3.2, 2.2, 2.4);
@@ -651,8 +669,38 @@ export class FestaScene {
       pm.receiveShadow = !this.lite;
       this.scene.add(pm);
     }
-    // stage
-    const st = F.stage;
+    // stage. Section 45.8: on the creek side of the Festa ground (the triangle's edge nearest the creek), set in from
+    // it, facing into the plaza
+    {
+      let best = Infinity;
+      let edge = 0;
+      const creekDist = (x: number, z: number) => {
+        const [cx, cz] = this.nearestCreek(x, z);
+        return Math.hypot(x - cx, z - cz);
+      };
+      for (let k = 0; k < 3; k++) {
+        const a = F.tri[k];
+        const b = F.tri[(k + 1) % 3];
+        const d = creekDist((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        if (d < best) {
+          best = d;
+          edge = k;
+          this.stagePos.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        }
+      }
+      const inward = new THREE.Vector2(F.centre[0] - this.stagePos.x, F.centre[1] - this.stagePos.y).normalize();
+      this.stagePos.addScaledVector(inward, 6);
+      this.stageFacing.copy(inward);
+      // the stilt walker's path: in the far part of the ground (toward the corner opposite the stage), along the edge
+      // farther from the creek, behind the dancers
+      const opp = F.tri[(edge + 2) % 3];
+      const ends = [F.tri[edge], F.tri[(edge + 1) % 3]];
+      const other = ends.reduce((a, b) => (creekDist((opp[0] + b[0]) / 2, (opp[1] + b[1]) / 2) > creekDist((opp[0] + a[0]) / 2, (opp[1] + a[1]) / 2) ? b : a));
+      const lerp = (p: number[], q: number[], t: number) => new THREE.Vector2(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t);
+      const mid = [(opp[0] + other[0]) / 2, (opp[1] + other[1]) / 2];
+      this.walkPath = [lerp(F.centre, opp, 0.55), lerp(F.centre, mid, 0.75)];
+    }
+    const st = [this.stagePos.x, this.stagePos.y];
     const stage = new THREE.Group();
     const deck = new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 7), new THREE.MeshStandardMaterial({ color: "#2a2433" }));
     deck.position.y = 0.6;
@@ -709,12 +757,32 @@ export class FestaScene {
       }
     });
     this.inst(flagGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 }), flags, (f, d) => { d.position.set(f[0], f[1], f[2]); d.rotation.set(0, -f[3], 0); return FLAGC[Math.floor(f[0] * 3) % 6]; });
-    const bulbMesh = this.inst(new THREE.SphereGeometry(0.16, 6, 4), new THREE.MeshBasicMaterial({ color: "#ffd27a" }), bulbs, (b, d) => { d.position.set(b[0], b[1], b[2]); });
+    const bulbMesh = this.inst(new THREE.SphereGeometry(0.16, 6, 4), new THREE.MeshBasicMaterial({ color: "#ffffff" }), bulbs, (b, d) => { d.position.set(b[0], b[1], b[2]); return "#ffd27a"; });
     bulbMesh.castShadow = false;
     this.inst(new THREE.CylinderGeometry(0.12, 0.12, 8, 5).translate(0, 4, 0), truss, T, (p, d) => { d.position.set(p[0], fy, p[1]); });
     const warm: [number, number, number, number][] = [[F.centre[0], F.centre[1], 3.2, 60], [st[0], st[1], 5, 45], [T[0][0], T[0][1], 1.6, 35], [T[1][0], T[1][1], 1.6, 35], [T[2][0], T[2][1], 1.6, 35]];
-    warm.forEach(([x, z, i, d], k) => { const l = new THREE.PointLight(k === 1 ? "#ff6fb5" : "#ffc46b", i * 120, d * 2, 1.6); l.position.set(x, fy + 6, z); this.scene.add(l); });
-    ["#4fc3ff", "#ff4fa3", "#ffe14f"].forEach((c, k) => { const s = new THREE.SpotLight(c, 1500, 70, 0.35, 0.6, 1.4); s.position.set(st[0] + (k - 1) * 4, fy + 9, st[1]); s.target.position.set(F.centre[0] + (k - 1) * 6, fy, F.centre[1]); this.scene.add(s, s.target); });
+    let stageLight: THREE.PointLight | null = null;
+    warm.forEach(([x, z, i, d], k) => { const l = new THREE.PointLight(k === 1 ? "#ff6fb5" : "#ffc46b", i * 120, d * 2, 1.6); l.position.set(x, fy + 6, z); this.scene.add(l); if (k === 1) stageLight = l; });
+    // Section 45.8: the three coloured lights hang at the stage's front edge, across it, and sweep the plaza (FestaShow)
+    const across = new THREE.Vector2(-this.stageFacing.y, this.stageFacing.x);
+    const spots = ["#4fc3ff", "#ff4fa3", "#ffe14f"].map((c, k) => {
+      const s = new THREE.SpotLight(c, 1500, 70, 0.35, 0.6, 1.4);
+      s.position.set(st[0] + this.stageFacing.x * 3.4 + across.x * (k - 1) * 4, fy + 7.2, st[1] + this.stageFacing.y * 3.4 + across.y * (k - 1) * 4);
+      s.target.position.set(F.centre[0] + (k - 1) * 6, fy, F.centre[1]);
+      this.scene.add(s, s.target);
+      return s;
+    });
+    this.show = new FestaShow({
+      scene: this.scene,
+      lite: this.lite,
+      rig: new THREE.Vector3(st[0], fy + 7.2, st[1]),
+      centre: new THREE.Vector3(F.centre[0] + this.stageFacing.x * 8, fy, F.centre[1] + this.stageFacing.y * 8),
+      spots,
+      stageLight: stageLight!,
+      bulbs: bulbMesh,
+      walk: this.walkPath,
+      groundY: fy
+    });
     // street lamps glow along the promenade
     const lampGeo = new THREE.SphereGeometry(0.3, 6, 4);
     const lampMat = new THREE.MeshBasicMaterial({ color: "#ffe0a0" });
@@ -742,6 +810,8 @@ export class FestaScene {
     poder.rotation.y = 0.9;
     poder.scale.setScalar(1.5);
     this.scene.add(poder);
+    // Section 45.8: the crowd after the stage and the walker's path are known (no one stands on either)
+    this.setCrowd(null);
   }
 
   /**
@@ -755,7 +825,22 @@ export class FestaScene {
     const depthAt = (p: P) => (wet ? wet[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] : 0);
     // Section 44.9: when the Festa is lost, no one dances on its ground, dry patches and all (the last card, any later view)
     const onFesta = (p: P) => festaLost && this.inFesta(p[0], p[1]);
-    const people = all.filter((p) => depthAt(p) <= 0.05 && !onFesta(p));
+    // Section 45.8: no one stands on the stage or in the stilt walker's way
+    const [w0, w1] = this.walkPath;
+    const clear = (p: P) => Math.hypot(p[0] - this.stagePos.x, p[1] - this.stagePos.y) > 7.5 && segmentDistance(p[0], p[1], w0.x, w0.y, w1.x, w1.y) > 2.4;
+    const people = all.filter((p) => depthAt(p) <= 0.05 && !onFesta(p) && clear(p));
+    // the Festa is dry: its lights on, the walker out; lost: the lights out, the walker gone
+    this.show?.setOn(!festaLost);
+    // Section 45.8: the dancers, in front of the stage; everyone else stands and sways. Each out of step with the rest.
+    const dancer = people.map((p) => {
+      const dx = p[0] - this.stagePos.x;
+      const dz = p[1] - this.stagePos.y;
+      const ahead = dx * this.stageFacing.x + dz * this.stageFacing.y;
+      return ahead > 3.5 && Math.hypot(dx, dz) < 26 && this.inFesta(p[0], p[1]) ? 1 : 0;
+    });
+    const phase = people.map((p) => (Math.abs(Math.sin(p[0] * 12.9898 + p[1] * 78.233) * 43758.5453) % 1) * Math.PI * 2);
+    const tempo = people.map((p) => 4.2 + (Math.abs(Math.sin(p[0] * 3.7 + p[1] * 1.3) * 9973) % 1) * 2.2);
+    const anim = { t: 0 };
     this.crowdLeave = null;
     if (this.crowd) {
       this.scene.remove(this.crowd);
@@ -785,17 +870,38 @@ export class FestaScene {
     // Section 43.3: while the crowd leaves, each person's offset (metres), heading and scale; empty when standing.
     const move = new Float32Array(people.length * 4);
     const moving = { on: false };
+    const lv = new THREE.Vector3();
+    const lq = new THREE.Quaternion();
+    const le = new THREE.Euler();
+    const ls = new THREE.Vector3();
     const part = (p: P, dx: number, dy: number, dz: number, rx: number, rz: number, sx: number, sy: number, sz: number, out: THREE.Matrix4) => {
       const k = index.get(p)!;
       const walking = moving.on && move[k * 4 + 3] < 1;
-      const sway = p[4] && !walking ? 0.22 * Math.sin(p[2] * 7) : 0;
+      const still = moving.on || anim.t === 0;
+      // dancing: bobbing and turning; standing: a slow sway
+      const dancing = dancer[k] && !still;
+      const beat = anim.t * tempo[k] + phase[k];
+      const sway = walking ? 0 : dancing ? 0.12 * Math.sin(beat) : still ? (p[4] ? 0.22 * Math.sin(p[2] * 7) : 0) : 0.06 * Math.sin(anim.t * 1.3 + phase[k]);
+      const bob = dancing ? 0.16 * Math.abs(Math.sin(beat)) : 0;
       const x = p[0] + (moving.on ? move[k * 4] : 0);
       const z = p[1] + (moving.on ? move[k * 4 + 1] : 0);
-      const heading = walking ? move[k * 4 + 2] : p[2];
+      const heading = walking ? move[k * 4 + 2] : dancing ? p[2] + 0.9 * Math.sin(beat * 0.37) : p[2];
       const scale = moving.on ? Math.max(0.001, move[k * 4 + 3] < 1 ? move[k * 4 + 3] : 1) : 1;
-      base.compose(v.set(x, Math.max(hAt(x, z), 0) * EX, z), q.setFromEuler(e.set(0, heading, sway)), s.setScalar((p[5] / 1.75) * (moving.on && move[k * 4 + 3] < 1 ? scale : 1)));
-      loc.compose(new THREE.Vector3(dx, dy, dz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz));
+      base.compose(v.set(x, Math.max(hAt(x, z), 0) * EX + bob, z), q.setFromEuler(e.set(0, heading, sway)), s.setScalar((p[5] / 1.75) * (moving.on && move[k * 4 + 3] < 1 ? scale : 1)));
+      loc.compose(lv.set(dx, dy, dz), lq.setFromEuler(le.set(rx, 0, rz)), ls.set(sx, sy, sz));
       out.multiplyMatrices(base, loc);
+    };
+    /** Section 45.8: a dancer's arms (up and waving), legs (stepping), by side; null for the rest. */
+    const danceArm = (p: P, sd: number) => {
+      const k = index.get(p)!;
+      if (!dancer[k] || moving.on || anim.t === 0) return null;
+      const beat = anim.t * tempo[k] + phase[k];
+      return 1.7 + 0.9 * Math.sin(beat + (sd > 0 ? 0 : 1.7));
+    };
+    const danceLeg = (p: P, sd: number) => {
+      const k = index.get(p)!;
+      if (!dancer[k] || moving.on || anim.t === 0) return null;
+      return 0.3 * Math.sin(anim.t * tempo[k] + phase[k] + (sd > 0 ? Math.PI : 0));
     };
     const refills: (() => void)[] = [];
     const parts = <T,>(geometry: THREE.BufferGeometry, list: T[], fn: (it: T, m: THREE.Matrix4) => string) => {
@@ -819,15 +925,25 @@ export class FestaScene {
     armGeo.translate(0, -0.5, 0);
     const L2: [P, number][] = people.flatMap((p) => [[p, -1], [p, 1]] as [P, number][]);
     const stride = { t: 0 };
-    parts(legGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const step = walking ? 0.45 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? Math.PI : 0)) : p[4] ? 0.35 * Math.sin(p[2] * 5 + sd) : 0.08 * sd; part(p, 0.1 * sd, 0.86, 0, step, 0, 1, 0.86, 1, m); return PANTS[Math.floor(p[0] * 7) % PANTS.length]; });
+    parts(legGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const step = walking ? 0.45 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? Math.PI : 0)) : danceLeg(p, sd) ?? (p[4] && dancer[k] ? 0.35 * Math.sin(p[2] * 5 + sd) : 0.08 * sd); part(p, 0.1 * sd, 0.86, 0, step, 0, 1, 0.86, 1, m); return PANTS[Math.floor(p[0] * 7) % PANTS.length]; });
     parts(unitBox, people, (p, m) => { part(p, 0, 0.84, 0, 0, 0, 0.36, 0.56, 0.22, m); return p[3]; });
-    parts(armGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const up = walking ? 0.3 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? 0 : Math.PI)) : p[4] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12; part(p, 0.22 * sd, 1.36, 0, walking ? up : 0, walking ? 0.1 * sd : up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    parts(armGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const up = walking ? 0.3 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? 0 : Math.PI)) : danceArm(p, sd) ?? (p[4] && dancer[k] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12); part(p, 0.22 * sd, 1.36, 0, walking ? up : 0, walking ? 0.1 * sd : up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
     parts(new THREE.SphereGeometry(0.12, 10, 8), people, (p, m) => { part(p, 0, 1.56, 0, 0, 0, 1, 1.1, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    // Section 45.8: each frame while the Festa is dry, the dancers dance and the rest sway (every instance refilled)
+    this.crowdTick = festaLost
+      ? null
+      : (now: number) => {
+          if (moving.on || this.crowd !== group) return;
+          anim.t = now / 1000 || 0.001;
+          refills.forEach((f) => f());
+        };
     /**
      * Section 43.3: the people in the water walk off toward dry streets (away from the creek) over `ms`, shrinking out
      * at the end of it; the rest stay. Resolves when they are gone.
      */
     this.crowdLeave = (depth: Float32Array, ms: number) => {
+      // Section 45.8: as the water reaches the Festa the dancing stops and the lights go out
+      this.show?.setOn(false);
       // Section 44.9: the Festa is lost, so everyone on its ground leaves, dry patches and all
       const leaving = people.map((p) => (depth[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] > 0.05 || this.inFesta(p[0], p[1]) ? 1 : 0));
       const dirs = people.map((p) => {

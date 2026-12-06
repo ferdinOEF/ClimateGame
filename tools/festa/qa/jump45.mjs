@@ -33,7 +33,35 @@ if (process.env.LOOK) {
   const [t, d] = process.env.LOOK.split(",").map(Number);
   await lookAt(page, t, d);
 }
+if (process.env.VIEW) await page.evaluate((v) => window.__festa.scene.view(v), process.env.VIEW);
 await settle(page, Number(process.env.WAIT ?? 2500));
+// WALKER=1: over a whole walk, does the stilt walker ever cover a playable tile's centre (screen box) in this view?
+if (process.env.WALKER) {
+  const r = await page.evaluate(() => {
+    const a = window.__festa;
+    const sc = a.scene;
+    const show = sc.show;
+    const rect = sc.renderer.domElement.getBoundingClientRect();
+    const tiles = a.day.board.tiles.flatMap((t, i) => (t.playable ? [i] : []));
+    let worst = 0;
+    const hits = new Set();
+    let box0 = null;
+    for (let t = 0; t < 120; t += 0.5) {
+      show.tick(t * 1000);
+      sc.show.walker.updateMatrixWorld(true);
+      const b = show.walkerBox(sc.camera, rect.width, rect.height);
+      if (!box0) box0 = b;
+      let n = 0;
+      for (const i of tiles) {
+        const p = sc.screenOf(i);
+        if (p.x - rect.left > b.x0 && p.x - rect.left < b.x1 && p.y - rect.top > b.y0 && p.y - rect.top < b.y1) { n++; hits.add(i); }
+      }
+      worst = Math.max(worst, n);
+    }
+    return { worst, hits: [...hits], box0 };
+  });
+  console.log("walker", JSON.stringify(r));
+}
 if (process.env.CLICK) for (const sel of process.env.CLICK.split("|")) { await page.click(sel); await settle(page, 400); }
 const name = `${OUT}/${process.env.TAG ?? screen.replace(":", "_")}_${size.width}x${size.height}.png`;
 await page.screenshot({ path: name });
