@@ -166,9 +166,21 @@ export interface FestaBoard {
 }
 
 /**
+ * Section 45.5 (owner decision of 6 December): the open land by the creek bend, east of the plaza bank, becomes khazan
+ * land in this game, at full strength: nine land and marsh tiles of scene.json, each now a playable khazan tile.
+ */
+export const KHAZAN_OPEN_FIELD: readonly number[] = [1332, 1333, 1387, 1388, 1441, 1442, 1495, 1496, 1549];
+const OPEN_FIELD = new Set(KHAZAN_OPEN_FIELD);
+
+/** Section 45.5: a tile's type in the game: scene.json's own, but khazan on the open field. */
+export function gameTileType(scene: FestaSceneData, i: number): string {
+  return OPEN_FIELD.has(i) ? "khazan" : scene.tiles[i][2];
+}
+
+/**
  * Section 44.1: which tiles are playable. The creek and bank tiles within PLAYABLE_CREEK_RADIUS of the Festa's centre,
  * and the KHAZAN_FIELD_TILES tiles nearest the Festa of the khazan field at the bend: the field (khazan tiles joined
- * edge to edge) that holds the khazan tile nearest the Festa.
+ * edge to edge) that holds the khazan tile nearest the Festa. Section 45.5: and the open field (KHAZAN_OPEN_FIELD).
  */
 export function playableTiles(scene: FestaSceneData): boolean[] {
   const [cx, cz] = scene.fest.centre;
@@ -192,6 +204,7 @@ export function playableTiles(scene: FestaSceneData): boolean[] {
     }
   }
   [...field].sort((a, b) => dist(a) - dist(b)).slice(0, KHAZAN_FIELD_TILES).forEach((i) => (out[i] = true));
+  for (const i of KHAZAN_OPEN_FIELD) if (i < T.length) out[i] = true;
   return out;
 }
 
@@ -415,7 +428,8 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
   const playable = playableTiles(scene);
   // Section 44.5: a playable bank with standing mangroves offers only the wall ("Cut the mangroves and build a wall")
   const standingSet = new Set(scene.mangroveStanding ?? []);
-  const tiles = scene.tiles.map(([x, z, type], i) => {
+  const tiles = scene.tiles.map(([x, z], i) => {
+    const type = gameTileType(scene, i);
     const standing = playable[i] && type === "bank" && standingSet.has(i);
     const actions = !playable[i] ? [] : standing ? (["wall"] as ActionKind[]) : actionsForTile(type);
     return { x, z, type, playable: playable[i], standing, action: actions[0] ?? null, actions };

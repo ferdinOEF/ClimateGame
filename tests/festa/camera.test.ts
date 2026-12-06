@@ -67,7 +67,17 @@ describe("Section 44.2: the camera stays on the board", () => {
         if (pl.every((p) => (v.set(p.x, 0, p.z).project(cam), Math.abs(v.x) < 0.78 && v.y > -0.62 && v.y < 0.72))) fit = d;
       }
       expect(fit).toBeGreaterThan(0);
-      expect(limitDistance(cam, target, fit, Math.acos(GAME_DIR.y), Math.atan2(GAME_DIR.x, GAME_DIR.z), rect)).toBe(fit);
+      // Section 45.5: with the open field the fit may land within a metre of the board's edge (1280x600), where the
+      // limit trims it; at the distance the limit allows, every playable tile is still on screen
+      const got = limitDistance(cam, target, fit, Math.acos(GAME_DIR.y), Math.atan2(GAME_DIR.x, GAME_DIR.z), rect);
+      expect(got).toBeLessThanOrEqual(fit);
+      expect(got).toBeGreaterThanOrEqual(fit - 1);
+      placeCamera(cam, target, got, Math.acos(GAME_DIR.y), Math.atan2(GAME_DIR.x, GAME_DIR.z));
+      for (const p of pl) {
+        v.set(p.x, 0, p.z).project(cam);
+        expect(Math.abs(v.x)).toBeLessThan(1);
+        expect(Math.abs(v.y)).toBeLessThan(1);
+      }
     });
   }
 });

@@ -1,4 +1,4 @@
-import { buildKind, type ActionKind, type FestaBoard } from "./board";
+import { KHAZAN_OPEN_FIELD, buildKind, type ActionKind, type FestaBoard } from "./board";
 import { FLOOD_AFTER, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, siltBack, type FestaDay, type FloodIndex, type Plan } from "./rules";
 
 /**
@@ -38,7 +38,8 @@ export function placeName(board: FestaBoard, tile: number): string {
   const t = board.tiles[tile];
   const [cx, cz] = board.scene.fest.centre;
   const near = Math.hypot(t.x - cx, t.z - cz) <= BY_THE_PLAZA;
-  if (t.action === "khazan") return "Khazan land east of Patto";
+  // Section 45.5: the open field by the creek bend is khazan land in this game
+  if (t.action === "khazan") return KHAZAN_OPEN_FIELD.includes(tile) ? "Open land by the creek bend" : "Khazan land east of Patto";
   if (t.action === "desilt") return near ? "Ourem creek below the plaza" : "Ourem creek";
   if (t.type === "bank") {
     if (near) return "Creek bank below the plaza";

@@ -15,7 +15,7 @@ import { loadFestaDay } from "./loadBoard";
 import { buildSpace, searchPlan } from "./search";
 import { mulberry } from "./random";
 import { ACTIONS, EFFECTS, HAZARDS, maxPoints, resolveDay, type DayResult, type FestaDay } from "../../src/core/festa/rules";
-import { ACTION_KINDS, buildKind, buildOf, buildTile } from "../../src/core/festa/board";
+import { ACTION_KINDS, KHAZAN_OPEN_FIELD, buildKind, buildOf, buildTile } from "../../src/core/festa/board";
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../docs/qa/section42");
 
@@ -93,6 +93,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     singles[kind] = { plan, result };
     log(`- Only ${KIND_NAME[kind]} (the best plan of that kind alone): ${describe(result)}.`);
   }
+  // Section 45.5: the open field's nine khazans alone (all of them; a day has 15 actions)
+  const openField = KHAZAN_OPEN_FIELD.map((t) => buildOf(t, "khazan"));
+  const openFieldResult = resolveDay(day, openField);
+  log(`- Only the open field's ${openField.length} khazans: ${describe(openFieldResult)}.`);
   const t0 = Date.now();
   const plan = searchPlan(buildSpace(day), { passes: 8, restarts });
   const best = resolveDay(day, plan);
@@ -113,6 +117,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     nothing,
     random: { runs, seed: 42, medianPoints: med(pts), worstPoints: pts[0], bestPoints: pts[pts.length - 1], medianLostHighTide: med(lost1), worstLostHighTide: lost1[lost1.length - 1], medianLostSecond: med(lost2), worstLostSecond: lost2[lost2.length - 1], festDry },
     singles,
+    openField: { plan: openField, result: openFieldResult },
     noWalls: { plan: noWalls, result: noWallsResult }
   };
   fs.writeFileSync(path.join(OUT, "best_plan.json"), JSON.stringify(record, null, 1) + "\n");

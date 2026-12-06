@@ -8,6 +8,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIONS, EFFECTS, HAZARDS, cannotBuild, maxPoints, resolveDay } from "../../src/core/festa/rules";
 import { loadFestaDay } from "../../tools/festa/loadBoard";
+import { KHAZAN_OPEN_FIELD, buildOf } from "../../src/core/festa/board";
 
 const saved = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../docs/qa/section42/best_plan.json"), "utf8")) as {
   rules: { hazards: unknown; effects: unknown };
@@ -40,15 +41,16 @@ describe("Section 42.2: the best Festa plan", () => {
 });
 
 /**
- * Section 43.4, retuned in Section 44: it takes a mix. The best plan of each kind alone (searched with the plan above)
- * gets at most 2 of 5 stars, well short of the mix's 5; walls, mangroves and khazans alone each lose the Festa in the
- * big flood. Desilting alone keeps it dry but loses most homes: the balance could not make it flood the Festa without
- * also taking away the mix's 5 star day (tools/festa/tune44.ts; Section 44's record). With nothing built every home at
- * risk is lost and the Festa floods.
+ * Section 43.4, retuned in Section 44 and again in Section 45.5: it takes a mix. With the open field by the creek bend
+ * (khazans at full strength, owner decision of 6 December) khazans alone keep the Festa dry and every home in the high
+ * tide, but still lose homes in the big flood: 4 of 5 stars at most, and fewer points than the mix's 5 star day. Walls
+ * and mangroves alone lose the Festa in the big flood; desilting alone loses most homes. With nothing built every home
+ * at risk is lost and the Festa floods.
  */
 describe("Section 43.4: one kind alone is not enough", () => {
   const { day } = loadFestaDay();
   const singles = (saved as unknown as { singles: Record<string, { plan: number[] }> }).singles;
+  const best = resolveDay(day, saved.plan);
 
   it("nothing built loses every home and floods the Festa", () => {
     const r = resolveDay(day, []);
@@ -56,15 +58,23 @@ describe("Section 43.4: one kind alone is not enough", () => {
     expect(r.festDry).toBe(false);
   });
 
-  it("each kind alone gets at most 2 stars; walls, mangroves and khazans alone lose the Festa", () => {
+  it("no kind alone reaches the mix: fewer stars and fewer points; walls and mangroves alone lose the Festa", () => {
     expect(Object.keys(singles).sort()).toEqual(["desilt", "khazan", "mangrove", "wall"]);
     for (const [kind, s] of Object.entries(singles)) {
       const r = resolveDay(day, s.plan);
-      expect(r.stars, kind).toBeLessThanOrEqual(2);
-      if (kind !== "desilt") expect(r.festDry, kind).toBe(false);
-      // desilting alone: the Festa dry, but most homes lost in the big flood
-      else expect(r.floods[1].flooded / r.floods[1].atRisk, kind).toBeGreaterThan(0.5);
+      expect(r.stars, kind).toBeLessThan(best.stars);
+      expect(r.points, kind).toBeLessThan(best.points);
+      expect(r.floods[1].flooded, kind).toBeGreaterThan(0);
+      if (kind === "wall" || kind === "mangrove") expect(r.festDry, kind).toBe(false);
+      if (kind === "wall" || kind === "mangrove" || kind === "desilt") expect(r.stars, kind).toBeLessThanOrEqual(2);
+      if (kind === "desilt") expect(r.floods[1].flooded / r.floods[1].atRisk, kind).toBeGreaterThan(0.5);
     }
+  });
+
+  it("Section 45.5: the open field's nine khazans alone lose homes in the big flood", () => {
+    const r = resolveDay(day, KHAZAN_OPEN_FIELD.map((t) => buildOf(t, "khazan")));
+    expect(r.floods[1].flooded).toBeGreaterThan(0);
+    expect(r.points).toBeLessThan(best.points);
   });
 
   it("a mix beats walls alone, in stars and in points", () => {

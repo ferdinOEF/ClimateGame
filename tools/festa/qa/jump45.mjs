@@ -17,10 +17,17 @@ const info = await page.evaluate(
     if (screen === "last") app.showLast();
     else if (screen.startsWith("result")) app.showResult(Number(screen.slice(6)));
     else if (screen.startsWith("build:")) app.openBuildCard(Number(screen.slice(6)));
+    else if (screen === "play") {}
     return { screen: app.screen };
   },
   { plan, screen }
 );
+// BUILDS=a,b,c: real builds through the app (each as a click on its card's button would make it)
+for (const b of (process.env.BUILDS ?? "").split(",").filter(Boolean).map(Number)) {
+  await page.evaluate((b) => window.__festa.build(b), b);
+  await settle(page, 1500);
+  await page.evaluate(() => window.__festa.closeCard?.());
+}
 await settle(page, Number(process.env.WAIT ?? 2500));
 if (process.env.CLICK) for (const sel of process.env.CLICK.split("|")) { await page.click(sel); await settle(page, 400); }
 const name = `${OUT}/${process.env.TAG ?? screen.replace(":", "_")}_${size.width}x${size.height}.png`;

@@ -479,6 +479,11 @@ export class FestaScene {
   private mangroveMats: { crown: THREE.MeshStandardMaterial; root: THREE.MeshStandardMaterial } | null = null;
   /** The standing fringe's crown and root meshes and the clumps in each (for 44.5's cut). */
   private standingMangroves: { mesh: THREE.InstancedMesh; items: [number, number, number][] }[] = [];
+  /** Section 45.5: the street and garden trees, palms and scrub (instanced), each with its points, so a build can hide those on its tile. */
+  private treeSets: { mesh: THREE.InstancedMesh; pts: [number, number][]; saved: Map<number, THREE.Matrix4> }[] = [];
+  /** Section 45.5: which tiles hide each tree instance ("set:index"); a tree comes back when no tile hides it. */
+  private treeHidden = new Map<string, Set<number>>();
+  private treesHiddenBy = new Map<number, string[]>();
 
   /**
    * Section 43.7: mangroves (the marsh, the creek fringe, the plaza bank): low, wide, dense crowns 2 to 5 m high, glossy
@@ -540,7 +545,7 @@ export class FestaScene {
     const mangroves = (data as unknown as { mangroves: M[] }).mangroves.filter((_, i) => !this.lite || i % 2 === 0);
     this.standingMangroves = this.drawMangroves(mangroves, this.scene);
     const scrub = (data as unknown as { scrub: M[] }).scrub;
-    this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), scrub, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.4) * EX, m[1]); d.scale.set(m[2], m[2] * 0.6, m[2]); return "#566b3a"; });
+    const scrubMesh = this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), scrub, (m, d) => { d.position.set(m[0], (hAt(m[0], m[1]) + m[2] * 0.4) * EX, m[1]); d.scale.set(m[2], m[2] * 0.6, m[2]); return "#566b3a"; });
     // Street and garden trees: varied sizes, and about a third are coconut palms (the scene's own palms and one in three
     // of the rest), so no tree reads as a mangrove.
     type T = [number, number, number, number, number];
@@ -550,11 +555,11 @@ export class FestaScene {
     const grow = (t: T) => 0.7 + ((hash(t) * 7.31) % 1) * 0.65;
     const canopy = trees.filter((t) => !isPalm(t));
     const palms = trees.filter(isPalm);
-    this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), canopy, (t, d) => { const g = grow(t); d.position.set(t[0], t[4] * EX + t[2] * g * 1.3, t[1]); d.scale.set(t[2] * g, t[2] * g * 0.8, t[2] * g); return ["#3f6b2e", "#4d7a35", "#36602a", "#56823c"][Math.floor(t[0]) % 4]; });
+    const canopyMesh = this.inst(blob, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), canopy, (t, d) => { const g = grow(t); d.position.set(t[0], t[4] * EX + t[2] * g * 1.3, t[1]); d.scale.set(t[2] * g, t[2] * g * 0.8, t[2] * g); return ["#3f6b2e", "#4d7a35", "#36602a", "#56823c"][Math.floor(t[0]) % 4]; });
     const palmH = (t: T) => (6 + t[2] * 1.6) * grow(t);
     const palmYaw = (t: T) => t[0] * 1.7 + t[1] * 0.3;
-    this.inst(palmTrunk(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), palms, (t, d) => { const h = palmH(t); d.position.set(t[0], t[4] * EX, t[1]); d.rotation.set(0, palmYaw(t), 0); d.scale.set(h, h, h); });
-    this.inst(palmCrown(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, flatShading: true }), palms, (t, d) => {
+    const trunkMesh = this.inst(palmTrunk(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), palms, (t, d) => { const h = palmH(t); d.position.set(t[0], t[4] * EX, t[1]); d.rotation.set(0, palmYaw(t), 0); d.scale.set(h, h, h); });
+    const crownMesh = this.inst(palmCrown(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, flatShading: true }), palms, (t, d) => {
       const h = palmH(t);
       const yaw = palmYaw(t);
       d.position.set(t[0] + Math.cos(yaw) * 0.22 * h, t[4] * EX + h, t[1] - Math.sin(yaw) * 0.22 * h);
@@ -562,6 +567,13 @@ export class FestaScene {
       const c = 3.2 + t[2] * 0.5 * grow(t);
       d.scale.set(c, c, c);
     });
+    const pts = (a: { 0: number; 1: number }[]) => a.map((t) => [t[0], t[1]] as [number, number]);
+    this.treeSets = [
+      { mesh: scrubMesh, pts: pts(scrub), saved: new Map() },
+      { mesh: canopyMesh, pts: pts(canopy), saved: new Map() },
+      { mesh: trunkMesh, pts: pts(palms), saved: new Map() },
+      { mesh: crownMesh, pts: pts(palms), saved: new Map() }
+    ];
   }
 
   private buildStreets(): void {
@@ -1284,6 +1296,59 @@ export class FestaScene {
     this.dirty = true;
   }
 
+  /**
+   * Section 45.5: hides the trees, palms and scrub that stand where `inside` says (a khazan's hexagon; 45.6: right over
+   * a wall), for this tile's build. restoreTrees brings back those no other build hides.
+   */
+  private hideTrees(tile: number, inside: (x: number, z: number) => boolean): void {
+    const keys: string[] = [];
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.treeSets.forEach((set, k) => {
+      let changed = false;
+      set.pts.forEach(([x, z], i) => {
+        if (!inside(x, z)) return;
+        const key = `${k}:${i}`;
+        let by = this.treeHidden.get(key);
+        if (!by) {
+          by = new Set();
+          this.treeHidden.set(key, by);
+          const m = new THREE.Matrix4();
+          set.mesh.getMatrixAt(i, m);
+          set.saved.set(i, m);
+          set.mesh.setMatrixAt(i, zero);
+          changed = true;
+        }
+        by.add(tile);
+        keys.push(key);
+      });
+      if (changed) set.mesh.instanceMatrix.needsUpdate = true;
+    });
+    if (keys.length) this.treesHiddenBy.set(tile, keys);
+    this.dirty = true;
+  }
+
+  private restoreTrees(tile: number): void {
+    const keys = this.treesHiddenBy.get(tile);
+    if (!keys) return;
+    this.treesHiddenBy.delete(tile);
+    const touched = new Set<number>();
+    for (const key of keys) {
+      const by = this.treeHidden.get(key);
+      if (!by) continue;
+      by.delete(tile);
+      if (by.size) continue;
+      this.treeHidden.delete(key);
+      const [k, i] = key.split(":").map(Number);
+      const set = this.treeSets[k];
+      const m = set.saved.get(i);
+      if (m) set.mesh.setMatrixAt(i, m);
+      set.saved.delete(i);
+      touched.add(k);
+    }
+    touched.forEach((k) => (this.treeSets[k].mesh.instanceMatrix.needsUpdate = true));
+    this.dirty = true;
+  }
+
   /** Whether a point is inside the (pointy topped) hex tile centred at cx, cz. */
   private inHex(x: number, z: number, cx: number, cz: number): boolean {
     const dx = Math.abs(x - cx);
@@ -1395,6 +1460,8 @@ export class FestaScene {
       gate.scale.setScalar(1.6);
       inner.add(gate);
       grp.add(inner);
+      // Section 45.5: no tree or palm stands inside the field's bund
+      this.hideTrees(tile, (x, z) => this.inHex(x, z, t[0], t[1]));
     } else {
       // Section 43.6: desilting. The cleared stretch's clear water and fish stay (CreekLife); a small excavator on a barge
       // dips its arm twice and piles grey brown silt on the nearer bank, then both fade out after 5 s. A still picture
@@ -1423,6 +1490,7 @@ export class FestaScene {
   removeBuild(tile: number): void {
     this.creekLife.remove(tile);
     this.restoreMangroves(tile);
+    this.restoreTrees(tile);
     const g = this.builds.get(tile);
     if (!g) return;
     this.scene.remove(g);

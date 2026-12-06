@@ -43,6 +43,11 @@ function footprintOf(b) {
   }
   return { x: b[0], z: b[1], w, d, rot: b[5] };
 }
+var KHAZAN_OPEN_FIELD = [1332, 1333, 1387, 1388, 1441, 1442, 1495, 1496, 1549];
+var OPEN_FIELD = new Set(KHAZAN_OPEN_FIELD);
+function gameTileType(scene, i) {
+  return OPEN_FIELD.has(i) ? "khazan" : scene.tiles[i][2];
+}
 function playableTiles(scene) {
   const [cx, cz] = scene.fest.centre;
   const T = scene.tiles;
@@ -64,6 +69,7 @@ function playableTiles(scene) {
     }
   }
   [...field].sort((a, b) => dist(a) - dist(b)).slice(0, KHAZAN_FIELD_TILES).forEach((i) => out[i] = true);
+  for (const i of KHAZAN_OPEN_FIELD) if (i < T.length) out[i] = true;
   return out;
 }
 function distanceTransform(source, W, H) {
@@ -261,7 +267,8 @@ function prepareBoard(scene, heights) {
   }
   const playable = playableTiles(scene);
   const standingSet = new Set(scene.mangroveStanding ?? []);
-  const tiles = scene.tiles.map(([x, z, type], i) => {
+  const tiles = scene.tiles.map(([x, z], i) => {
+    const type = gameTileType(scene, i);
     const standing2 = playable[i] && type === "bank" && standingSet.has(i);
     const actions = !playable[i] ? [] : standing2 ? ["wall"] : actionsForTile(type);
     return { x, z, type, playable: playable[i], standing: standing2, action: actions[0] ?? null, actions };
