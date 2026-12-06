@@ -860,7 +860,6 @@ export class FestaApp {
     });
     if (this.screen !== "flood") return;
     this.scene.surgeAfter(r.state);
-    if (r.state !== "dry") this.scene.setVenueWater(depth);
     this.surgeOver = true;
     this.showSeeResult(() => place(fMark, marks.festa, true));
   }
@@ -899,6 +898,7 @@ export class FestaApp {
     // Section 46.3: from "See result" the surge stays as it ended (the water, the crowd); from the board it is set again
     const fromSurge = this.screen === "ended";
     this.screen = "last";
+    this.scene.stopSurgeAfter();
     this.scene.setBuildable(null);
     this.clearLayer();
     this.hud.hidden = true;

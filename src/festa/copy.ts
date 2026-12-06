@@ -177,7 +177,7 @@ export const LAST_TITLE = { dry: "The Festa stayed dry!", partly: "So close! The
 /** Section 46.3: how close it came, or how far over. */
 export function waterLine(cm: number): string {
   const n = Math.abs(Math.round(cm));
-  if (cm <= 0) return `The water stopped ${n} cm short of the Festa ground.`;
+  if (cm <= 0) return n === 0 ? "The water stopped right at the edge of the Festa ground." : `The water stopped ${n} cm short of the Festa ground.`;
   return cm <= 10 ? `It rose ${n} cm over it.` : `The water rose ${n} cm over the Festa ground.`;
 }
 /** Section 46.1: the scoreboard's rows. */

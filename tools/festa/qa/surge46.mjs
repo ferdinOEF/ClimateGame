@@ -32,7 +32,7 @@ await freeze(page);
 await page.click(`.fs-build .fs-do[data-kind="${kind}"]`, { noWaitAfter: true });
 await page.waitForTimeout(800);
 const tag = `${which}_${W}${Q.includes("lite") ? "_lite" : ""}`;
-const shots = [[1500, "1_calm"], [6000, "2_front"], [12000, "3_sway"], [18000, "4_fill"], [23800, "5a_ending"], [26900, "5b_ending"]];
+const shots = [[1500, "1_calm"], [6000, "2_front"], [12000, "3_sway"], [18000, "4_fill"], [22400, "5_ending_start"], [23800, "5a_ending"], [26900, "5b_ending"]];
 let now = 0;
 const seen = [];
 for (const [t, name] of shots) {

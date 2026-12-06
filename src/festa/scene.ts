@@ -1998,11 +1998,6 @@ export class FestaScene {
     this.dirty = true;
   }
 
-  /** Section 43.6: silt builds back. A desilt more than 8 actions old shows murkier water and fewer fish. */
-  setSiltOld(tile: number, old: boolean): void {
-    this.creekLife.setOld(tile, old);
-  }
-
   /** A small excavator on a barge over the creek at (x, z), its arm on a pivot, and a silt heap on the nearer bank. */
   private excavator(x: number, z: number, rnd: () => number): { group: THREE.Group; arm: THREE.Group; heap: THREE.Mesh } {
     const dir = this.creekDirection(x, z);
@@ -2432,7 +2427,8 @@ export class FestaScene {
       // the drain: a khazan keeps what it stored)
       for (const g of gates) {
         // Section 46.5: in the surge the khazans the water reaches fill through its fourth part (khazanF)
-        const own = khazanF === undefined ? (front - g.at) / 0.45 : Number.isFinite(g.at) ? khazanF : 0;
+        // (Review, 46.7: never before the front has reached the gate)
+        const own = khazanF === undefined ? (front - g.at) / 0.45 : Number.isFinite(g.at) ? Math.min(khazanF, (front - g.at) / 0.2) : 0;
         const f = Math.max(g.kf.fill, Math.min(1, Math.max(0, own)));
         const rising = f > g.kf.fill;
         g.kf.fill = f;
@@ -2674,15 +2670,16 @@ export class FestaScene {
         this.sway.uSway.value = sw;
         this.sway.uTime.value = now / 1000;
         this.placeBoats(sw, now);
+        // Review (46.7): a fully flooded Festa's walker is held where it stands before the lights go (flickerOut hides a
+        // walker that is not falling), then falls from 23 s
+        if (state === "flooded" && t >= 21800) {
+          const w = this.show?.walkerAt();
+          this.show?.setFall({ k: toppleAmount(t), drift: driftMetres(t), waterY: this.waterUnderWalker(w), now });
+        }
         // the crowd leaves a wet Festa as the water comes onto its ground
         if (!left && state !== "dry" && t >= 21800) {
           left = true;
           void this.leaveCrowd(depth, 2200);
-        }
-        if (state === "flooded" && t >= 23000) {
-          const f = this.floodSurface;
-          const w = this.show?.walkerAt();
-          this.show?.setFall({ k: toppleAmount(t), drift: driftMetres(t), waterY: w && f ? f(w.x, w.z) : 0, now });
         }
         onTick?.(t);
         this.dirty = true;
@@ -2700,8 +2697,10 @@ export class FestaScene {
   /** Section 46.5: keeps the surge's last picture moving gently (boats, crowns, the fallen walker) after it ends. */
   surgeAfter(state: "dry" | "partly" | "flooded"): void {
     const mesh = this.floodMesh;
+    const token = ++this.afterToken;
     this.animations.push((now) => {
-      if (this.floodMesh !== mesh || !mesh) {
+      // Review (46.7): only while the See result screen is up; the last card and the board are still (stopSurgeAfter)
+      if (this.floodMesh !== mesh || !mesh || token !== this.afterToken) {
         this.sway.uSway.value = 0;
         return false;
       }
@@ -2709,12 +2708,27 @@ export class FestaScene {
       this.sway.uTime.value = now / 1000;
       this.placeBoats(0.4, now);
       if (state === "flooded") {
-        const f = this.floodSurface;
         const w = this.show?.walkerAt();
-        this.show?.setFall({ k: 1, drift: driftMetres(SURGE_MS), waterY: w && f ? f(w.x, w.z) : 0, now });
+        this.show?.setFall({ k: 1, drift: driftMetres(SURGE_MS), waterY: this.waterUnderWalker(w), now });
       }
       return true;
     });
+  }
+
+  private afterToken = 0;
+
+  /** Section 46.5: the water's surface under the fallen walker: the flood, or the sheet over the plaza where higher. */
+  private waterUnderWalker(w: { x: number; z: number } | undefined): number {
+    const flood = w && this.floodSurface ? this.floodSurface(w.x, w.z) : 0;
+    const sheet = this.plazaWater && w && this.inFesta(w.x, w.z) ? this.plazaWater.position.y : -Infinity;
+    return Math.max(flood, sheet);
+  }
+
+  /** Section 46.5: the surge's last picture stops moving (the last card, the board): the scene draws only on change. */
+  stopSurgeAfter(): void {
+    this.afterToken++;
+    this.sway.uSway.value = 0;
+    this.dirty = true;
   }
 
   /** Section 46.5: the Festa ground's centre and the built khazans' middle (for the markers), scene units. */
@@ -2736,6 +2750,10 @@ export class FestaScene {
     return new Promise((resolve) => {
       let last = -1;
       this.animations.push((now) => {
+        if (this.floodMesh !== mesh) {
+          resolve();
+          return false;
+        }
         const k = Math.min(1, Math.max(0, (now - start) / ms));
         const r = k < 1 ? k * k * (3 - 2 * k) : 1;
         if (Math.abs(r - last) > 0.002 || k >= 1) {

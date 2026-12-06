@@ -74,10 +74,14 @@ export function tryNext(board: FestaBoard, plan: Plan): Advice {
   if (!built) return { line: "Build before the surge comes: every khazan, mangrove bank and desilted stretch lowers the water at the Festa.", rule: RULE_LINES.khazan };
   if (c.walls > 0 && !c.frontWalled) return { line: "Your walls held only the ground right behind them. Put the actions into khazans and mangroves instead.", rule: RULE_LINES.wall };
   if (c.cut > 0 && c.cut * CUT_CM >= r.cm) return { line: "Cutting mangroves for walls let the water rise higher. Keep the mangroves and build khazans instead.", rule: NATURE_RULE };
-  if (c.khazans < 2) return { line: "Two khazans or more would have soaked up the rest.", rule: RULE_LINES.khazan };
+  // Review (46.7): a khazan line claims "the rest" only when the khazans it names would take off all the water left
+  const freeKhazans = board.tiles.filter((t) => t.playable && t.action === "khazan").length - c.khazans;
+  const soaks = (n: number) => n <= freeKhazans && n * KHAZAN_CM >= r.cm;
+  if (c.khazans < 2)
+    return { line: soaks(2 - c.khazans) ? (c.khazans ? "One more khazan would have soaked up the rest." : "Two khazans would have soaked up the rest.") : "Build at least two khazans: each one soaks up part of the surge.", rule: RULE_LINES.khazan };
   if (c.planted * MANGROVE_CM < r.cm + MANGROVE_CM && c.khazans * KHAZAN_CM >= r.cm) return { line: "Plant mangroves on the bare banks too: each bank slows the surge.", rule: RULE_LINES.mangrove };
   if (c.desilts === 0) return { line: `Desilt a stretch or two of the creek: the first ${DESILT_FULL_COUNT} stretches help the most.`, rule: RULE_LINES.desilt };
-  if (c.khazans < 5) return { line: "One more khazan would have soaked up the rest.", rule: RULE_LINES.khazan };
+  if (freeKhazans > 0) return { line: soaks(1) ? "One more khazan would have soaked up the rest." : "More khazans would have lowered the water further.", rule: RULE_LINES.khazan };
   return { line: "Plant mangroves on more of the bare banks: each bank slows the surge.", rule: RULE_LINES.mangrove };
 }
 
