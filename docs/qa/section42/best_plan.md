@@ -1,18 +1,15 @@
-# Section 42.2: the best Festa plan
+# The best Festa plan (Section 46)
 
-`npx tsx tools/festa/bestPlan.ts restarts=32 random=200`
+`npx tsx tools/festa/bestPlan.ts random=200`
 
-Homes by the creek: 79; at risk with nothing built: 9 in the high tide, 79 in the second flood. Most points a day can give: 1180.
-- Nothing built: high tide 9 of 9 lost, second flood 79 of 79 lost; Festa dry then wet; 1 of 5 stars, 100 points.
-- 200 random runs (seed 42): points median 1230, worst 530, best 1310; homes lost in the high tide median 0, worst 10; in the second flood median 4, worst 69; the Festa dry in 198 of 200.
-  Stars: median 3 of 5, worst 0, best 5.
-- 200 random runs by kind (seed 43: each action a random one of the four kinds, on a random tile that takes it): stars median 3 of 5, worst 1, best 5; points median 1260, worst 610; the Festa dry in 200 of 200.
-- Only mangroves (the best plan of that kind alone): high tide 2 of 9 lost, second flood 75 of 79 lost; Festa dry then wet; 1 of 5 stars, 360 points.
-- Only walls (the best plan of that kind alone): high tide 7 of 9 lost, second flood 77 of 79 lost; Festa dry then wet; 0 of 5 stars, 140 points.
-- Only khazans (the best plan of that kind alone): high tide 0 of 9 lost, second flood 10 of 79 lost; Festa dry then dry; 4 of 5 stars, 1180 points.
-- Only desilting (the best plan of that kind alone): high tide 6 of 9 lost, second flood 68 of 79 lost; Festa dry then dry; 2 of 5 stars, 540 points.
-- Only the open field's 9 khazans: high tide 0 of 9 lost, second flood 10 of 79 lost; Festa dry then dry; 4 of 5 stars, 1180 points.
-- The best plan (32 restarts, 14 s): high tide 0 of 9 lost, second flood 0 of 79 lost; Festa dry then dry; 5 of 5 stars, 1390 points.
-  Its actions: 1 khazan (tile 1332), 2 khazan (tile 1333), 3 mangrove (tile 1386), 4 mangrove (tile 587), 5 mangrove (tile 690), 6 khazan (tile 1388), 7 desilt (tile 850), 8 mangrove (tile 464), 9 mangrove (tile 428), 10 mangrove (tile 589), 11 mangrove (tile 636), 12 mangrove (tile 688), 13 mangrove (tile 430), 14 mangrove (tile 743), 15 mangrove (tile 745).
-- The best plan without walls: high tide 0 of 9 lost, second flood 0 of 79 lost; Festa dry then dry; 5 of 5 stars, 1390 points; nature 127%.
-- The best plan's nature: 127%; its walls: 0, on 0 banks with standing mangroves.
+Playable: 17 khazan tiles, 21 bare banks, 10 banks with standing mangroves, 20 creek tiles. In front of the Festa: 798 (bare), 851 (bare), 903 (standing mangroves).
+- Nothing built: fully flooded, 98 cm over; 100 points (Festa 0, biodiversity 100).
+- Only khazans (10 khazans): dry, 52 cm to spare; 600 points (Festa 500, biodiversity 100).
+- Only mangroves (10 mangroves): dry, 12 cm to spare; 700 points (Festa 500, biodiversity 200).
+- Only desilting (10 desilts): fully flooded, 62 cm over; 100 points (Festa 0, biodiversity 100).
+- Only walls (the walls in front of the Festa, 7 other walls): fully flooded, 64 cm over; 90 points (Festa 0, biodiversity 90).
+- Every legal mix of 10 (406 mixes): dry 121 (30%), partly flooded 51 (13%), fully flooded 234 (58%); within 10 cm either side of dry: 98.
+  Dry mixes by khazans: 0: 8, 1: 10, 2: 13, 3: 16, 4: 19, 5: 18.
+- 200 random days (seed 42; each action a random kind on a random free tile): dry 15 (8%), partly flooded 29 (15%), fully flooded 156 (78%); water over the Festa median 27 cm, best -16 cm, worst 86 cm.
+- The best plan (10 mangroves): dry, 12 cm to spare; 700 points (Festa 500, biodiversity 200).
+  Its actions: 1 mangrove (tile 798), 2 mangrove (tile 851), 3 mangrove (tile 745), 4 mangrove (tile 690), 5 mangrove (tile 796), 6 mangrove (tile 1058), 7 mangrove (tile 1004), 8 mangrove (tile 1113), 9 mangrove (tile 636), 10 mangrove (tile 743).

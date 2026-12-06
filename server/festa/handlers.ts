@@ -133,7 +133,7 @@ async function oneRowFor(sql: Sql, name: string): Promise<Row | null> {
 }
 
 /**
- * POST /api/festa-board: `{ runId, name, builds, tag }` for a finished day (15 builds). The server replays the builds
+ * POST /api/festa-board: `{ runId, name, builds, tag }` for a finished day (10 builds, Section 46.1). The server replays the builds
  * and keeps the points it gets. Without a name the day is only recorded (for the questions after it) and gets the place
  * its points would have, `unnamed: true`. One post a day (runId).
  */
@@ -149,7 +149,7 @@ export async function postFestaBoard(ctx: FestaCtx, body: Record<string, unknown
   const name = rawName ? checkName(rawName) : null;
   if (name && !name.ok) return fail(400, name.reason === "refused" ? "name refused" : "bad name");
   if (!(await underFestaLimit(ctx))) return fail(429, "limit");
-  const result = resolveDay(day, builds);
+  const result = resolveDay(day.board, builds);
   const festaTag = festaTagOf(body, ctx.env);
   const testTag = festaTag === FESTA_TAG ? null : festaTag;
   // The day, in Panjim's runs table under its own id and the Festa's tag (never on Panjim's board), so the questions
@@ -159,7 +159,7 @@ export async function postFestaBoard(ctx: FestaCtx, body: Record<string, unknown
   if ((await ctx.sql.query("SELECT id FROM runs WHERE id = $1", [runId])).length > 0) return fail(409, "already posted");
   await ctx.sql.query(
     "INSERT INTO runs (id, finished, points, stars, builds, ended_at, tag) VALUES ($1, true, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
-    [runId, result.points, [result.floods[0].stars, result.stars - result.floods[0].stars], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
+    [runId, result.points, [result.stars, 0], JSON.stringify(builds), ctx.now.toISOString(), festaTag]
   );
   const claimed = await ctx.sql.query("UPDATE runs SET on_board = true WHERE id = $1 AND on_board = false AND tag = $2 RETURNING id", [runId, festaTag]);
   if (claimed.length === 0) return fail(409, "already posted");

@@ -1,125 +1,196 @@
 /**
- * Section 42.2: a perfect Festa day exists, and nothing built loses.
+ * Section 46.1: the best Festa day, and how random days fare, under the rules of src/core/festa/rules.ts.
  *
- *   npx tsx tools/festa/bestPlan.ts [restarts=12] [random=200]
+ *   npx tsx tools/festa/bestPlan.ts [random=200]
  *
- * Searches for the best plan (tools/festa/search.ts), then scores four things with the game's own resolveDay: nothing
- * built, random runs (any buildable tile, 15 actions), one kind of action only (the best plan of that kind alone) and
- * the best plan. Writes docs/qa/section42/best_plan.json (the plan tests/festa/bestPlan.test.ts replays) and
- * docs/qa/section42/best_plan.md.
+ * The rule is a sum over what a plan holds (khazans, planted banks, desilted stretches, the walls in front of the
+ * Festa, the mangroves cut), so the search is exact: every mix of 10 actions the board can hold is scored, and the
+ * best is built on real tiles and scored again with the game's own resolveDay. Also: nothing built, each kind alone,
+ * the owner's scenarios, and random days (the share dry, partly and fully flooded). Writes
+ * docs/qa/section42/best_plan.json (tests/festa/bestPlan.test.ts replays it) and docs/qa/section42/best_plan.md.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadFestaDay } from "./loadBoard";
-import { buildSpace, searchPlan } from "./search";
 import { mulberry } from "./random";
-import { ACTIONS, EFFECTS, HAZARDS, maxPoints, resolveDay, type DayResult, type FestaDay } from "../../src/core/festa/rules";
-import { ACTION_KINDS, KHAZAN_OPEN_FIELD, buildKind, buildOf, buildTile } from "../../src/core/festa/board";
+import {
+  ACTIONS,
+  CUT_CM,
+  DESILT_FULL_CM,
+  DESILT_FULL_COUNT,
+  DESILT_LATER_CM,
+  FRONT_WALLS_CM,
+  KHAZAN_CM,
+  MANGROVE_CM,
+  PARTLY_UP_TO_CM,
+  POINTS_FESTA,
+  POINTS_PER_MANGROVE_BANK,
+  SURGE_CM,
+  cannotBuild,
+  resolveDay,
+  type DayResult
+} from "../../src/core/festa/rules";
+import { ACTION_KINDS, WALL, buildKind, buildOf, buildTile, type ActionKind, type FestaBoard } from "../../src/core/festa/board";
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../docs/qa/section42");
 
-export function describe(r: DayResult): string {
-  const [a, b] = r.floods;
-  return `high tide ${a.flooded} of ${a.atRisk} lost, second flood ${b.flooded} of ${b.atRisk} lost; Festa ${a.festWet ? "wet" : "dry"} then ${b.festWet ? "wet" : "dry"}; ${r.stars} of 5 stars, ${r.points} points`;
+/** Every number the rule has: the best plan records them, and its test checks they are still the game's. */
+export const RULE_NUMBERS = { ACTIONS, SURGE_CM, KHAZAN_CM, MANGROVE_CM, DESILT_FULL_CM, DESILT_FULL_COUNT, DESILT_LATER_CM, FRONT_WALLS_CM, CUT_CM, PARTLY_UP_TO_CM, POINTS_FESTA, POINTS_PER_MANGROVE_BANK };
+
+/** The playable tiles of each kind, nearest the Festa first. */
+export function tilesOf(board: FestaBoard): { khazan: number[]; bare: number[]; standing: number[]; creek: number[]; front: number[] } {
+  const [cx, cz] = board.scene.fest.centre;
+  const near = (a: number, b: number) => Math.hypot(board.tiles[a].x - cx, board.tiles[a].z - cz) - Math.hypot(board.tiles[b].x - cx, board.tiles[b].z - cz);
+  const of = (f: (t: FestaBoard["tiles"][number]) => boolean) => board.tiles.flatMap((t, i) => (t.playable && f(t) ? [i] : [])).sort(near);
+  return {
+    khazan: of((t) => t.action === "khazan"),
+    bare: of((t) => t.type === "bank" && !t.standing && t.actions.length > 0),
+    standing: of((t) => t.standing),
+    creek: of((t) => t.action === "desilt"),
+    front: [...board.front]
+  };
 }
 
-/** A random day: any buildable tile, and on a bank either of its two actions, 15 times (no tile twice). */
-export function randomPlan(day: FestaDay, rand: () => number): number[] {
-  const buildable = day.board.tiles.map((t, i) => (t.action ? i : -1)).filter((i) => i >= 0);
-  const plan: number[] = [];
-  while (plan.length < ACTIONS) {
-    const t = buildable[Math.floor(rand() * buildable.length)];
-    const kinds = day.board.tiles[t].actions;
-    if (!plan.some((b) => buildTile(b) === t)) plan.push(buildOf(t, kinds[Math.floor(rand() * kinds.length)]));
-  }
-  return plan;
+export interface Mix {
+  khazans: number;
+  planted: number;
+  desilts: number;
+  /** Walls on every bank in front of the Festa. */
+  front: boolean;
+  /** Walls on bare banks elsewhere (they give nothing; a filler). */
+  extraWalls: number;
 }
 
 /**
- * Section 43.4: a random day as a player who picks at random: each action a random one of the four kinds, on a random
- * free tile that takes it. (randomPlan picks a random tile, so three in four of its actions are khazans: there are
- * 836 khazan tiles to 167 banks and 89 creek tiles.)
+ * A plan on real tiles for a mix: khazans and desilting nearest the Festa, planting on the bare banks not in front of
+ * it first, the front walls on board.front, extra walls on bare banks left over. Null when the board cannot hold it.
  */
-export function randomKindPlan(day: FestaDay, rand: () => number): number[] {
-  const byKind = new Map<string, number[]>();
-  for (const k of ACTION_KINDS) byKind.set(k, day.board.tiles.map((t, i) => (t.actions.includes(k) ? i : -1)).filter((i) => i >= 0));
+export function planFor(board: FestaBoard, m: Mix): number[] | null {
+  const t = tilesOf(board);
+  const front = m.front ? t.front : [];
+  const bareFree = t.bare.filter((i) => !front.includes(i));
+  // plant away from the front first, so a plan with front walls can still plant
+  const plantOrder = [...bareFree];
+  if (m.khazans > t.khazan.length || m.desilts > t.creek.length || m.planted + m.extraWalls > plantOrder.length) return null;
+  const planted = plantOrder.slice(0, m.planted);
+  const extra = plantOrder.slice(m.planted, m.planted + m.extraWalls);
+  const plan = [
+    ...t.khazan.slice(0, m.khazans).map((i) => buildOf(i, "khazan")),
+    ...planted.map((i) => buildOf(i, "mangrove")),
+    ...t.creek.slice(0, m.desilts).map((i) => buildOf(i, "desilt")),
+    ...front.map((i) => buildOf(i, "wall")),
+    ...extra.map((i) => buildOf(i, "wall"))
+  ];
+  return plan.every((b, i) => cannotBuild(board, plan.slice(0, i), b) === null) ? plan : null;
+}
+
+/** Every legal mix of exactly ACTIONS actions, scored by the rule (and checked on real tiles). */
+export function allMixes(board: FestaBoard): { mix: Mix; plan: number[]; result: DayResult }[] {
+  const t = tilesOf(board);
+  const out: { mix: Mix; plan: number[]; result: DayResult }[] = [];
+  for (const front of t.front.length ? [false, true] : [false]) {
+    const fw = front ? t.front.length : 0;
+    for (let khazans = 0; khazans <= Math.min(ACTIONS, t.khazan.length); khazans++)
+      for (let planted = 0; planted + khazans + fw <= ACTIONS; planted++)
+        for (let desilts = 0; desilts + planted + khazans + fw <= ACTIONS; desilts++) {
+          const extraWalls = ACTIONS - khazans - planted - desilts - fw;
+          const mix = { khazans, planted, desilts, front, extraWalls };
+          const plan = planFor(board, mix);
+          if (plan) out.push({ mix, plan, result: resolveDay(board, plan) });
+        }
+  }
+  return out;
+}
+
+/** The best day: the most points, then the most cm to spare. */
+export function bestOf<T extends { result: DayResult }>(xs: T[]): T {
+  return xs.reduce((a, b) => (b.result.points > a.result.points || (b.result.points === a.result.points && b.result.cm < a.result.cm) ? b : a));
+}
+
+/** A random day as a player who picks at random: each action a random kind, on a random free tile that takes it. */
+export function randomKindPlan(board: FestaBoard, rand: () => number): number[] {
+  const byKind = new Map<ActionKind, number[]>();
+  for (const k of ACTION_KINDS) byKind.set(k, board.tiles.flatMap((t, i) => (t.actions.includes(k) ? [i] : [])));
+  const kinds = ACTION_KINDS.filter((k) => byKind.get(k)!.length);
   const plan: number[] = [];
-  while (plan.length < ACTIONS) {
-    const kind = ACTION_KINDS[Math.floor(rand() * ACTION_KINDS.length)];
+  for (let guard = 0; plan.length < ACTIONS && guard < 10000; guard++) {
+    const kind = kinds[Math.floor(rand() * kinds.length)];
     const tiles = byKind.get(kind)!;
-    const t = tiles[Math.floor(rand() * tiles.length)];
-    if (!plan.some((b) => buildTile(b) === t)) plan.push(buildOf(t, kind));
+    const b = buildOf(tiles[Math.floor(rand() * tiles.length)], kind);
+    if (cannotBuild(board, plan, b) === null) plan.push(b);
   }
   return plan;
 }
 
-export const KIND_NAME = { mangrove: "mangroves", wall: "walls", khazan: "khazans", desilt: "desilting" } as const;
+export function describe(r: DayResult): string {
+  const where = r.cm <= 0 ? `${-r.cm} cm to spare` : `${r.cm} cm over`;
+  return `${r.state === "dry" ? "dry" : r.state === "partly" ? "partly flooded" : "fully flooded"}, ${where}; ${r.points} points (Festa ${r.festaPoints}, biodiversity ${r.naturePoints})`;
+}
+
+const mixName = (m: Mix) =>
+  [m.khazans && `${m.khazans} khazans`, m.planted && `${m.planted} mangroves`, m.desilts && `${m.desilts} desilts`, m.front && "the walls in front of the Festa", m.extraWalls && `${m.extraWalls} other walls`].filter(Boolean).join(", ") || "nothing";
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split("=")));
-  const restarts = Number(arg.restarts ?? 12);
   const runs = Number(arg.random ?? 200);
-  const { day } = loadFestaDay();
+  const { board } = loadFestaDay();
+  const t = tilesOf(board);
   const lines: string[] = [];
   const log = (s: string) => {
     console.log(s);
     lines.push(s);
   };
-  log(`Homes by the creek: ${day.homes.length}; at risk with nothing built: ${day.atRisk[0].size} in the high tide, ${day.atRisk[1].size} in the second flood. Most points a day can give: ${maxPoints(day)}.`);
-  const nothing = resolveDay(day, []);
+  log(`Playable: ${t.khazan.length} khazan tiles, ${t.bare.length} bare banks, ${t.standing.length} banks with standing mangroves, ${t.creek.length} creek tiles. In front of the Festa: ${t.front.map((i) => `${i}${board.tiles[i].standing ? " (standing mangroves)" : " (bare)"}`).join(", ")}.`);
+  const nothing = resolveDay(board, []);
   log(`- Nothing built: ${describe(nothing)}.`);
-  const rand = mulberry(42);
-  const results = Array.from({ length: runs }, () => resolveDay(day, randomPlan(day, rand)));
-  const by = <T,>(f: (r: DayResult) => number) => results.map(f).sort((x, y) => x - y);
-  const pts = by((r) => r.points);
-  const lost1 = by((r) => r.floods[0].flooded);
-  const lost2 = by((r) => r.floods[1].flooded);
-  const festDry = results.filter((r) => r.festDry).length;
-  const med = (a: number[]) => a[a.length >> 1];
-  log(`- ${runs} random runs (seed 42): points median ${med(pts)}, worst ${pts[0]}, best ${pts[pts.length - 1]}; homes lost in the high tide median ${med(lost1)}, worst ${lost1[lost1.length - 1]}; in the second flood median ${med(lost2)}, worst ${lost2[lost2.length - 1]}; the Festa dry in ${festDry} of ${runs}.`);
-  const starsOf = (rs: DayResult[]) => rs.map((r) => r.stars).sort((x, y) => x - y);
-  const s1 = starsOf(results);
-  log(`  Stars: median ${med(s1)} of 5, worst ${s1[0]}, best ${s1[s1.length - 1]}.`);
-  const rand2 = mulberry(43);
-  const kindResults = Array.from({ length: runs }, () => resolveDay(day, randomKindPlan(day, rand2)));
-  const s2 = starsOf(kindResults);
-  const kp = kindResults.map((r) => r.points).sort((x, y) => x - y);
-  log(`- ${runs} random runs by kind (seed 43: each action a random one of the four kinds, on a random tile that takes it): stars median ${med(s2)} of 5, worst ${s2[0]}, best ${s2[s2.length - 1]}; points median ${med(kp)}, worst ${kp[0]}; the Festa dry in ${kindResults.filter((r) => r.festDry).length} of ${runs}.`);
+  const mixes = allMixes(board);
   const singles: Record<string, { plan: number[]; result: DayResult }> = {};
-  for (const kind of ACTION_KINDS) {
-    const plan = searchPlan(buildSpace(day, [kind]), { passes: 4, restarts: 3 });
-    const result = resolveDay(day, plan);
+  // each kind alone: as many of it as the board holds (up to 10), the rest of the day walls on bare banks, which give
+  // nothing; walls alone: the walls in front of the Festa and walls elsewhere
+  const alone: Record<string, Mix> = {
+    khazan: { khazans: Math.min(ACTIONS, t.khazan.length), planted: 0, desilts: 0, front: false, extraWalls: ACTIONS - Math.min(ACTIONS, t.khazan.length) },
+    mangrove: { khazans: 0, planted: Math.min(ACTIONS, t.bare.length), desilts: 0, front: false, extraWalls: ACTIONS - Math.min(ACTIONS, t.bare.length) },
+    desilt: { khazans: 0, planted: 0, desilts: Math.min(ACTIONS, t.creek.length), front: false, extraWalls: ACTIONS - Math.min(ACTIONS, t.creek.length) },
+    wall: { khazans: 0, planted: 0, desilts: 0, front: t.front.length > 0, extraWalls: ACTIONS - t.front.length }
+  };
+  for (const [kind, mix] of Object.entries(alone)) {
+    const plan = planFor(board, mix);
+    if (!plan) {
+      log(`- Only ${kind}: the board cannot hold ${mixName(mix)}.`);
+      continue;
+    }
+    const result = resolveDay(board, plan);
     singles[kind] = { plan, result };
-    log(`- Only ${KIND_NAME[kind]} (the best plan of that kind alone): ${describe(result)}.`);
+    log(`- Only ${kind === "khazan" ? "khazans" : kind === "mangrove" ? "mangroves" : kind === "desilt" ? "desilting" : "walls"} (${mixName(mix)}): ${describe(result)}.`);
   }
-  // Section 45.5: the open field's nine khazans alone (all of them; a day has 15 actions)
-  const openField = KHAZAN_OPEN_FIELD.map((t) => buildOf(t, "khazan"));
-  const openFieldResult = resolveDay(day, openField);
-  log(`- Only the open field's ${openField.length} khazans: ${describe(openFieldResult)}.`);
-  const t0 = Date.now();
-  const plan = searchPlan(buildSpace(day), { passes: 8, restarts });
-  const best = resolveDay(day, plan);
-  log(`- The best plan (${restarts} restarts, ${((Date.now() - t0) / 1000).toFixed(0)} s): ${describe(best)}.`);
-  log(`  Its actions: ${plan.map((b, i) => `${i + 1} ${buildKind(day.board, b)} (tile ${buildTile(b)})`).join(", ")}.`);
-  // Section 44: the best plan without walls, against the best plan (which may use them) and walls alone
-  const noWalls = searchPlan(buildSpace(day, ["mangrove", "khazan", "desilt"]), { passes: 8, restarts: Math.max(4, restarts >> 1) });
-  const noWallsResult = resolveDay(day, noWalls);
-  log(`- The best plan without walls: ${describe(noWallsResult)}; nature ${noWallsResult.nature.percent.toFixed(0)}%.`);
-  log(`- The best plan's nature: ${best.nature.percent.toFixed(0)}%; its walls: ${plan.filter((b) => b >= 65536).length}, on ${plan.filter((b) => b >= 65536 && day.board.tiles[buildTile(b)].standing).length} banks with standing mangroves.`);
+  const share = (rs: DayResult[]) => {
+    const n = rs.length;
+    const c = (s: string) => rs.filter((r) => r.state === s).length;
+    return `dry ${c("dry")} (${((100 * c("dry")) / n).toFixed(0)}%), partly flooded ${c("partly")} (${((100 * c("partly")) / n).toFixed(0)}%), fully flooded ${c("flooded")} (${((100 * c("flooded")) / n).toFixed(0)}%)`;
+  };
+  log(`- Every legal mix of ${ACTIONS} (${mixes.length} mixes): ${share(mixes.map((m) => m.result))}; within 10 cm either side of dry: ${mixes.filter((m) => Math.abs(m.result.cm) <= 10).length}.`);
+  const atLeast = (k: number) => mixes.filter((m) => m.result.state === "dry" && m.mix.khazans === k).length;
+  log(`  Dry mixes by khazans: ${[0, 1, 2, 3, 4, 5].map((k) => `${k}: ${atLeast(k)}`).join(", ")}.`);
+  const rand = mulberry(42);
+  const randomDays = Array.from({ length: runs }, () => resolveDay(board, randomKindPlan(board, rand)));
+  const cms = randomDays.map((r) => r.cm).sort((a, b) => a - b);
+  log(`- ${runs} random days (seed 42; each action a random kind on a random free tile): ${share(randomDays)}; water over the Festa median ${cms[cms.length >> 1]} cm, best ${cms[0]} cm, worst ${cms[cms.length - 1]} cm.`);
+  const best = bestOf(mixes);
+  log(`- The best plan (${mixName(best.mix)}): ${describe(best.result)}.`);
+  log(`  Its actions: ${best.plan.map((b, i) => `${i + 1} ${buildKind(board, b)} (tile ${buildTile(b)})`).join(", ")}.`);
   fs.mkdirSync(OUT, { recursive: true });
   const record = {
-    note: "Section 42.2 (Section 43): the best Festa plan the search found. Builds in action order: a tile index into public/festa/scene.json tiles, or a tile index plus 65536 for a wall on a bank. tests/festa/bestPlan.test.ts replays it.",
-    rules: { hazards: HAZARDS, effects: EFFECTS },
-    plan,
-    actions: plan.map((b) => ({ build: b, tile: buildTile(b), action: buildKind(day.board, b), x: day.board.tiles[buildTile(b)].x, z: day.board.tiles[buildTile(b)].z })),
-    result: best,
+    note: "Section 46.1: the best Festa day under the cm rules (exact: every legal mix of 10 scored). Builds in action order: a tile index into public/festa/scene.json tiles, or a tile index plus 65536 for a wall. tests/festa/bestPlan.test.ts replays it.",
+    rules: RULE_NUMBERS,
+    plan: best.plan,
+    mix: best.mix,
+    actions: best.plan.map((b) => ({ build: b, tile: buildTile(b), action: buildKind(board, b), wall: b >= WALL })),
+    result: best.result,
     nothing,
-    random: { runs, seed: 42, medianPoints: med(pts), worstPoints: pts[0], bestPoints: pts[pts.length - 1], medianLostHighTide: med(lost1), worstLostHighTide: lost1[lost1.length - 1], medianLostSecond: med(lost2), worstLostSecond: lost2[lost2.length - 1], festDry },
     singles,
-    openField: { plan: openField, result: openFieldResult },
-    noWalls: { plan: noWalls, result: noWallsResult }
+    random: { runs, seed: 42, dry: randomDays.filter((r) => r.state === "dry").length, partly: randomDays.filter((r) => r.state === "partly").length, flooded: randomDays.filter((r) => r.state === "flooded").length, medianCm: cms[cms.length >> 1] }
   };
   fs.writeFileSync(path.join(OUT, "best_plan.json"), JSON.stringify(record, null, 1) + "\n");
-  fs.writeFileSync(path.join(OUT, "best_plan.md"), `# Section 42.2: the best Festa plan\n\n\`npx tsx tools/festa/bestPlan.ts restarts=${restarts} random=${runs}\`\n\n${lines.join("\n")}\n`);
+  fs.writeFileSync(path.join(OUT, "best_plan.md"), `# The best Festa plan (Section 46)\n\n\`npx tsx tools/festa/bestPlan.ts random=${runs}\`\n\n${lines.join("\n")}\n`);
 }

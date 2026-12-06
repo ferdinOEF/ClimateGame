@@ -17,9 +17,10 @@ describe("the Festa api bundle", () => {
     const server = festaDay();
     const game = loadFestaDay().day;
     expect(server.board.standing).toEqual(game.board.standing);
-    const a = resolveDay(server, plan);
-    const b = resolveDay(game, plan);
-    expect([a.points, a.stars, a.homesDryAllDay]).toEqual([b.points, b.stars, b.homesDryAllDay]);
+    expect(server.board.front).toEqual(game.board.front);
+    const a = resolveDay(server.board, plan);
+    const b = resolveDay(game.board, plan);
+    expect([a.points, a.cm, a.state]).toEqual([b.points, b.cm, b.state]);
   }, 120_000);
 
   it("api/festa-board.js only hands its request to the bundle's handler", () => {

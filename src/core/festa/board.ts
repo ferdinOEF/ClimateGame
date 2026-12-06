@@ -162,6 +162,10 @@ export interface FestaBoard {
   standing: number[];
   /** Section 44.3: each tile's wall line (wallLines; empty but for banks). */
   walls: [number, number][][][];
+  /** Section 46.1: the creek side the Festa stands on (creekSide's 1 or -1). */
+  festaSide: 1 | -1;
+  /** Section 46.1: the three banks in front of the Festa (frontBanks), in order along the creek. */
+  front: number[];
   scene: FestaSceneData;
 }
 
@@ -344,6 +348,23 @@ function clipAlong(runs: { x: number; z: number; s: number }[][], lo: number, hi
   return pieces;
 }
 
+/**
+ * Section 46.1: the banks in front of the Festa. The bank tiles on the Festa's side of the creek whose place along the
+ * creek lies within the plaza triangle's own stretch along the creek (fest.tri, each corner's place), so their bank top
+ * faces the Festa ground. In order along the creek. On the board of 6 December: 798, 851 and 903.
+ */
+export function frontBanks(scene: FestaSceneData): number[] {
+  const festa = alongCreek(scene.creek, scene.fest.centre[0], scene.fest.centre[1]);
+  const span = scene.fest.tri.map(([x, z]) => alongCreek(scene.creek, x, z).s);
+  const lo = Math.min(...span);
+  const hi = Math.max(...span);
+  return scene.tiles
+    .flatMap(([x, z, type], i) => (type === "bank" ? [{ i, ...alongCreek(scene.creek, x, z) }] : []))
+    .filter((b) => b.side === festa.side && b.s >= lo && b.s <= hi)
+    .sort((a, b) => a.s - b.s)
+    .map((b) => b.i);
+}
+
 export function segmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
   const vx = bx - ax;
   const vz = bz - az;
@@ -450,5 +471,6 @@ export function prepareBoard(scene: FestaSceneData, heights: Float32Array): Fest
     for (const c of cells) if (!water0[c]) low = Math.min(low, heights[c]);
     onLand[i] = low >= HOME_GROUND_MIN ? 1 : 0;
   });
-  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, standing, walls: wallLines(scene), scene };
+  const festaSide = alongCreek(scene.creek, fx, fz).side;
+  return { W, H, PX, PZ, heights, water0, distWater, distCreek, creekSide, footprints, inPlayZone, onLand, festCells: Int32Array.from(fest), tiles, standing, walls: wallLines(scene), festaSide, front: frontBanks(scene), scene };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as T from "../../src/festa/copy";
 import { QUESTIONS as PANJIM_QUESTIONS } from "../../src/core/lastCard";
-import { RULE_LINES, tryNext, placeName, PRAISE_MIX, costTip } from "../../src/core/festa/advice";
+import { RULE_LINES, tryNext, placeName, PRAISE_MIX } from "../../src/core/festa/advice";
 import { loadFestaDay } from "../../tools/festa/loadBoard";
 
 /**
@@ -29,13 +29,14 @@ function lines(): string[] {
   const { day } = loadFestaDay();
   const b = day.board;
   const byKind = (k: string) => b.tiles.map((t, i) => (t.action === k ? i : -1)).filter((i) => i >= 0);
-  for (const plan of [[], byKind("mangrove").slice(0, 15), byKind("khazan").slice(0, 15), byKind("desilt").slice(0, 15), [...byKind("mangrove").slice(0, 5), ...byKind("desilt").slice(0, 10)]]) walk(tryNext(b, plan));
+  for (const plan of [[], byKind("mangrove").slice(0, 10), byKind("khazan").slice(0, 10), byKind("desilt").slice(0, 10), [...byKind("mangrove").slice(0, 5), ...byKind("desilt").slice(0, 10)]]) walk(tryNext(b, plan));
   for (const k of ["mangrove", "khazan", "desilt"]) walk(byKind(k).slice(0, 40).map((t) => placeName(b, t)));
   // Section 44.8: the last card's praise and its cost tips (walls that push water, cut mangroves, silt back, nature down)
   walk(PRAISE_MIX);
   const WALL = 1 << 16;
   const banks = b.tiles.map((t, i) => (t.actions.includes("wall") ? i : -1)).filter((i) => i >= 0);
-  for (const plan of [[743 + WALL], [b.standing[0] + WALL], banks.slice(0, 15).map((t) => t + WALL), byKind("desilt").slice(0, 3)]) walk(costTip(day, plan));
+  for (const plan of [[743 + WALL], [b.standing[0] + WALL], banks.slice(0, 10).map((t) => t + WALL), byKind("desilt").slice(0, 3), b.front.map((t) => t + WALL)]) walk(tryNext(b, plan));
+  for (const cm of [-30, -2, 0, 4, 10, 28, 98]) walk(T.waterLine(cm));
   return out;
 }
 
@@ -68,8 +69,7 @@ describe("Section 42: the Festa's words", () => {
   it("says the mangrove line exactly and labels every game rule", () => {
     expect(T.ACTION_COPY.mangrove.rule).toBe("In this game they work at once. Real mangroves take years to grow.");
     expect(RULE_LINES.mangrove).toBe(T.ACTION_COPY.mangrove.rule);
-    expect(T.ACTION_COPY.wall.rule).toBe("In this game a wall holds the water back, but the water has to go somewhere: across the creek and along the bank. A khazan soaks the water up instead.");
-    expect(RULE_LINES.wall).toBe(T.ACTION_COPY.wall.rule);
+    for (const k of ["mangrove", "wall", "khazan", "desilt"] as const) expect(RULE_LINES[k]).toBe(T.ACTION_COPY[k].rule);
     for (const k of ["mangrove", "wall", "khazan", "desilt"] as const) expect(T.ACTION_COPY[k].rule.startsWith("In this game")).toBe(true);
   });
 
@@ -81,27 +81,13 @@ describe("Section 42: the Festa's words", () => {
   });
 });
 
-describe("Section 43.3: the last card's headline", () => {
-  it("the Festa dry and at least 85% of homes dry: The Festa goes on!", () => {
-    expect(T.lastTitle(true, 131, 131)).toBe("The Festa goes on!");
-    expect(T.lastTitle(true, 112, 131)).toBe("The Festa goes on!");
-  });
-
-  it("the Festa dry but fewer than 85% of homes dry: names the homes the water reached", () => {
-    expect(T.lastTitle(true, 11, 131)).toBe("The Festa stayed dry, but the water reached 120 homes.");
-    expect(T.lastTitle(true, 111, 131)).toBe("The Festa stayed dry, but the water reached 20 homes.");
-    expect(T.lastTitle(true, 130, 131 * 2)).not.toBe("The Festa goes on!");
-  });
-
-  it("the Festa flooded: the flooded card", () => {
-    expect(T.lastTitle(false, 131, 131)).toBe(T.WET_TITLE);
-    expect(T.lastTitle(false, 0, 131)).toBe("The water reached the Festa.");
-  });
-
-  it("the second flood's card never says only that the Festa stayed dry when most homes flooded", () => {
-    expect(T.floodTitle(true, 120, 131)).toBe("The Festa stayed dry, but the water reached 120 homes.");
-    expect(T.floodTitle(true, 5, 131)).toBe("The Festa stayed dry!");
-    expect(T.floodTitle(true, 0, 131)).toBe("The Festa and every home stayed dry!");
-    expect(T.floodTitle(false, 0, 131)).toBe("The water reached the Festa.");
+describe("Section 46.3: the last card's headline, by the Festa's state", () => {
+  it("dry, partly flooded and fully flooded, in the owner's words", () => {
+    expect(T.LAST_TITLE.dry).toBe("The Festa stayed dry!");
+    expect(T.LAST_TITLE.partly).toBe("So close! The water reached the Festa ground.");
+    expect(T.LAST_TITLE.flooded).toBe("The Festa flooded.");
+    expect(T.waterLine(-2)).toBe("The water stopped 2 cm short of the Festa ground.");
+    expect(T.waterLine(4)).toBe("It rose 4 cm over it.");
+    expect(T.waterLine(28)).toBe("The water rose 28 cm over the Festa ground.");
   });
 });

@@ -7,7 +7,7 @@ import { TILE_ACROSS, TILE_RADIUS } from "@core/festa/board";
  * line, from the mouth at the Mandovi to the line's end; every middle tile has bank tiles (or a stated exception: a hex
  * over the Festa ground, or one that holds a home) on both sides of the line.
  */
-const { board, day } = loadFestaDay();
+const { board } = loadFestaDay();
 const ROWH = TILE_RADIUS * 1.5;
 const key = (r: number, c: number) => `${r},${c}`;
 const rc = (x: number, z: number): [number, number] => {
@@ -60,7 +60,7 @@ function inHex(px: number, pz: number, r: number, c: number): boolean {
   return won === key(r, c);
 }
 
-const homeHexes = new Set(day.homes.map((h) => key(...rc(board.scene.buildings[h][0], board.scene.buildings[h][1]))));
+const homeHexes = new Set(board.scene.buildings.flatMap((b, h) => (board.inPlayZone[h] && board.onLand[h] ? [key(...rc(b[0], b[1]))] : [])));
 const buildingHexes = new Set(board.scene.buildings.map((b) => key(...rc(b[0], b[1]))));
 
 describe("Section 43.1: the creek strip", () => {

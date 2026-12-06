@@ -35,7 +35,7 @@
     "playthrough": "tsx tools/playthrough21.ts",
     "build:api": "tsx tools/buildApi.ts",
     "build:api:festa": "tsx tools/festa/buildApi.ts",
-    "bestplan:festa": "tsx tools/festa/bestPlan.ts restarts=32 random=200",
+    "bestplan:festa": "tsx tools/festa/bestPlan.ts random=200",
     "db:migrate": "tsx tools/dbMigrate.ts",
     "export:feedback": "tsx tools/exportFeedback.ts",
     "tag": "tsx tools/tag.ts"

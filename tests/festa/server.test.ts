@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { FESTA_TAG, festaTagOf, getFestaBoard, parseFestaBuilds, postFestaBoard, type FestaCtx } from "../../server/festa/handlers";
 import { getBoard, postFeedback } from "../../server/handlers";
 import { PANJIM_POINTS_MODEL } from "../../src/levels/panjimRun";
-import { maxPoints, resolveDay } from "../../src/core/festa/rules";
+import { ACTIONS, resolveDay as resolveOnBoard, type FestaDay, type Plan } from "../../src/core/festa/rules";
+const resolveDay = (day: FestaDay, plan: Plan) => resolveOnBoard(day.board, plan);
 import { loadFestaDay } from "../../tools/festa/loadBoard";
 import { memoryDb } from "../helpers/memoryDb";
 import { feedbackTag } from "../../src/festa/net";
@@ -24,8 +25,8 @@ const ctxFor = (sql: ReturnType<typeof memoryDb> | null, env: FestaCtx["env"] = 
 let worse: number[];
 beforeAll(() => {
   const { day } = loadFestaDay();
-  // A weaker legal day: the first 15 mangrove tiles.
-  worse = day.board.tiles.map((t, i) => (t.action === "mangrove" ? i : -1)).filter((i) => i >= 0).slice(0, 15);
+  // A weaker legal day: the first ACTIONS desilted creek tiles (Section 46.1: the Festa floods).
+  worse = day.board.tiles.map((t, i) => (t.action === "desilt" ? i : -1)).filter((i) => i >= 0).slice(0, ACTIONS);
 }, 120_000);
 
 describe("the Festa board's server", () => {
@@ -39,7 +40,7 @@ describe("the Festa board's server", () => {
     expect(parseFestaBuilds([1, 1])).toBeNull();
     expect(parseFestaBuilds([1.5])).toBeNull();
     expect(parseFestaBuilds("1,2")).toBeNull();
-    expect(parseFestaBuilds(Array.from({ length: 16 }, (_, i) => i))).toBeNull();
+    expect(parseFestaBuilds(Array.from({ length: ACTIONS + 1 }, (_, i) => i))).toBeNull();
   });
 
   it("replays the builds, ranks one row a name, refuses a second post, and keeps unnamed and tagged days off the board", async () => {
@@ -87,7 +88,7 @@ describe("the Festa board's server", () => {
   it("refuses an unfinished day, a tile that takes no action and a refused name", async () => {
     const db = memoryDb();
     await db.apply();
-    expect((await postFestaBoard(ctxFor(db), { runId: uuid(7), name: "Cy", builds: best.slice(0, 14) })).body.error).toBe("unfinished");
+    expect((await postFestaBoard(ctxFor(db), { runId: uuid(7), name: "Cy", builds: best.slice(0, ACTIONS - 1) })).body.error).toBe("unfinished");
     const plaza = loadFestaDay().day.board.tiles.findIndex((t) => !t.action);
     expect((await postFestaBoard(ctxFor(db), { runId: uuid(8), name: "Cy", builds: [plaza, ...best.slice(1)] })).body.error).toBe("bad builds");
     expect((await postFestaBoard(ctxFor(db), { runId: uuid(9), name: "fuck", builds: best })).status).toBe(400);

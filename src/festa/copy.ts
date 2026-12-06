@@ -5,6 +5,7 @@
  * "defense", never "monsoon"; game rules start "In this game".
  */
 import type { ActionKind } from "@core/festa/board";
+import { RULE_LINES } from "@core/festa/advice";
 
 export const TITLE = "Festa do Povo edition";
 export const GAME = "Riptide Rising";
@@ -90,7 +91,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     button: "Plant here",
     where: "On a creek bank",
     body: "Young mangroves on the mud slow the water before it reaches the street.",
-    rule: "In this game they work at once. Real mangroves take years to grow.",
+    rule: RULE_LINES.mangrove,
     short: "On a creek bank. Roots slow the water down.",
     good: "Slow the water and shelter crabs, fish and birds.",
     catch: "Only where the bank is bare mud."
@@ -101,7 +102,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     button: "Build here",
     where: "On a creek bank",
     body: "A low wall of laterite blocks on the bank holds the creek back from the street right behind it.",
-    rule: "In this game a wall holds the water back, but the water has to go somewhere: across the creek and along the bank. A khazan soaks the water up instead.",
+    rule: RULE_LINES.wall,
     short: "On a creek bank. Holds the water back behind it.",
     good: "The strongest, right behind it.",
     catch: "Pushes water across and along the creek, and leaves less life on the bank."
@@ -112,7 +113,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     button: "Build here",
     where: "On khazan land",
     body: "An earth bund and a sluice gate let the field hold flood water off Patto.",
-    rule: "In this game a khazan stores a set amount of water in each flood.",
+    rule: RULE_LINES.khazan,
     short: "On khazan land. The field stores flood water.",
     good: "Soaks up flood water.",
     catch: "Only on open land by the creek."
@@ -123,7 +124,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     button: "Desilt here",
     where: "On the creek",
     body: "Clearing silt lets the creek drain faster, most of all in the second flood.",
-    rule: "In this game silt builds back, so desilting early helps less later.",
+    rule: RULE_LINES.desilt,
     short: "On the creek. Helps it drain. Silt builds back.",
     good: "Works at once: a deeper creek carries water away.",
     catch: "The silt comes back."
@@ -217,6 +218,18 @@ export const TRY_AGAIN = "Try again";
 export const SEE_DAY = "See your day";
 
 // (8) and (9) the last cards
+/** Section 46.3 (owner's words): the last card's headline, by the Festa's state. */
+export const LAST_TITLE = { dry: "The Festa stayed dry!", partly: "So close! The water reached the Festa ground.", flooded: "The Festa flooded." } as const;
+/** Section 46.3: how close it came, or how far over. */
+export function waterLine(cm: number): string {
+  const n = Math.abs(Math.round(cm));
+  if (cm <= 0) return `The water stopped ${n} cm short of the Festa ground.`;
+  return cm <= 10 ? `It rose ${n} cm over it.` : `The water rose ${n} cm over the Festa ground.`;
+}
+/** Section 46.1: the scoreboard's rows. */
+export const FESTA_POINTS = { dry: "Festa dry", partly: "Festa partly flooded", flooded: "Festa fully flooded" } as const;
+export const bioPointsLine = (banks: number) => `Biodiversity: ${banks} mangrove ${banks === 1 ? "bank" : "banks"}`;
+export const TOTAL = "Total";
 export const DRY_TITLE = "The Festa goes on!";
 /** The last card's headline (Section 43.3): the Festa dry and at least 85% of homes dry; dry but fewer; flooded. */
 export function lastTitle(festDry: boolean, homesDry: number, homes: number): string {

@@ -1561,3 +1561,11 @@ html.festa-page body {
   padding: 0 2px;
   color: #2f6f66;
 }
+
+/* Section 46.1: the scoreboard on the last card: the Festa's points, biodiversity, and the total */
+.festa .fs-score { display: grid; gap: 4px; margin: 10px 0 12px; padding: 10px 14px; border-radius: 14px; background: #f4f7fb; }
+.festa .fs-score > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 15px; color: #33415c; }
+.festa .fs-score b { font-size: 17px; font-weight: 700; color: #16233f; font-variant-numeric: tabular-nums; }
+.festa .fs-score .fs-score-total { margin-top: 4px; padding-top: 6px; border-top: 1px solid #d9e1ec; font-weight: 700; }
+.festa .fs-score .fs-score-total b { font-size: 22px; }
+.festa .fs-hud-one { grid-template-columns: 1fr; }

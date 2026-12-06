@@ -8,14 +8,13 @@ import "./festa.css";
 import * as THREE from "three";
 import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
-import { floodDepth } from "@core/festa/flood";
-import { PRAISE_MIX, costTip, dayCosts, placeName, tryNext } from "@core/festa/advice";
-import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import { PRAISE_MIX, placeName, tryNext } from "@core/festa/advice";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, festaSafeNow, natureOf, prepareDay, resolveDay, surgeDepth, type FestaDay } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene, GLIDE_MS } from "./scene";
 import { feedbackTag, festaPlace, festaTop, newRunId, postFestaDay, postFestaFeedback, testTagOf, type FestaPlace, type FestaRow } from "./net";
-import { pickPictureBank, pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
+import { pickPictureBank, pickTutorialTiles, TUTORIAL_CM } from "./tutorial";
 
 /**
  * Section 42.4: the Festa do Povo edition, reached only at #/festa (src/main.ts). The screens, in play order:
@@ -24,7 +23,7 @@ import { pickPictureBank, pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
  * draws and listens.
  */
 
-type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "drain" | "result" | "last" | "board";
+type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "last" | "board";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -141,7 +140,7 @@ export class FestaApp {
   /** Section 45.12: the creek's creatures move (and the board draws every frame) only while the game is played. */
   private set screen(v: Screen) {
     this.screenNow = v;
-    this.scene?.setLife(v === "play" || v === "tutorial" || v === "flood" || v === "drain" || v === "result");
+    this.scene?.setLife(v === "play" || v === "tutorial" || v === "flood");
   }
   private plan: number[] = [];
   private name: string | null = null;
@@ -371,7 +370,7 @@ export class FestaApp {
     };
     const creekMid = sc.creek[Math.floor(sc.creek.length * 0.55)];
     const [cx, cz] = sc.fest.centre;
-    const homes = this.day.homes.map((h) => ({ x: sc.buildings[h][0], z: sc.buildings[h][1] }));
+    const homes = this.byTheCreek();
     const side = (p: { x: number; z: number }) => Math.sign((p.x - creekMid[0]) * 1 + (p.z - creekMid[1]) * 0.2);
     const festSide = side({ x: cx, z: cz });
     const patto = mean(homes.filter((p) => side(p) === festSide && p.z < cz));
@@ -389,6 +388,12 @@ export class FestaApp {
       { text: L.creek, x: sc.creek[Math.floor(sc.creek.length * 0.4)][0], z: sc.creek[Math.floor(sc.creek.length * 0.4)][1], tone: "blue" },
       ...this.bridgeLabels().map((l) => ({ ...l, tone: "grey" }))
     ].filter((l) => Number.isFinite(l.x) && Number.isFinite(l.z));
+  }
+
+  /** The buildings by the creek near the Festa (board.inPlayZone, on land): where Patto's and Fontainhas's names sit. */
+  private byTheCreek(): { x: number; z: number }[] {
+    const b = this.day.board;
+    return b.scene.buildings.flatMap((h, i) => (b.inPlayZone[i] && b.onLand[i] ? [{ x: h[0], z: h[1] }] : []));
   }
 
   /** Section 45.11: the named bridges' labels, each at its deck's middle. */
@@ -536,7 +541,7 @@ export class FestaApp {
     }
     this.scene.setGlow(-1);
     this.maya.say("warn", T.TUTORIAL_STEPS[3]);
-    const depth = floodDepth(this.day.board, TUTORIAL_TIDE, dropField(this.day.board, this.plan, 0));
+    const depth = surgeDepth(this.day.board, TUTORIAL_CM);
     this.scene.setFlood(depth, 0);
     void this.scene.riseFlood(2500).then(() => {
       if (this.screen !== "tutorial") return;
@@ -589,9 +594,6 @@ export class FestaApp {
     this.scene.setBuildable(items);
   }
 
-  /** The flood under way (its numbers show in the HUD while it rises), or null. */
-  private floodNow: FloodIndex | null = null;
-
   /**
    * Section 43.11: during play and the floods, small place names on the board: the five the player needs to find their
    * way. Each sits on a point of its own place (its homes, the creek's line, its tiles): the one nearest the middle of
@@ -599,7 +601,7 @@ export class FestaApp {
    * name, so a name always sits on its place.
    */
   private syncPlaces(): void {
-    const on = this.screen === "play" || this.screen === "flood" || this.screen === "drain";
+    const on = this.screen === "play" || this.screen === "flood";
     this.places.hidden = !on;
     if (!on) return;
     if (!this.placeSpots.length) {
@@ -608,7 +610,7 @@ export class FestaApp {
       const sc = b.scene;
       const creekMid = sc.creek[Math.floor(sc.creek.length * 0.55)];
       const [cx, cz] = sc.fest.centre;
-      const homes = this.day.homes.map((h) => ({ x: sc.buildings[h][0], z: sc.buildings[h][1] }));
+      const homes = this.byTheCreek();
       const side = (p: { x: number; z: number }) => Math.sign((p.x - creekMid[0]) * 1 + (p.z - creekMid[1]) * 0.2);
       const festSide = side({ x: cx, z: cz });
       const L = T.MAP_LABELS;
@@ -659,10 +661,6 @@ export class FestaApp {
     this.syncOutlines();
     this.syncPlaces();
     const done = this.plan.length;
-    const next = nextFlood(done);
-    // Section 43.9: during a flood the HUD shows that flood's numbers; after the last flood the two boxes go
-    const flood = this.screen === "flood" && this.floodNow !== null ? this.floodNow : next;
-    const risk = flood === null ? null : riskNow(this.day, this.plan, flood);
     const now = Math.min(ACTIONS, done + 1);
     const steps = Array.from({ length: ACTIONS }, (_, i) => {
       const n = i + 1;
@@ -670,17 +668,26 @@ export class FestaApp {
       const fl = (FLOOD_AFTER as readonly number[]).includes(n) ? " fs-step-flood" : "";
       return `<i class="fs-step ${cls}${fl}"></i>`;
     }).join("");
-    this.hud.innerHTML = `<div class="fs-hud-head"><span><b class="fs-hud-action">Action ${now}</b> <small>${esc(T.actionOf(ACTIONS))}</small></span><span class="fs-hud-pts">${fmt(this.pointsSoFar)} ${esc(T.PTS)}</span><button type="button" class="fs-help" aria-label="${esc(T.HELP_LABEL)}">${esc(T.HELP)}</button></div>
+    // Section 46.1: the Festa ground, safe now (the plan as it stands keeps it dry if the surge came now) or at risk;
+    // the points: the mangrove banks' as they stand, then the Festa's once the surge is over
+    const safe = festaSafeNow(this.day.board, this.plan);
+    const nature = natureOf(this.day.board, this.plan);
+    this.hud.innerHTML = `<div class="fs-hud-head"><span><b class="fs-hud-action">Action ${now}</b> <small>${esc(T.actionOf(ACTIONS))}</small></span><span class="fs-hud-pts">${fmt(this.hudPoints())} ${esc(T.PTS)}</span><button type="button" class="fs-help" aria-label="${esc(T.HELP_LABEL)}">${esc(T.HELP)}</button></div>
       <div class="fs-hud-body"><div class="fs-steps" aria-hidden="true">${steps}</div>
-      ${next === null || this.floodNow !== null ? "" : `<p class="fs-next">${esc(next === 1 ? T.NEXT_FLOOD : T.NEXT_TIDE)}</p>`}
-      ${flood === null ? "" : `<div class="fs-hud-boxes"><div class="fs-box"><span>${esc(T.HOMES_AT_RISK)}</span><b>${risk ? risk.homesAtRisk : 0}</b></div>
-      <div class="fs-box ${risk?.festWet ? "" : "fs-box-safe"}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(risk?.festWet ? (this.floodNow !== null ? T.HUD_FLOODED : T.AT_RISK) : this.floodNow !== null ? T.HUD_DRY : T.SAFE)}</b></div></div>`}
-      ${this.natureBar(natureOf(this.day.board, this.plan).percent, this.natureShown)}</div>`;
+      <div class="fs-hud-boxes fs-hud-one"><div class="fs-box ${safe ? "fs-box-safe" : ""}"><span>${esc(T.FESTA_GROUND)}</span><b>${esc(safe ? T.SAFE : T.AT_RISK)}</b></div></div>
+      ${this.natureBar(nature.percent, this.natureShown)}</div>`;
     this.hud.querySelector(".fs-help")!.addEventListener("click", () => this.showActionsCard());
-    this.animateNature(this.hud, natureOf(this.day.board, this.plan).percent);
+    this.animateNature(this.hud, nature.percent);
   }
 
-  private pointsSoFar = 0;
+  /** Section 46.1: the HUD's points, the mangrove banks' during play; the whole day's once the surge is over. */
+  private hudPoints(): number {
+    const r = resolveDay(this.day.board, this.plan);
+    return this.surgeOver ? r.points : r.naturePoints;
+  }
+
+  /** Section 46.1: true once the surge has risen (the HUD's points then count the Festa too). */
+  private surgeOver = false;
 
   /** Section 44.8: what a defence does well, and its catch. */
   private prosCons(kind: ActionKind): string {
@@ -720,13 +727,6 @@ export class FestaApp {
     const options = kinds
       .map((kind) => {
         const c = standing && kind === "wall" ? { ...T.ACTION_COPY.wall, verb: T.CUT_VERB } : T.ACTION_COPY[kind];
-        let preview = "";
-        let pushes = false;
-        if (this.screen === "play") {
-          const p = previewBuild(this.day, this.plan, buildOf(tile, kind));
-          preview = T.previewLine(p.homes, p.festa, p.flood, kind, p.drop, p.dried, p.wetted);
-          pushes = p.wetted > p.dried;
-        }
         // Section 45.4: Panjim's card look; the owner's one line, and a Hint behind a pill button
         const m = T.BUILD_MENU[kind];
         const hintId = `fs-hint-${kind}`;
@@ -738,7 +738,6 @@ export class FestaApp {
           : "";
         return `<div class="fs-choice fs-choice-${kind}"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span class="fs-option-text"><strong>${esc(c.verb)}</strong><span class="fs-option-line">${esc(m.line)}</span></span></div>
       ${hint}
-      ${preview ? `<p class="fs-preview${pushes ? " fs-preview-push" : ""}">${esc(preview)}</p>` : ""}
       ${kind === "mangrove" ? `<p class="fs-small fs-rule">${esc(c.rule)}</p>` : ""}
       ${standing && kind === "wall" ? `<p class="fs-warn" role="note">${esc(T.CUT_WARNING)}</p>` : ""}
       <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do" data-kind="${kind}">${esc(c.button)}</button></div>`;
@@ -789,13 +788,6 @@ export class FestaApp {
     this.selected = -1;
   }
 
-  /** Section 43.6: a desilt more than SILT_BACK_AFTER actions old shows its stretch easing back to murky. */
-  private ageSilt(): void {
-    this.plan.forEach((b, i) => {
-      if (buildKind(this.day.board, b) === "desilt") this.scene.setSiltOld(buildTile(b), this.plan.length - (i + 1) > SILT_BACK_AFTER);
-    });
-  }
-
   /** Makes a build: a tile index, or a tile index plus WALL for a wall (src/core/festa/board.ts). */
   private build(build: number): void {
     const tile = buildTile(build);
@@ -811,131 +803,52 @@ export class FestaApp {
       return;
     }
     if (this.screen !== "play" || cannotBuild(this.day.board, this.plan, build)) return;
-    const p = previewBuild(this.day, this.plan, build);
+    const safeBefore = festaSafeNow(this.day.board, this.plan);
     this.closeCard();
     this.plan.push(build);
     this.scene.addBuild(tile, kind);
     buildSound();
-    this.ageSilt();
     this.setHover(-1);
     const done = this.plan.length;
-    // Section 45.7 (owner decision of 6 December): the camera pans to each build, keeping the player's zoom (a flood
-    // glides to its own view instead)
-    if (!(FLOOD_AFTER as readonly number[]).includes(done)) {
-      const bt = this.day.board.tiles[tile];
-      void this.scene.panTo(bt.x, bt.z);
-    }
-    if ((FLOOD_AFTER as readonly number[]).includes(done)) {
+    if (done >= ACTIONS) {
       this.renderHud();
-      void this.runFlood(done === FLOOD_AFTER[0] ? 0 : 1);
+      void this.runFlood();
       return;
     }
+    // Section 45.7 (owner decision of 6 December): the camera pans to each build, keeping the player's zoom
+    const bt = this.day.board.tiles[tile];
+    void this.scene.panTo(bt.x, bt.z);
     this.renderHud();
-    if ((FLOOD_AFTER as readonly number[]).includes(done + 1)) this.maya.say("warn", done + 1 === FLOOD_AFTER[0] ? T.MAYA.warnTide : T.MAYA.warnFlood);
-    else if (p.homes > 0 || p.festa) this.maya.say("happy", T.MAYA.happyBuild);
+    if (done + 1 === ACTIONS) this.maya.say("warn", T.MAYA.warnFlood);
+    else if (!safeBefore && festaSafeNow(this.day.board, this.plan)) this.maya.say("happy", T.MAYA.happyBuild);
     else this.maya.say("greet", T.MAYA.greet);
   }
 
-  // ---------------------------------------------------------------- the floods, screens (6) and (7)
+  // ---------------------------------------------------------------- the surge (Section 46.1: one, after action 10)
 
-  private async runFlood(flood: FloodIndex): Promise<void> {
+  private async runFlood(): Promise<void> {
     this.screen = "flood";
-    this.floodNow = flood;
     this.renderHud();
     this.setHover(-1);
     this.scene.setBuildable(null);
-    const outcome = resolveFlood(this.day.board, this.plan, flood);
+    const r = resolveDay(this.day.board, this.plan);
+    const depth = surgeDepth(this.day.board, r.cm);
     this.scene.view("creek", GLIDE_MS);
-    this.scene.setFlood(outcome.depth, 0);
+    this.scene.setFlood(depth, 0);
     const rise = this.scene.riseFlood(3000);
     waterSound(3000);
-    // Section 43.3: as the water reaches the venue the crowd walks off toward dry streets over 2 s, then is gone; a dry
-    // Festa keeps its crowd, the water stopping at its edge.
-    const leave = outcome.festWet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(outcome.depth, 2000).then(done), 1300)) : Promise.resolve();
+    // Section 43.3: as the water reaches the venue the crowd walks off; a dry Festa keeps its crowd
+    const wet = r.state !== "dry";
+    const leave = wet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(depth, 2000).then(done), 1300)) : Promise.resolve();
     await Promise.all([rise, leave]);
-    if (outcome.festWet) this.scene.setVenueWater(outcome.depth);
-    // Section 44.9: the homes this flood reached, marked; Section 45.10: and damaged, for the rest of the day
-    const reached = this.day.zone.filter((h) => outcome.wetBuildings.has(h));
-    this.scene.markFlooded(reached);
-    this.scene.addDamage(reached);
-    const day = resolveDay(this.day, this.plan);
-    this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
-    this.floodNow = null;
+    if (wet) this.scene.setVenueWater(depth);
+    this.surgeOver = true;
     this.renderHud();
-    this.showResult(flood);
-  }
-
-  private showResult(flood: FloodIndex): void {
-    this.screen = "result";
-    this.clearLayer();
-    const day = resolveDay(this.day, this.plan);
-    const s = day.floods[flood];
-    // Section 44.8: "What it cost", only the rows that apply
-    const c = dayCosts(this.day, this.plan, flood);
-    const costs = [
-      ...(c.silt ? [T.siltRow(c.silt)] : []),
-      ...(c.cut ? [T.cutRow(c.cut)] : []),
-      ...(c.pushed ? [T.pushRow(c.pushed)] : []),
-      ...(c.nature < 100 - 1e-9 ? [T.natureRow(c.nature)] : [])
-    ];
-    const kept = T.keptLine(s.kept, s.atRisk);
-    const share = s.atRisk ? s.kept / s.atRisk : 1;
-    // Section 45.1 (owner decision): points only. This flood's points, and the day's so far (after the big flood the
-    // day's total, the mangrove banks' points included)
-    const floodPoints = s.points;
-    const soFar = flood === 0 ? s.points : day.points;
-    const left = ACTIONS - this.plan.length;
-    // Section 44.9: after the big flood, "So close" only when it was close (the day's count, as the last card)
-    this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.closeOrLost(day.homesDryAllDay, day.homes));
-    this.maya.show(false);
-    this.hud.hidden = true;
-    // Section 45.3 (owner): a clean card: the title, the points, the homes kept dry, the Festa ground, what it cost
-    this.layer.innerHTML = `<section class="fs-card fs-result fs-result-${flood}" role="dialog" aria-labelledby="fs-result-title">
-        <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
-        <div class="fs-result-body">
-          <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, day.homes - day.homesDryAllDay, day.homes))}</h2>
-          <p class="fs-points-row"><span>${esc(T.FLOOD_POINTS)}</span><b>${fmt(floodPoints)}</b><span class="fs-so-far">${esc(T.pointsSoFar(fmt(soFar)))}</span></p>
-          ${flood === 1 && day.naturePoints ? `<p class="fs-small fs-nature-points">${esc(T.naturePointsLine(day.naturePoints))}</p>` : ""}
-          <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
-          <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
-          <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
-          ${costs.length ? `<div class="fs-cost-box"><h3>${esc(T.WHAT_COST)}</h3>${costs.map((c) => `<p>${esc(c)}</p>`).join("")}</div>` : ""}
-          ${flood === 1 ? `<p class="fs-small">${esc(T.RAIN_FACT)}</p>` : ""}
-          <div class="fs-row">${
-            flood === 0
-              ? `<button type="button" class="fs-btn fs-btn-coral fs-grow fs-go">${esc(T.nextLeft(left))}</button><button type="button" class="fs-link fs-again">${esc(T.TRY_AGAIN)}</button>`
-              : `<button type="button" class="fs-btn fs-btn-coral fs-grow fs-go">${esc(T.SEE_DAY)}</button>`
-          }</div>
-        </div>
-      </section>`;
-    this.layer.querySelector(".fs-go")!.addEventListener("click", () => {
-      if (flood === 0) {
-        // Section 43.10: the first flood drains away (about 1.5 s) before the game view comes back
-        this.screen = "drain";
-        this.clearLayer();
-        void this.scene.drainFlood(1500).then(() => this.backToPlay());
-        waterSound(1500, true);
-      } else this.showLast();
-    });
-    this.layer.querySelector(".fs-again")?.addEventListener("click", () => this.tryAgain());
-    (this.layer.querySelector(".fs-go") as HTMLButtonElement).focus({ preventScroll: true });
-  }
-
-  /** After the first flood has drained: the game view, the HUD and Maya again. */
-  private backToPlay(): void {
-    if (this.screen !== "drain") return;
-    this.screen = "play";
-    this.scene.setFlood(null);
-    this.scene.setCrowd(null);
-    this.scene.view("game", GLIDE_MS);
-    this.hud.hidden = false;
-    this.maya.show(true);
-    this.maya.say("greet", T.MAYA.afterTide);
-    this.renderHud();
+    this.showLast();
   }
 
   private tryAgain(): void {
-    this.pointsSoFar = 0;
+    this.surgeOver = false;
     this.startDay();
   }
 
@@ -947,12 +860,11 @@ export class FestaApp {
     this.clearLayer();
     this.hud.hidden = true;
     this.bunting.hidden = true;
-    const day = resolveDay(this.day, this.plan);
+    const day = resolveDay(this.day.board, this.plan);
+    const dry = day.state === "dry";
     this.scene.view("fest", GLIDE_MS);
-    const big = resolveFlood(this.day.board, this.plan, 1, this.day.zone);
-    const reached = this.day.zone.filter((h) => big.wetBuildings.has(h));
-    if (!day.festDry) {
-      const depth = big.depth;
+    if (!dry) {
+      const depth = surgeDepth(this.day.board, day.cm);
       this.scene.setFlood(depth, 1);
       this.scene.setCrowd(depth, true);
       this.scene.setVenueWater(depth);
@@ -960,14 +872,8 @@ export class FestaApp {
       this.scene.setFlood(null);
       this.scene.setCrowd(null);
     }
-    // Section 45.10: the homes the big flood reached keep their outline and their damage on the last card, a dry
-    // Festa or not (none on a day that kept every home dry)
-    this.scene.markFlooded(reached);
-    this.scene.addDamage(reached);
     // Section 45.2: one wide card; Maya steps aside
     this.maya.show(false);
-    // Section 43.3: the whole good news only when the Festa and at least 85% of the homes stayed dry.
-    const won = day.festDry && T.lastTitle(true, day.homesDryAllDay, day.homes) === T.DRY_TITLE;
     if (!this.dayPost || this.dayPost.runId !== this.runId) {
       const runId = this.runId;
       const reply = postFestaDay(runId, this.name, [...this.plan], this.test);
@@ -980,32 +886,28 @@ export class FestaApp {
         if (this.screen === "last") this.renderPlace();
       });
     }
-    const line = day.festDry ? T.dryLine(day.homesDryAllDay, day.homes) : T.wetLine(day.homesDryAllDay, day.homes);
-    // Section 44.8: the tip names the biggest cost and one way round it; with no cost, praise the mix (or, if homes
-    // were lost, what the builds left out)
-    const advice = costTip(this.day, this.plan) ?? (won ? PRAISE_MIX : tryNext(this.day.board, this.plan));
-    // Section 45.2 (owner decision): Panjim's last card. Left: the result, two tiles, the fact or the advice, and the
-    // board box; right, lighter: the feedback; the buttons across the bottom.
-    const tip = won
+    // Section 46.3: the Festa's state first, in words that fit it; then the points; then the tip (the biggest gap)
+    const advice = dry ? PRAISE_MIX : tryNext(this.day.board, this.plan);
+    const tip = dry
       ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>`
       : `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`;
-    this.layer.innerHTML = `<section class="fs-card fs-last ${day.festDry ? "fs-last-dry" : "fs-last-wet"}" role="dialog" aria-labelledby="fs-last-title">
+    this.layer.innerHTML = `<section class="fs-card fs-last fs-last-${day.state} ${dry ? "fs-last-dry" : "fs-last-wet"}" role="dialog" aria-labelledby="fs-last-title">
       <div class="fs-last-cols">
         <div class="fs-last-left">
-          <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
-          <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
-          <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
-          <div class="fs-tiles fs-tiles-two"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div class="fs-tile-nature"><span>${esc(T.NATURE)}</span><b><i aria-hidden="true">${LEAF}</i>${esc(T.naturePercent(day.nature.percent))}</b></div></div>
+          <p class="fs-kicker ${dry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
+          <h1 class="fs-h1" id="fs-last-title">${esc(T.LAST_TITLE[day.state])}</h1>
+          <p class="fs-body">${esc(T.waterLine(day.cm))}</p>
+          <div class="fs-score" role="table" aria-label="${esc(T.POINTS)}">
+            <div role="row"><span role="cell">${esc(T.FESTA_POINTS[day.state])}</span><b role="cell">${fmt(day.festaPoints)}</b></div>
+            <div role="row"><span role="cell">${esc(T.bioPointsLine(day.nature.mangroveBanks))}</span><b role="cell">${fmt(day.naturePoints)}</b></div>
+            <div role="row" class="fs-score-total"><span role="cell">${esc(T.TOTAL)}</span><b role="cell">${fmt(day.points)}</b></div>
+          </div>
           ${tip}
           <aside class="fs-rank-box" aria-live="polite"></aside>
         </div>
         <form class="fs-last-right fs-fb" novalidate>${this.feedbackHtml()}</form>
       </div>
-      <div class="fs-row fs-last-buttons">${
-        day.festDry
-          ? `<button type="button" class="fs-btn fs-btn-line fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-coral fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
-          : `<button type="button" class="fs-btn fs-btn-coral fs-again">${esc(T.TRY_AGAIN)}</button><button type="button" class="fs-btn fs-btn-line fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-line fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
-      }</div>
+      <div class="fs-row fs-last-buttons"><button type="button" class="fs-btn fs-btn-coral fs-again">${esc(T.TRY_AGAIN)}</button><button type="button" class="fs-btn fs-btn-line fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-line fs-next-player">${esc(T.NEXT_PLAYER)}</button></div>
     </section>`;
     this.wireFeedback();
     this.renderPlace();
@@ -1129,7 +1031,7 @@ export class FestaApp {
 
   private nextPlayer(): void {
     this.sendFeedback();
-    this.pointsSoFar = 0;
+    this.surgeOver = false;
     void this.refreshTop();
     this.showStart();
   }
@@ -1142,7 +1044,7 @@ export class FestaApp {
     this.clearLayer();
     this.maya.show(false);
     this.layer.classList.add("fs-dim");
-    const day = resolveDay(this.day, this.plan);
+    const day = resolveDay(this.day.board, this.plan);
     const p = this.place && this.place !== "pending" ? this.place : await festaPlace(day.points);
     const top = p?.top ?? (await festaTop());
     // An idle reset (or any other screen) while the board was asked: nothing to draw.
@@ -1234,7 +1136,7 @@ export class FestaApp {
       () => {
         this.sendFeedback();
         this.hideIdleWarn();
-        this.pointsSoFar = 0;
+        this.surgeOver = false;
         void this.refreshTop();
         this.showStart();
         // A new clock for the next player.
