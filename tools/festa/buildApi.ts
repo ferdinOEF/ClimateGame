@@ -17,9 +17,10 @@ export const FESTA_BUNDLE = path.join(ROOT, "api/_lib/festa.mjs");
 
 function sceneSubset(): string {
   const s = JSON.parse(fs.readFileSync(path.join(ROOT, "public/festa/scene.json"), "utf8"));
-  // every field prepareBoard reads (Section 44: the bank top for the walls, the standing mangrove banks)
-  const { W, H, PX, PZ, buildings, tiles, fest, creek, bankTop, mangroveStanding } = s;
-  return JSON.stringify({ W, H, PX, PZ, buildings, tiles, fest, creek, bankTop, mangroveStanding });
+  // every field prepareBoard reads (Section 44: the bank top for the walls, the standing mangrove banks; Section 46.2:
+  // the bridges, whose second marks where the playable stretch starts)
+  const { W, H, PX, PZ, buildings, tiles, fest, creek, bankTop, mangroveStanding, bridges } = s;
+  return JSON.stringify({ W, H, PX, PZ, buildings, tiles, fest, creek, bankTop, mangroveStanding, bridges: bridges.map((b: { name: string | null; a: number[]; b: number[] }) => ({ name: b.name, a: b.a, b: b.b })) });
 }
 
 export const FESTA_OPTIONS: BuildOptions = {

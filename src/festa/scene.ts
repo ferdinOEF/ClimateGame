@@ -7,7 +7,7 @@ import { FestaShow } from "./festaShow";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { KHAZAN_OPEN_FIELD, TILE_RADIUS, buildingRandom, footprintOf, playableTiles, segmentDistance, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { KHAZAN_TILES, TILE_RADIUS, buildingRandom, footprintOf, playableTiles, segmentDistance, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
  * Section 42.3: the Festa do Povo edition's realistic board, ported from the bundle's viewer
@@ -380,7 +380,7 @@ export class FestaScene {
     scene.add(this.creekLife.root);
     // Section 45.12: life on the creek (birds, fish, crabs, mudskippers, crocodiles at the bend)
     {
-      const field = KHAZAN_OPEN_FIELD.map((i) => data.tiles[i]);
+      const field = KHAZAN_TILES.map((i) => data.tiles[i]);
       this.creatures = new CreekCreatures({
         lite: this.lite,
         EX,

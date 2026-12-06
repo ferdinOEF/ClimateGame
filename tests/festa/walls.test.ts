@@ -41,9 +41,10 @@ describe("Section 44.3: walls on the bank top", () => {
     expect(points).toBeGreaterThan(200);
   });
 
-  it("most playable banks have a wall line, each on its own side of the creek and no longer than its stretch", () => {
+  it("every playable bank has a wall line (Section 46.2: 15 banks), each on its own side of the creek and no longer than its stretch", () => {
     const withWall = playableBanks.filter((i) => board.walls[i].length > 0);
-    expect(withWall.length).toBeGreaterThanOrEqual(28);
+    expect(withWall).toEqual(playableBanks);
+    expect(withWall).toHaveLength(15);
     for (const i of withWall) {
       const t = board.tiles[i];
       const own = alongCreek(scene.creek, t.x, t.z);

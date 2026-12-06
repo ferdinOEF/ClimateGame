@@ -23,12 +23,12 @@
   851,
   745,
   690,
-  796,
   1058,
-  1004,
   1113,
   636,
-  743
+  589,
+  1167,
+  1222
  ],
  "mix": {
   "khazans": 0,
@@ -63,20 +63,8 @@
    "wall": false
   },
   {
-   "build": 796,
-   "tile": 796,
-   "action": "mangrove",
-   "wall": false
-  },
-  {
    "build": 1058,
    "tile": 1058,
-   "action": "mangrove",
-   "wall": false
-  },
-  {
-   "build": 1004,
-   "tile": 1004,
    "action": "mangrove",
    "wall": false
   },
@@ -93,8 +81,20 @@
    "wall": false
   },
   {
-   "build": 743,
-   "tile": 743,
+   "build": 589,
+   "tile": 589,
+   "action": "mangrove",
+   "wall": false
+  },
+  {
+   "build": 1167,
+   "tile": 1167,
+   "action": "mangrove",
+   "wall": false
+  },
+  {
+   "build": 1222,
+   "tile": 1222,
    "action": "mangrove",
    "wall": false
   }
@@ -120,13 +120,13 @@
    "cut": 0
   },
   "festaPoints": 500,
-  "naturePoints": 200,
-  "points": 700,
+  "naturePoints": 140,
+  "points": 640,
   "nature": {
-   "percent": 124.39024390243902,
-   "life": 102,
-   "base": 82,
-   "mangroveBanks": 20,
+   "percent": 152.6315789473684,
+   "life": 58,
+   "base": 38,
+   "mangroveBanks": 14,
    "cut": 0
   },
   "stars": 0
@@ -152,13 +152,13 @@
    "cut": 0
   },
   "festaPoints": 0,
-  "naturePoints": 100,
-  "points": 100,
+  "naturePoints": 40,
+  "points": 40,
   "nature": {
    "percent": 100,
-   "life": 82,
-   "base": 82,
-   "mangroveBanks": 10,
+   "life": 38,
+   "base": 38,
+   "mangroveBanks": 4,
    "cut": 0
   },
   "stars": 0
@@ -166,45 +166,45 @@
  "singles": {
   "khazan": {
    "plan": [
-    1332,
-    1333,
     1387,
+    1386,
     1388,
     1441,
     1442,
-    1495,
-    1496,
-    1549,
-    1662
+    66334,
+    66387,
+    66281,
+    66226,
+    66594
    ],
    "result": {
-    "cm": -52,
-    "state": "dry",
+    "cm": 23,
+    "state": "flooded",
     "parts": {
      "surge": 98,
-     "khazans": -150,
+     "khazans": -75,
      "mangroves": 0,
      "desilt": 0,
      "walls": 0,
      "cut": 0
     },
     "counts": {
-     "khazans": 10,
+     "khazans": 5,
      "planted": 0,
      "desilts": 0,
-     "frontWalls": 0,
+     "frontWalls": 2,
      "frontWalled": false,
-     "walls": 0,
+     "walls": 5,
      "cut": 0
     },
-    "festaPoints": 500,
-    "naturePoints": 100,
-    "points": 600,
+    "festaPoints": 0,
+    "naturePoints": 40,
+    "points": 40,
     "nature": {
-     "percent": 100,
-     "life": 82,
-     "base": 82,
-     "mangroveBanks": 10,
+     "percent": 86.84210526315789,
+     "life": 33,
+     "base": 38,
+     "mangroveBanks": 4,
      "cut": 0
     },
     "stars": 0
@@ -216,12 +216,12 @@
     851,
     745,
     690,
-    796,
     1058,
-    1004,
     1113,
     636,
-    743
+    589,
+    1167,
+    1222
    ],
    "result": {
     "cm": -12,
@@ -244,13 +244,13 @@
      "cut": 0
     },
     "festaPoints": 500,
-    "naturePoints": 200,
-    "points": 700,
+    "naturePoints": 140,
+    "points": 640,
     "nature": {
-     "percent": 124.39024390243902,
-     "life": 102,
-     "base": 82,
-     "mangroveBanks": 20,
+     "percent": 152.6315789473684,
+     "life": 58,
+     "base": 38,
+     "mangroveBanks": 14,
      "cut": 0
     },
     "stars": 0
@@ -290,13 +290,13 @@
      "cut": 0
     },
     "festaPoints": 0,
-    "naturePoints": 100,
-    "points": 100,
+    "naturePoints": 40,
+    "points": 40,
     "nature": {
      "percent": 100,
-     "life": 82,
-     "base": 82,
-     "mangroveBanks": 10,
+     "life": 38,
+     "base": 38,
+     "mangroveBanks": 4,
      "cut": 0
     },
     "stars": 0
@@ -309,11 +309,11 @@
     66439,
     66281,
     66226,
-    66332,
     66594,
-    66540,
     66649,
-    66172
+    66172,
+    66125,
+    66703
    ],
    "result": {
     "cm": 64,
@@ -336,13 +336,13 @@
      "cut": 1
     },
     "festaPoints": 0,
-    "naturePoints": 90,
-    "points": 90,
+    "naturePoints": 30,
+    "points": 30,
     "nature": {
-     "percent": 85.36585365853658,
-     "life": 70,
-     "base": 82,
-     "mangroveBanks": 9,
+     "percent": 68.42105263157895,
+     "life": 26,
+     "base": 38,
+     "mangroveBanks": 3,
      "cut": 1
     },
     "stars": 0
@@ -352,9 +352,9 @@
  "random": {
   "runs": 200,
   "seed": 42,
-  "dry": 15,
-  "partly": 29,
-  "flooded": 156,
-  "medianCm": 27
+  "dry": 7,
+  "partly": 16,
+  "flooded": 177,
+  "medianCm": 29
  }
 }

@@ -107,8 +107,9 @@ describe("Section 43.1: the creek strip", () => {
         const x = b * TILE_ACROSS + (a % 2) * (TILE_ACROSS / 2);
         const z = a * ROWH;
         const type = j === undefined ? "none" : board.tiles[j].type;
-        // A bank, or an exception: the hex over the Festa ground (plaza), or a hex that holds a building.
-        const ok = type === "bank" || type === "plaza" || buildingHexes.has(k);
+        // A bank, or an exception: the hex over the Festa ground (plaza), a hex that holds a building, or (Section 46.2,
+        // owner decision) tile 1386, a bank in scene.json that is khazan land in the game.
+        const ok = type === "bank" || type === "plaza" || buildingHexes.has(k) || (j === 1386 && type === "khazan");
         expect(ok, `tile ${i}'s neighbour ${k} is ${type}`).toBe(true);
         sides.add(side(x, z));
       }

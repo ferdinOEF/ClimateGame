@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { loadFestaDay, readScene } from "../../tools/festa/loadBoard";
+import { KHAZAN_TILES } from "@core/festa/board";
 import { MAX_ELEVATION_DEG, MIN_ELEVATION_DEG, TARGET_MARGIN, cameraLimits, cornerHits, cornersOnBoard, extremes, limitDistance, placeCamera } from "../../src/festa/cameraLimits";
 
 /**
- * Section 44.2: the camera stays on the board. At 1280x600, 1366x768, 1920x1080 and 2560x1440, at every limit (the
+ * Section 44.2: the camera stays on the board (Section 46.2: around the smaller board on the Festa's side). At 1280x600, 1366x768, 1920x1080 and 2560x1440, at every limit (the
  * target at each corner of its region, the camera at its lowest and highest angle, turned across its whole range, zoomed
  * all the way out and all the way in), the four screen corners hit ground inside the board.
  */
@@ -77,6 +78,13 @@ describe("Section 44.2: the camera stays on the board", () => {
         v.set(p.x, 0, p.z).project(cam);
         expect(Math.abs(v.x)).toBeLessThan(1);
         expect(Math.abs(v.y)).toBeLessThan(1);
+      }
+      // Section 46.2: the stretch from the bridge north of the Festa to the five khazans, and the Festa ground, framed
+      const bridge = scene.bridges![1];
+      for (const [x, z] of [...scene.fest.tri, bridge.a, bridge.b, ...KHAZAN_TILES.map((i) => scene.tiles[i])]) {
+        v.set(x as number, 0, z as number).project(cam);
+        expect(Math.abs(v.x), `${x},${z}`).toBeLessThan(1);
+        expect(Math.abs(v.y), `${x},${z}`).toBeLessThan(1);
       }
     });
   }

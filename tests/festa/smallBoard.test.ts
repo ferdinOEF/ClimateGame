@@ -1,28 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { loadFestaDay, readScene } from "../../tools/festa/loadBoard";
-import { KHAZAN_FIELD_TILES, KHAZAN_OPEN_FIELD, PLAYABLE_CREEK_RADIUS, WALL } from "@core/festa/board";
+import { loadFestaDay } from "../../tools/festa/loadBoard";
+import { KHAZAN_TILES, STRETCH_BRIDGE, STRETCH_END_TILE, WALL, alongCreek, stretchOf } from "@core/festa/board";
 import { cannotBuild } from "@core/festa/rules";
 
-/** Section 44.1: a small board by the Festa. */
+/** Section 46.2 (owner decision of 6 December): a smaller board, on the Festa's side of the creek. */
 const { board } = loadFestaDay();
 const playable = board.tiles.flatMap((t, i) => (t.playable ? [i] : []));
+const of = (f: (t: (typeof board.tiles)[number]) => boolean) => playable.filter((i) => f(board.tiles[i]));
 
-describe("Section 44.1: the playable tiles", () => {
-  it("are the creek and bank tiles within 250 m of the Festa and the 8 khazan tiles of the field nearest it, and (Section 45.5) the 9 of the open field: 68", () => {
-    expect(PLAYABLE_CREEK_RADIUS).toBe(250);
-    expect(KHAZAN_FIELD_TILES).toBe(8);
-    const kinds = (type: string) => playable.filter((i) => board.tiles[i].type === type).length;
-    expect(kinds("creek")).toBe(20);
-    expect(kinds("bank")).toBe(31);
-    expect(KHAZAN_OPEN_FIELD).toEqual([1332, 1333, 1387, 1388, 1441, 1442, 1495, 1496, 1549]);
-    expect(playable.filter((i) => board.tiles[i].type === "khazan").sort((a, b) => a - b)).toEqual([...KHAZAN_OPEN_FIELD, 1662, 1663, 1664, 1715, 1716, 1717, 1766, 1767]);
-    expect(playable.length).toBe(68);
-    const [fx, fz] = readScene().fest.centre;
-    for (const i of playable) {
-      const t = board.tiles[i];
-      if (t.type === "khazan" && KHAZAN_OPEN_FIELD.includes(i)) expect(Math.hypot(t.x - fx, t.z - fz)).toBeLessThanOrEqual(PLAYABLE_CREEK_RADIUS + 60);
-      if (t.type !== "khazan") expect(Math.hypot(t.x - fx, t.z - fz)).toBeLessThanOrEqual(PLAYABLE_CREEK_RADIUS);
+describe("Section 46.2: the playable tiles", () => {
+  it("the creek from the bridge north of the Festa down to the khazans: 18 tiles", () => {
+    expect(STRETCH_BRIDGE).toBe(1);
+    expect(STRETCH_END_TILE).toBe(1441);
+    expect(of((t) => t.type === "creek")).toEqual([544, 588, 635, 689, 744, 797, 850, 902, 955, 1005, 1057, 1112, 1166, 1221, 1275, 1330, 1385, 1439]);
+    // nothing north of the bridge
+    const { from } = stretchOf(board.scene);
+    for (const i of playable) if (board.tiles[i].type !== "khazan") expect(alongCreek(board.scene.creek, board.tiles[i].x, board.tiles[i].z).s).toBeGreaterThanOrEqual(from);
+  });
+
+  it("the Festa side banks along it: 11 bare and 4 with standing mangroves; none on the far bank", () => {
+    expect(of((t) => t.type === "bank" && !t.standing)).toEqual([589, 636, 690, 745, 798, 851, 1058, 1113, 1167, 1222, 1440]);
+    expect(of((t) => t.standing)).toEqual([545, 903, 956, 1006]);
+    for (const i of of((t) => t.type === "bank")) expect(alongCreek(board.scene.creek, board.tiles[i].x, board.tiles[i].z).side).toBe(board.festaSide);
+    const farBanks = board.tiles.filter((t) => t.type === "bank" && alongCreek(board.scene.creek, t.x, t.z).side !== board.festaSide);
+    expect(farBanks.length).toBeGreaterThan(0);
+    for (const t of farBanks) expect(t.playable).toBe(false);
+  });
+
+  it("five khazans only, 1386, 1387, 1388, 1441 and 1442; 1386 is khazan land and takes no mangrove or wall", () => {
+    expect([...KHAZAN_TILES]).toEqual([1386, 1387, 1388, 1441, 1442]);
+    expect(of((t) => t.type === "khazan")).toEqual([1386, 1387, 1388, 1441, 1442]);
+    expect(board.tiles[1386].actions).toEqual(["khazan"]);
+    expect(cannotBuild(board, [], 1386 + WALL)).toBe("notBuildable");
+    for (const i of [1662, 1663, 1664, 1715, 1716, 1717, 1766, 1767, 1332, 1333, 1495, 1496, 1549]) {
+      expect(board.tiles[i].playable, `tile ${i}`).toBe(false);
+      expect(cannotBuild(board, [], i)).toBe("notBuildable");
     }
+    expect(playable).toHaveLength(18 + 15 + 5);
   });
 
   it("only playable tiles have an action; the rest refuse every build, walls too", () => {
@@ -35,9 +49,5 @@ describe("Section 44.1: the playable tiles", () => {
         expect(cannotBuild(board, [], i + WALL)).toBe("notBuildable");
       }
     });
-    // a bank far from the Festa, buildable before Section 44, is refused now
-    const farBank = board.tiles.findIndex((t) => t.type === "bank" && !t.playable);
-    expect(farBank).toBeGreaterThanOrEqual(0);
-    expect(cannotBuild(board, [], farBank)).toBe("notBuildable");
   });
 });

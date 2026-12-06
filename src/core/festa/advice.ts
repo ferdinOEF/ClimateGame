@@ -1,4 +1,4 @@
-import { KHAZAN_OPEN_FIELD, type ActionKind, type FestaBoard } from "./board";
+import { type ActionKind, type FestaBoard } from "./board";
 import { CUT_CM, DESILT_FULL_COUNT, KHAZAN_CM, MANGROVE_CM, resolveDay, type Plan } from "./rules";
 
 /**
@@ -38,8 +38,8 @@ export function placeName(board: FestaBoard, tile: number): string {
   const t = board.tiles[tile];
   const [cx, cz] = board.scene.fest.centre;
   const near = Math.hypot(t.x - cx, t.z - cz) <= BY_THE_PLAZA;
-  // Section 45.5: the open field by the creek bend is khazan land in this game
-  if (t.action === "khazan") return KHAZAN_OPEN_FIELD.includes(tile) ? "Open land by the creek bend" : "Khazan land east of Patto";
+  // Section 46.2: the five khazans, on the open land by the creek below the Festa
+  if (t.action === "khazan") return "Khazan land by the creek";
   if (t.action === "desilt") return near ? "Ourem creek below the plaza" : "Ourem creek";
   if (t.type === "bank") {
     if (near) return "Creek bank below the plaza";

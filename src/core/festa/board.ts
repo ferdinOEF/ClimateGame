@@ -28,6 +28,8 @@ export interface FestaSceneData {
   bankTop?: { west: [number, number][][]; east: [number, number][][] };
   /** Section 44.5: the bank tiles whose standing mangrove fringe covers most of their mud edge (03_scene_data.py). */
   mangroveStanding?: number[];
+  /** Section 45.11: the bridges over the creek and the river (03_scene_data.py); a and b are the deck's two ends. */
+  bridges?: { name: string | null; a: number[]; b: number[] }[];
 }
 
 export type ActionKind = "mangrove" | "khazan" | "desilt" | "wall";
@@ -86,16 +88,6 @@ export function buildKind(board: { tiles: { type: string; action: ActionKind | n
  */
 export const HOMES_BY_CREEK = 150;
 
-/**
- * Section 44.1, the small board (owner decision): creek and bank tiles whose centre is at most this far (metres) from the
- * Festa's centre are playable.
- */
-export const PLAYABLE_CREEK_RADIUS = 250;
-/**
- * Section 44.1: one khazan field is playable, the field at the creek bend (the one holding the khazan tile nearest the
- * Festa), and of it only this many tiles, those nearest the Festa.
- */
-export const KHAZAN_FIELD_TILES = 8;
 /** Section 44.1: a home counts only if some of its footprint is at most this far (metres) from the Festa's centre. */
 export const HOMES_NEAR_FESTA = 300;
 
@@ -170,46 +162,55 @@ export interface FestaBoard {
 }
 
 /**
- * Section 45.5 (owner decision of 6 December): the open land by the creek bend, east of the plaza bank, becomes khazan
- * land in this game, at full strength: nine land and marsh tiles of scene.json, each now a playable khazan tile.
+ * Section 46.2 (owner decision of 6 December): the khazans, five tiles only. Each is khazan land in the game (1386, a
+ * bank in scene.json, and the four open land tiles); nothing stands there at the start, the player builds each one.
+ * Every other khazan tile of scene.json is switched off.
  */
-export const KHAZAN_OPEN_FIELD: readonly number[] = [1332, 1333, 1387, 1388, 1441, 1442, 1495, 1496, 1549];
-const OPEN_FIELD = new Set(KHAZAN_OPEN_FIELD);
+export const KHAZAN_TILES: readonly number[] = [1386, 1387, 1388, 1441, 1442];
+const KHAZANS = new Set(KHAZAN_TILES);
 
-/** Section 45.5: a tile's type in the game: scene.json's own, but khazan on the open field. */
+/**
+ * Section 46.2: the playable stretch of the Ourem creek starts at this bridge (scene.json bridges[1], the narrow road
+ * bridge north of the Festa) and ends level with this khazan tile. Nothing north of the bridge is playable.
+ */
+export const STRETCH_BRIDGE = 1;
+export const STRETCH_END_TILE = 1441;
+/** A tile whose place along the creek is at most this far (metres) before the bridge still counts (half a tile, 28 m across). */
+export const STRETCH_MARGIN = TILE_ACROSS / 2;
+
+/** Section 46.2: a tile's type in the game: scene.json's own, but khazan land on the five khazan tiles. */
 export function gameTileType(scene: FestaSceneData, i: number): string {
-  return OPEN_FIELD.has(i) ? "khazan" : scene.tiles[i][2];
+  if (KHAZANS.has(i)) return "khazan";
+  const type = scene.tiles[i][2];
+  return type === "khazan" ? "land" : type;
+}
+
+/** Section 46.2: the playable stretch's two ends, as places along the creek (metres from its start). */
+export function stretchOf(scene: FestaSceneData): { from: number; to: number } {
+  const br = scene.bridges?.[STRETCH_BRIDGE];
+  const end = scene.tiles[STRETCH_END_TILE];
+  if (!br || !end) throw new Error("Festa board: scene.json has no bridge or end tile for the playable stretch");
+  const from = alongCreek(scene.creek, (br.a[0] + br.b[0]) / 2, (br.a[1] + br.b[1]) / 2).s - STRETCH_MARGIN;
+  const to = alongCreek(scene.creek, end[0], end[1]).s;
+  return { from, to };
 }
 
 /**
- * Section 44.1: which tiles are playable. The creek and bank tiles within PLAYABLE_CREEK_RADIUS of the Festa's centre,
- * and the KHAZAN_FIELD_TILES tiles nearest the Festa of the khazan field at the bend: the field (khazan tiles joined
- * edge to edge) that holds the khazan tile nearest the Festa. Section 45.5: and the open field (KHAZAN_OPEN_FIELD).
+ * Section 46.2 (owner decision): which tiles are playable. Only the Festa's side of the creek is in play: the creek tiles
+ * whose place along the creek lies in the stretch (stretchOf), the bank tiles on the Festa's side in it, and the five
+ * khazans. The far bank counts as safe in this game: none of its banks is buildable.
  */
 export function playableTiles(scene: FestaSceneData): boolean[] {
-  const [cx, cz] = scene.fest.centre;
-  const T = scene.tiles;
-  const dist = (i: number) => Math.hypot(T[i][0] - cx, T[i][1] - cz);
-  const out = T.map(([, , type], i) => (type === "creek" || type === "bank") && dist(i) <= PLAYABLE_CREEK_RADIUS);
-  const khazans = T.map((_, i) => i).filter((i) => T[i][2] === "khazan");
-  if (!khazans.length) return out;
-  const first = khazans.reduce((a, b) => (dist(b) < dist(a) ? b : a));
-  // the field: khazan tiles joined edge to edge (neighbouring centres one tile across apart)
-  const touching = (a: number, b: number) => Math.hypot(T[a][0] - T[b][0], T[a][1] - T[b][1]) < TILE_ACROSS * 1.1;
-  const field = new Set([first]);
-  const queue = [first];
-  while (queue.length) {
-    const a = queue.pop()!;
-    for (const b of khazans) {
-      if (!field.has(b) && touching(a, b)) {
-        field.add(b);
-        queue.push(b);
-      }
-    }
-  }
-  [...field].sort((a, b) => dist(a) - dist(b)).slice(0, KHAZAN_FIELD_TILES).forEach((i) => (out[i] = true));
-  for (const i of KHAZAN_OPEN_FIELD) if (i < T.length) out[i] = true;
-  return out;
+  const { from, to } = stretchOf(scene);
+  const festa = alongCreek(scene.creek, scene.fest.centre[0], scene.fest.centre[1]).side;
+  return scene.tiles.map(([x, z], i) => {
+    const type = gameTileType(scene, i);
+    if (type === "khazan") return true;
+    if (type !== "creek" && type !== "bank") return false;
+    const a = alongCreek(scene.creek, x, z);
+    if (a.s < from || a.s > to) return false;
+    return type === "creek" || a.side === festa;
+  });
 }
 
 /**
