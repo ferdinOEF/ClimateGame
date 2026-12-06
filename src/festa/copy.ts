@@ -191,27 +191,6 @@ export const keptLine = (kept: number, of: number) => ({ big: String(kept), rest
 export const FESTA_GROUND_IS = "Festa ground:";
 export const DRY = "dry";
 export const FLOODED = "flooded";
-export const WHAT_KEPT = "What kept the water out";
-export const YOUR: Record<ActionKind, [string, string]> = {
-  mangrove: ["Your mangrove", "Your mangroves"],
-  wall: ["Your wall", "Your walls"],
-  khazan: ["Your khazan", "Your khazans"],
-  desilt: ["Your desilted creek", "Your desilted creek"]
-};
-export const keptCell = (homes: number, festa: boolean) => {
-  const h = homes ? `${homes} ${homes === 1 ? "home" : "homes"}` : "";
-  return [h, festa ? "the Festa" : ""].filter(Boolean).join(", ") || "no homes on their own";
-};
-export const STANDING = "Standing nature";
-export const NOTHING_BUILT = "With nothing built,";
-/**
- * Changed: the locked screen 6 reads "the tide spills onto Rua de Ourem and half the Festa ground, as real high tides
- * have done." Section 42.2 tuned the high tide to 2.1 m (Section 43.4: 1.7 m), and with nothing built it no longer reaches the Festa ground,
- * so the line follows the model.
- */
-export const nothingTide = (festWet: boolean) =>
-  festWet ? "the tide spills onto Rua de Ourem and half the Festa ground, as real high tides have done." : "the tide spills onto Rua de Ourem, as real high tides have done.";
-export const NOTHING_FLOOD = "the tide holds the creek mouth shut while the river and the rain off Altinho pour in. Patto goes under.";
 export const RAIN_FACT = "Heavy rain at high tide has flooded Panaji's streets before: the tide stops the rainwater draining.";
 export const nextLeft = (n: number) => `Next: ${n} actions left`;
 export const TRY_AGAIN = "Try again";

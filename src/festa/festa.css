@@ -795,27 +795,6 @@ html.festa-page body {
 }
 
 /* (6) and (7) the result cards */
-.festa .fs-nothing {
-  position: absolute;
-  left: 28px;
-  top: 28px;
-  width: min(420px, calc(100% - 56px));
-  overflow: hidden;
-}
-.festa .fs-nothing img {
-  width: 100%;
-  aspect-ratio: 420 / 262;
-  object-fit: cover;
-  display: block;
-}
-.festa .fs-nothing figcaption {
-  padding: 14px 16px 16px;
-  color: var(--fs-ink-2);
-  font-size: 16px;
-}
-.festa .fs-nothing strong {
-  color: var(--fs-ink);
-}
 .festa .fs-result {
   position: absolute;
   right: 36px;
@@ -955,43 +934,7 @@ html.festa-page body {
   font-weight: 600;
   font-size: 18px;
 }
-.festa .fs-kept-box {
-  background: var(--fs-grey);
-  border-radius: 16px;
-  padding: 12px 14px;
-  display: grid;
-  gap: 6px;
-}
-.festa .fs-kept-box h3 {
-  font-size: 16px;
-  font-weight: 800;
-}
-.festa .fs-kept-box p {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--fs-ink-2);
-}
-.festa .fs-kept-box b {
-  color: var(--fs-ink);
-  text-align: right;
-}
 
-/* Section 44.8: "What it cost" beside "What kept the water out" */
-.festa .fs-result-wide {
-  width: min(700px, calc(100% - 72px));
-}
-.festa .fs-boxes {
-  display: grid;
-  gap: 10px;
-}
-.festa .fs-boxes-two {
-  grid-template-columns: 1.3fr 1fr;
-  align-items: start;
-}
-.festa .fs-boxes-two .fs-kept-box p {
-  flex-wrap: wrap;
-}
 .festa .fs-tiles .fs-tile-nature {
   background: var(--fs-jade-soft);
 }
@@ -1488,9 +1431,6 @@ html.festa-page body {
 .festa.fs-short .fs-result {
   top: 24px;
 }
-.festa.fs-short .fs-nothing {
-  top: 24px;
-}
 .festa.fs-short .fs-actions {
   padding: 24px 32px;
 }
@@ -1503,9 +1443,6 @@ html.festa-page body {
   }
   .festa .fs-action-cards {
     grid-template-columns: 1fr;
-  }
-  .festa .fs-nothing {
-    display: none;
   }
 }
 

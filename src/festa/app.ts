@@ -10,7 +10,7 @@ import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { floodDepth } from "@core/festa/flood";
 import { PRAISE_MIX, costTip, dayCosts, placeName, tryNext } from "@core/festa/advice";
-import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, standingKept, whatKeptWaterOut, type FestaDay, type FloodIndex } from "@core/festa/rules";
+import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene } from "./scene";
@@ -145,7 +145,6 @@ export class FestaApp {
   private placeSpots: { text: string; tone: string; pts: { x: number; z: number }[] }[] = [];
   private selected = -1;
   private hover = -1;
-  private nothingPictures: [string, string] = ["", ""];
   private actionPictures: Partial<Record<ActionKind, string>> = {};
   private top: FestaRow[] | null | undefined = undefined;
   private place: FestaPlace | null | "pending" = null;
@@ -189,18 +188,9 @@ export class FestaApp {
 
   // ---------------------------------------------------------------- pictures made once at load
 
-  /** The "With nothing built" pictures (screens 6 and 7) and the three actions card's pictures (screen 5). */
+  /** The three actions card's pictures (screen 5). Section 45.3: no "With nothing built" pictures any more. */
   private makePictures(): void {
     const s = this.scene;
-    s.view("creek");
-    for (const f of [0, 1] as FloodIndex[]) {
-      const base = this.day.base[f];
-      s.setFlood(base.depth, 1);
-      s.setCrowd(base.festWet ? base.depth : null, base.festWet);
-      this.nothingPictures[f] = s.snapshot(720);
-    }
-    s.setFlood(null);
-    s.setCrowd(null);
     const tiles = pickTutorialTiles(this.day.board);
     const bank = pickPictureBank(this.day.board);
     const tileFor: Record<ActionKind, number> = { mangrove: bank, wall: bank, khazan: tiles[1], desilt: tiles[2] };
@@ -833,9 +823,6 @@ export class FestaApp {
     this.clearLayer();
     const day = resolveDay(this.day, this.plan);
     const s = day.floods[flood];
-    const rows = whatKeptWaterOut(this.day, this.plan, flood);
-    // Section 44.5: the standing mangroves' row only with the homes they really kept; a cut's cost in its own box
-    const nature = standingKept(this.day, this.plan, flood);
     // Section 44.8: "What it cost", only the rows that apply
     const c = dayCosts(this.day, this.plan, flood);
     const costs = [
@@ -855,8 +842,8 @@ export class FestaApp {
     this.maya.say(s.flooded === 0 && !s.festWet ? "happy" : "greet", s.flooded === 0 && !s.festWet ? T.MAYA.happyBuild : flood === 0 ? T.MAYA.greet : T.closeOrLost(day.homesDryAllDay, day.homes));
     this.maya.show(false);
     this.hud.hidden = true;
-    this.layer.innerHTML = `<figure class="fs-card fs-nothing"><img alt="" src="${this.nothingPictures[flood]}"><figcaption><strong>${esc(T.NOTHING_BUILT)}</strong> ${esc(flood === 0 ? T.nothingTide(this.day.festWetBase[0]) : T.NOTHING_FLOOD)}</figcaption></figure>
-      <section class="fs-card fs-result fs-result-${flood}${costs.length ? " fs-result-wide" : ""}" role="dialog" aria-labelledby="fs-result-title">
+    // Section 45.3 (owner): a clean card: the title, the points, the homes kept dry, the Festa ground, what it cost
+    this.layer.innerHTML = `<section class="fs-card fs-result fs-result-${flood}" role="dialog" aria-labelledby="fs-result-title">
         <header class="fs-result-head">${esc(flood === 0 ? T.TIDE_HEAD : T.FLOOD_HEAD)}</header>
         <div class="fs-result-body">
           <h2 class="fs-h2" id="fs-result-title">${esc(flood === 0 ? T.tideTitle(s.flooded) : T.floodTitle(!s.festWet, day.homes - day.homesDryAllDay, day.homes))}</h2>
@@ -865,10 +852,7 @@ export class FestaApp {
           <p class="fs-kept"><b>${kept.big}</b>${esc(kept.rest)}</p>
           <div class="fs-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
           <p class="fs-festa-line">${esc(T.FESTA_GROUND_IS)} <b class="${s.festWet ? "fs-risk" : "fs-good"}">${esc(s.festWet ? T.FLOODED : T.DRY)}</b></p>
-          <div class="fs-boxes${costs.length ? " fs-boxes-two" : ""}"><div class="fs-kept-box"><h3>${esc(T.WHAT_KEPT)}</h3>
-            ${rows.map((r) => `<p><span>${esc(T.YOUR[r.kind][r.tiles > 1 ? 1 : 0])}</span><b>${esc(T.keptCell(r.homes, r.festa))}</b></p>`).join("")}
-            ${nature.homes || nature.festa ? `<p><span>${esc(T.STANDING)}</span><b>${esc(T.keptCell(nature.homes, nature.festa))}</b></p>` : ""}</div>
-          ${costs.length ? `<div class="fs-cost-box"><h3>${esc(T.WHAT_COST)}</h3>${costs.map((c) => `<p>${esc(c)}</p>`).join("")}</div>` : ""}</div>
+          ${costs.length ? `<div class="fs-cost-box"><h3>${esc(T.WHAT_COST)}</h3>${costs.map((c) => `<p>${esc(c)}</p>`).join("")}</div>` : ""}
           ${flood === 1 ? `<p class="fs-small">${esc(T.RAIN_FACT)}</p>` : ""}
           <div class="fs-row">${
             flood === 0
