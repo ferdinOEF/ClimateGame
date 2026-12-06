@@ -23,7 +23,7 @@ import { pickPictureBank, pickTutorialTiles, TUTORIAL_CM } from "./tutorial";
  * draws and listens.
  */
 
-type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "last" | "board";
+type Screen = "loading" | "main" | "start" | "tutorial" | "play" | "flood" | "ended" | "last" | "board";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -140,7 +140,7 @@ export class FestaApp {
   /** Section 45.12: the creek's creatures move (and the board draws every frame) only while the game is played. */
   private set screen(v: Screen) {
     this.screenNow = v;
-    this.scene?.setLife(v === "play" || v === "tutorial" || v === "flood");
+    this.scene?.setLife(v === "play" || v === "tutorial" || v === "flood" || v === "ended");
   }
   private plan: number[] = [];
   private name: string | null = null;
@@ -843,8 +843,23 @@ export class FestaApp {
     await Promise.all([rise, leave]);
     if (wet) this.scene.setVenueWater(depth);
     this.surgeOver = true;
-    this.renderHud();
-    this.showLast();
+    this.showSeeResult();
+  }
+
+  /**
+   * Section 46.3 (owner): when the surge ends the camera stays on the water, with no card and no points: one "See
+   * result" button. Only a tap opens the last card.
+   */
+  private showSeeResult(): void {
+    if (this.screen !== "flood") return;
+    this.screen = "ended";
+    this.clearLayer();
+    this.hud.hidden = true;
+    this.maya.show(false);
+    this.layer.innerHTML = `<button type="button" class="fs-btn fs-btn-coral fs-see-result">${esc(T.SEE_RESULT)}</button>`;
+    const b = this.layer.querySelector(".fs-see-result") as HTMLButtonElement;
+    b.addEventListener("click", () => this.showLast());
+    b.focus({ preventScroll: true });
   }
 
   private tryAgain(): void {
@@ -855,6 +870,8 @@ export class FestaApp {
   // ---------------------------------------------------------------- screens (8) and (9)
 
   private showLast(): void {
+    // Section 46.3: from "See result" the surge stays as it ended (the water, the crowd); from the board it is set again
+    const fromSurge = this.screen === "ended";
     this.screen = "last";
     this.scene.setBuildable(null);
     this.clearLayer();
@@ -863,7 +880,9 @@ export class FestaApp {
     const day = resolveDay(this.day.board, this.plan);
     const dry = day.state === "dry";
     this.scene.view("fest", GLIDE_MS);
-    if (!dry) {
+    if (fromSurge) {
+      // as the surge left it
+    } else if (!dry) {
       const depth = surgeDepth(this.day.board, day.cm);
       this.scene.setFlood(depth, 1);
       this.scene.setCrowd(depth, true);

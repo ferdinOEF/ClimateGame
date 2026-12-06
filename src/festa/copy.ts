@@ -12,7 +12,7 @@ export const GAME = "Riptide Rising";
 export const FESTA = "Festa do Povo";
 
 // (1) the main screen
-export const MAIN_LINE = "The real ground around Patto Plaza, from the Mandovi to Mala. One day, 15 actions, two floods.";
+export const MAIN_LINE = "The real ground around Patto Plaza, from the Mandovi to Mala. Ten actions, one big surge.";
 export const MAIN_TAP = "Tap anywhere to start";
 export const MAP_LABELS = {
   mandovi: "Mandovi",
@@ -29,8 +29,8 @@ export const MAP_LABELS = {
 } as const;
 
 // (2) the start card
-export const START_GOAL = "Keep the Festa and the homes by the Ourem creek dry!";
-export const START_LINE = "You have 15 actions. After action 5 a high tide comes up the creek. After action 15, as the Festa begins, the tide, the river and the rain come together. About five minutes.";
+export const START_GOAL = "Keep the Festa dry!";
+export const START_LINE = "You have 10 actions on the Festa side of the Ourem creek. After the last one, as the Festa begins, a big surge comes up the creek. About three minutes.";
 export const NAME_LABEL = "Your name or Instagram handle";
 export const NAME_PLACEHOLDER = "@yourname";
 export const NAME_NOTE = "Shown on the Festa board, nowhere else.";
@@ -48,26 +48,20 @@ export const SKIP = "Skip";
 export const THREE_ACTIONS = "Three actions";
 export const TUTORIAL_STEPS = [
   "Tap the glowing creek bank below the plaza and plant mangroves. Their roots slow the water down.",
-  "Great planting! Now tap the glowing khazan field at the creek bend and build a khazan. It holds flood water off the streets.",
+  "Great planting! Now tap the glowing khazan field at the creek bend and build a khazan. It holds flood water off the Festa.",
   "Now tap the glowing stretch of creek and desilt it. A clear creek drains faster.",
   "Here comes a small tide. Watch where the water goes!",
-  // Section 44.1: the last line meets the fourth defence, so all four are met
-  "That's how it works. A bank can take a wall too: in this game it holds the water back, but the water has to go somewhere. Now the real day: 15 actions, two floods."
+  // Section 44.1: the last line meets the fourth defense, so all four are met (Section 46.3: the wall's rule now)
+  "That's how it works. A bank can take a wall too: in this game it protects only the ground right behind it. Now the real day: ten actions, one big surge."
 ] as const;
 export const TUTORIAL_PLAY = "Start the day";
 
 // (4) the game: the HUD and the build card
 export const actionOf = (n: number) => `of ${n}`;
 export const PTS = "pts";
-export const NEXT_TIDE = "Next: high tide after action 5";
-export const NEXT_FLOOD = "Next: tide, river and rain after action 15";
-export const HOMES_AT_RISK = "Homes at risk";
 export const FESTA_GROUND = "Festa ground";
 export const AT_RISK = "At risk";
-export const SAFE = "Safe";
-/** Section 43.9: the HUD's Festa box while a flood rises */
-export const HUD_FLOODED = "Flooded";
-export const HUD_DRY = "Dry";
+export const SAFE = "Safe now";
 export const HELP = "?";
 export const HELP_LABEL = "What you can do";
 
@@ -90,7 +84,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     sub: "Their roots slow the water down",
     button: "Plant here",
     where: "On a creek bank",
-    body: "Young mangroves on the mud slow the water before it reaches the street.",
+    body: "Young mangroves on the mud slow the surge before it reaches the Festa.",
     rule: RULE_LINES.mangrove,
     short: "On a creek bank. Roots slow the water down.",
     good: "Slow the water and shelter crabs, fish and birds.",
@@ -101,33 +95,33 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     sub: "Holds the water back behind it",
     button: "Build here",
     where: "On a creek bank",
-    body: "A low wall of laterite blocks on the bank holds the creek back from the street right behind it.",
+    body: "A low wall of laterite blocks on the bank holds the creek back from the ground right behind it.",
     rule: RULE_LINES.wall,
     short: "On a creek bank. Holds the water back behind it.",
-    good: "The strongest, right behind it.",
-    catch: "Pushes water across and along the creek, and leaves less life on the bank."
+    good: "Strong, right behind it.",
+    catch: "Protects only the ground right behind it, and leaves less life on the bank."
   },
   khazan: {
     verb: "Build a khazan",
     sub: "The field stores flood water",
     button: "Build here",
     where: "On khazan land",
-    body: "An earth bund and a sluice gate let the field hold flood water off Patto.",
+    body: "An earth bund and a sluice gate let the field hold flood water off the Festa.",
     rule: RULE_LINES.khazan,
     short: "On khazan land. The field stores flood water.",
     good: "Soaks up flood water.",
-    catch: "Only on open land by the creek."
+    catch: "Only on the khazan land by the creek."
   },
   desilt: {
     verb: "Desilt the creek",
     sub: "A clear creek drains faster",
     button: "Desilt here",
     where: "On the creek",
-    body: "Clearing silt lets the creek drain faster, most of all in the second flood.",
+    body: "Clearing silt gives the creek more room for the water.",
     rule: RULE_LINES.desilt,
-    short: "On the creek. Helps it drain. Silt builds back.",
+    short: "On the creek. Gives the water more room.",
     good: "Works at once: a deeper creek carries water away.",
-    catch: "The silt comes back."
+    catch: "Each extra stretch helps less."
   }
 };
 /**
@@ -142,46 +136,17 @@ export const BUILD_MENU: Record<ActionKind, { line: string; hint?: string }> = {
   },
   desilt: {
     line: "A deeper creek has more space for the water to flow and move around, so the flood does less harm.",
-    hint: "Think of a cup that holds water. If the cup has mud, sand and stones in it and you pour water in, it overflows much sooner./Mud filling up a creek does the same thing, so rain and high tides spill into homes./Desilting scoops the mud out, so the creek can hold more water again."
+    hint: "Think of a cup that holds water. If the cup has mud, sand and stones in it and you pour water in, it overflows much sooner./Mud filling up a creek does the same thing, so rain and high tides spill into the streets./Desilting scoops the mud out, so the creek can hold more water again."
   },
   khazan: { line: "A khazan is a field that stores the extra water that comes down the creek in a storm, heavy rain or a super high tide. It protects the creek around it from flooding." }
 };
 export const HINT = "Hint";
-/** The build card's preview line, from previewBuild. */
-/**
- * The build card's preview line. Section 43.8: when the build keeps no more homes dry on its own, it says how far it
- * lowers the water near it (`drop`, metres, from the same dropField as the result), rounded to 5 cm.
- */
-export function previewLine(homes: number, festa: boolean, flood: 0 | 1, kind: ActionKind, drop = 0, dried = Math.max(0, homes), wetted = 0): string {
-  // Section 44.6: a build that floods homes says so before the player commits
-  if (wetted > 0) {
-    const toward = `pushes water toward ${wetted} ${wetted === 1 ? "home" : "homes"}.`;
-    return dried > 0 ? `Keeps ${dried} ${dried === 1 ? "home" : "homes"} dry here, but ${toward}` : `Keeps no homes dry here, and ${toward}`;
-  }
-  const h = `${homes} ${homes === 1 ? "home" : "homes"}`;
-  if (homes > 0 && festa) return `${h} and the Festa stay dry`;
-  if (homes > 0) return `${h} ${homes === 1 ? "stays" : "stay"} dry`;
-  if (festa) return "The Festa stays dry";
-  const cm = Math.round((drop * 100) / 5) * 5;
-  if (cm >= 5) return `Lowers the water by about ${cm} cm ${DROP_WHERE[kind]}`;
-  if (kind === "desilt" && flood === 0) return "Helps most in the second flood";
-  return flood === 0 ? "No more homes dry in the high tide" : "No more homes dry in the second flood";
-}
-export const DROP_WHERE: Record<ActionKind, string> = { mangrove: "along this bank", wall: "behind this wall", khazan: "around this field", desilt: "along this stretch of the creek" };
 export const TAKEN = "Already built here";
 export const NOT_BUILDABLE = "Nothing can be built here. Try a creek bank, khazan land or the creek.";
 /** Section 44.5: a bank with standing mangroves: no planting, and the wall cuts them down. */
 export const MANGROVES_HERE = "Mangroves already grow here.";
 export const CUT_VERB = "Cut the mangroves and build a wall";
 export const CUT_WARNING = "The mangroves here will be cut down. Nature on the creek will be poorer.";
-/** Section 44.5: the result card's cost box. */
-export const WHAT_COST = "What it cost";
-/** Section 44.6 */
-/** Section 44.8: the "What it cost" rows, each only when it applies. */
-export const siltRow = (n: number) => `Silt came back: ${n} ${n === 1 ? "stretch" : "stretches"}`;
-export const cutRow = (n: number) => `Mangroves cut: ${n}`;
-export const pushRow = (n: number) => `Walls pushed water onto: ${n} ${n === 1 ? "home" : "homes"}`;
-export const natureRow = (p: number) => `Nature on the creek: ${Math.round(p)}%`;
 export const GOOD = "Does well";
 export const CATCH = "The catch";
 /** The build card on a bank (Section 43.2): two choices, each one action. */
@@ -191,33 +156,15 @@ export const CHOOSE = "Choose one. Each is one action.";
 export const BUILDS_KICKER = "Four actions. A creek bank takes mangroves or a wall";
 export const BUILDS_TITLE = "What you can do";
 export const ALREADY_THERE = "Already there:";
-export const ALREADY_THERE_LINE = "the mangroves on some creek banks and the mangrove marsh protect from the start. A wall on a bank with mangroves cuts them down.";
+export const ALREADY_THERE_LINE = "the mangroves on four creek banks protect from the start. A wall on a bank with mangroves cuts them down.";
 export const NOT_BUILDABLE_HEAD = "Not buildable:";
-export const NOT_BUILDABLE_LINE = "homes, the plaza and Festa ground, the Mandovi, the marsh.";
+export const NOT_BUILDABLE_LINE = "the far bank of the creek, the plaza and Festa ground, the streets, the Mandovi.";
 export const CLOSE = "Back to the game";
 
-// (6) and (7) the result cards
-export const TIDE_HEAD = "After action 5: high tide";
-export const FLOOD_HEAD = "After action 15: tide, river and rain";
-export const tideTitle = (lost: number) => (lost === 0 ? "The tide came up the creek and stayed in it!" : `The tide reached ${lost} ${lost === 1 ? "home" : "homes"}.`);
-/**
- * Section 43.3: a dry Festa is the whole headline only when at least this share of the homes stayed dry too; a day that
- * keeps the Festa dry but loses most homes says so.
- */
-export const DRY_HOMES_SHARE = 0.85;
-const reachedHomes = (n: number) => `The Festa stayed dry, but the water reached ${n} ${n === 1 ? "home" : "homes"}.`;
-export const floodTitle = (festDry: boolean, lost: number, atRisk = lost) =>
-  !festDry ? "The water reached the Festa." : lost === 0 ? "The Festa and every home stayed dry!" : atRisk > 0 && (atRisk - lost) / atRisk >= DRY_HOMES_SHARE ? "The Festa stayed dry!" : reachedHomes(lost);
-export const keptLine = (kept: number, of: number) => ({ big: String(kept), rest: ` of ${of} homes kept dry` });
-export const FESTA_GROUND_IS = "Festa ground:";
-export const DRY = "dry";
-export const FLOODED = "flooded";
-export const RAIN_FACT = "Heavy rain at high tide has flooded Panaji's streets before: the tide stops the rainwater draining.";
-export const nextLeft = (n: number) => `Next: ${n} actions left`;
-export const TRY_AGAIN = "Try again";
-export const SEE_DAY = "See your day";
-
 // (8) and (9) the last cards
+/** Section 46.3 (owner): when the surge ends, a single button; only a tap opens the last card. */
+export const SEE_RESULT = "See result";
+export const TRY_AGAIN = "Play again";
 /** Section 46.3 (owner's words): the last card's headline, by the Festa's state. */
 export const LAST_TITLE = { dry: "The Festa stayed dry!", partly: "So close! The water reached the Festa ground.", flooded: "The Festa flooded." } as const;
 /** Section 46.3: how close it came, or how far over. */
@@ -230,21 +177,7 @@ export function waterLine(cm: number): string {
 export const FESTA_POINTS = { dry: "Festa dry", partly: "Festa partly flooded", flooded: "Festa fully flooded" } as const;
 export const bioPointsLine = (banks: number) => `Biodiversity: ${banks} mangrove ${banks === 1 ? "bank" : "banks"}`;
 export const TOTAL = "Total";
-export const DRY_TITLE = "The Festa goes on!";
-/** The last card's headline (Section 43.3): the Festa dry and at least 85% of homes dry; dry but fewer; flooded. */
-export function lastTitle(festDry: boolean, homesDry: number, homes: number): string {
-  if (!festDry) return WET_TITLE;
-  if (homes <= 0 || homesDry / homes >= DRY_HOMES_SHARE) return DRY_TITLE;
-  return reachedHomes(homes - homesDry);
-}
-export const dryLine = (kept: number, of: number) => ({ before: "Through the high tide and the night flood you kept the Festa dry, and ", strong: `${kept} of ${of} homes`, after: "." });
-export const WET_TITLE = "The water reached the Festa.";
-export const wetLine = (kept: number, of: number) => ({ before: "The night flood covered the Festa ground. You kept ", strong: `${kept} of ${of} homes`, after: " dry." });
 export const POINTS = "Points";
-/** Section 45.1 (owner decision): points only, no stars. Each result card shows the flood's points and the day's. */
-export const FLOOD_POINTS = "Points from this flood";
-export const pointsSoFar = (n: string) => `${n} points so far`;
-export const naturePointsLine = (n: number) => `${n} of them for the creek banks with mangroves.`;
 /** Section 44.7: nature on the creek (crabs, mudskippers, fish and birds on the playable banks). */
 export const NATURE = "Nature on the creek";
 export const naturePercent = (p: number) => `${Math.round(p)}%`;
@@ -306,21 +239,11 @@ export const BACK = "Back";
 
 // Maya
 export const MAYA = {
-  greet: "Tap a glowing tile to build. Fifteen actions, two floods. You can do this!",
-  warnTide: "Big tides have flooded Rua de Ourem before. One more action before the next one!",
-  warnFlood: "Here comes the big one: the tide, the river and the rain. One more action!",
-  happyBuild: "Nice! That keeps more homes dry.",
-  happyDry: "You did it! The Festa is dancing.",
-  close: "So close! Want another go?",
-  /** Section 44.9: a day that was not close (fewer than 85% of homes dry, or the Festa lost with homes lost too). */
-  lost: "The creek won this time. Try building nearer the Festa!",
-  /** Section 44.9: after the high tide, back in the game. */
-  afterTide: "Ten actions left. The big flood comes after action 15!"
+  /** Section 46.3 (owner's words): her opening. */
+  greet: "Ten actions, one big surge. Keep the Festa dry!",
+  warnFlood: "Here comes the big surge. One more action!",
+  happyBuild: "Nice! The Festa ground is safe now. Keep going!"
 } as const;
-/** Section 44.9: "So close" only when the player kept at least 85% of homes dry, or every home but lost the Festa. */
-export function closeOrLost(homesDry: number, homes: number): string {
-  return homes <= 0 || homesDry / homes >= DRY_HOMES_SHARE ? MAYA.close : MAYA.lost;
-}
 
 // The idle reset and the kiosk
 export const STILL_THERE = "Still there?";

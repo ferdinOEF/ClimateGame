@@ -81,6 +81,23 @@ describe("Section 42: the Festa's words", () => {
   });
 });
 
+describe("Section 46.3: the Festa only", () => {
+  const all = lines();
+  it("no homes anywhere a player sees, and no second flood or high tide", () => {
+    for (const l of all) {
+      expect(l, l).not.toMatch(/\bhomes?\b/i);
+      expect(l, l).not.toMatch(/second flood|two floods|high tide after|15 actions|fifteen/i);
+    }
+  });
+
+  it("the owner's lines: Maya's opening, desilting's catch, the khazan's storm, heavy rain or super high tide", () => {
+    expect(T.MAYA.greet).toBe("Ten actions, one big surge. Keep the Festa dry!");
+    expect(T.ACTION_COPY.desilt.catch).toBe("Each extra stretch helps less.");
+    expect(T.BUILD_MENU.khazan.line).toContain("a storm, heavy rain or a super high tide");
+    expect(T.SEE_RESULT).toBe("See result");
+  });
+});
+
 describe("Section 46.3: the last card's headline, by the Festa's state", () => {
   it("dry, partly flooded and fully flooded, in the owner's words", () => {
     expect(T.LAST_TITLE.dry).toBe("The Festa stayed dry!");

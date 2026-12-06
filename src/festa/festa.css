@@ -1569,3 +1569,6 @@ html.festa-page body {
 .festa .fs-score .fs-score-total { margin-top: 4px; padding-top: 6px; border-top: 1px solid #d9e1ec; font-weight: 700; }
 .festa .fs-score .fs-score-total b { font-size: 22px; }
 .festa .fs-hud-one { grid-template-columns: 1fr; }
+
+/* Section 46.3: the one button after the surge, bottom centre over the water */
+.festa .fs-see-result { position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%); min-width: 220px; padding: 16px 40px; font-size: 22px; pointer-events: auto; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
