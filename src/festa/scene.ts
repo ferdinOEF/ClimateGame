@@ -28,6 +28,8 @@ const MAX_DISTANCE = 1350;
 /** The game view's direction (from the target towards the camera) and distance: the locked screen 4's framing. */
 const GAME_DIR = new THREE.Vector3(-0.48, 0.72, 0.5).normalize();
 const GAME_DISTANCE = 660;
+/** Section 45.7: a camera glide's length (1.2 to 1.6 s), eased in and out. */
+export const GLIDE_MS = 1400;
 /** Section 43.8: the outline colours of free buildable tiles, by the action there. */
 const OUTLINE = { creek: "#3d8ff0", bank: "#18c79a", khazan: "#ffd23f" } as const;
 const HR = TILE_RADIUS;
@@ -124,6 +126,12 @@ export class FestaScene {
       this.dirty = true;
     });
     this.controls.update();
+    // Section 45.7: a drag, wheel or tile click during a glide ends it at once, where it is (capture: before the
+    // controls and the app see the event, so the click is picked with the camera that is on screen)
+    const stop = () => this.stopGlide();
+    renderer.domElement.addEventListener("pointerdown", stop, { capture: true, signal: this.abort.signal });
+    renderer.domElement.addEventListener("wheel", stop, { capture: true, passive: true, signal: this.abort.signal });
+    this.controls.addEventListener("start", stop);
 
     this.ripple = this.makeRipple();
     this.buildWorld(ground);
@@ -1210,12 +1218,97 @@ export class FestaScene {
 
   /** Looks down at a point from `distance` metres, from the game view's side. */
   lookAt(x: number, z: number, distance: number): void {
+    this.stopGlide();
     const dir = GAME_DIR;
     this.controls.target.set(x, 0, z);
     this.camera.position.set(x + dir.x * distance, dir.y * distance, z + dir.z * distance);
     this.controls.update();
     this.keepOnBoard();
     this.dirty = true;
+  }
+
+  /** Section 45.7: the glide under way, or null. */
+  private glide: { token: number; resolve: () => void } | null = null;
+  private glideToken = 0;
+
+  /** Whether the camera is gliding (the QA tools wait for it to stop before they click). */
+  get gliding(): boolean {
+    return this.glide !== null;
+  }
+
+  /** Section 45.7: ends a glide at once, where it is. */
+  stopGlide(): void {
+    const g = this.glide;
+    if (!g) return;
+    this.glide = null;
+    g.resolve();
+  }
+
+  /**
+   * Section 45.7: glides the camera to look down at a point from `distance` metres, along `dir` (the game view's side
+   * by default), over `ms`, eased in and out. lookAt stays instant (the QA tools use it).
+   */
+  glideTo(target: { x: number; z: number }, distance: number, ms = GLIDE_MS, dir: THREE.Vector3 = GAME_DIR): Promise<void> {
+    const t = new THREE.Vector3(target.x, 0, target.z);
+    return this.glidePose(t, t.clone().addScaledVector(dir, distance), ms);
+  }
+
+  /** Section 45.7: pans to a point, keeping the player's zoom and turn. */
+  panTo(x: number, z: number, ms = GLIDE_MS): Promise<void> {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const d = off.length();
+    return this.glideTo({ x, z }, d, ms, off.normalize());
+  }
+
+  /**
+   * Section 45.7: the glide itself. The end pose is first put inside the limits (keepOnBoard), then the target moves
+   * in a straight line and the camera round it (distance, height angle and turn), eased in and out; every frame is
+   * kept inside the limits too. A new glide replaces the one under way.
+   */
+  private glidePose(endTarget: THREE.Vector3, endPos: THREE.Vector3, ms: number): Promise<void> {
+    this.stopGlide();
+    const t0 = this.controls.target.clone();
+    const p0 = this.camera.position.clone();
+    // the end pose, inside the limits
+    this.controls.target.copy(endTarget);
+    this.camera.position.copy(endPos);
+    this.controls.update();
+    this.keepOnBoard();
+    const t1 = this.controls.target.clone();
+    const s1 = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(t1));
+    this.controls.target.copy(t0);
+    this.camera.position.copy(p0);
+    this.controls.update();
+    const s0 = new THREE.Spherical().setFromVector3(p0.clone().sub(t0));
+    if (ms <= 0 || (t0.distanceTo(t1) < 0.5 && Math.abs(s0.radius - s1.radius) < 0.5 && Math.abs(s0.phi - s1.phi) < 1e-3 && Math.abs(s0.theta - s1.theta) < 1e-3)) {
+      this.controls.target.copy(t1);
+      this.camera.position.setFromSpherical(s1).add(t1);
+      this.controls.update();
+      this.dirty = true;
+      return Promise.resolve();
+    }
+    const token = ++this.glideToken;
+    const start = performance.now();
+    const sph = new THREE.Spherical();
+    return new Promise((resolve) => {
+      this.glide = { token, resolve };
+      this.animations.push((now) => {
+        if (!this.glide || this.glide.token !== token) return false;
+        const k = Math.min(1, (now - start) / ms);
+        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        this.controls.target.lerpVectors(t0, t1, e);
+        sph.set(s0.radius + (s1.radius - s0.radius) * e, s0.phi + (s1.phi - s0.phi) * e, s0.theta + (s1.theta - s0.theta) * e);
+        this.camera.position.setFromSpherical(sph).add(this.controls.target);
+        this.controls.update();
+        if (k >= 1) {
+          this.glide = null;
+          resolve();
+          return false;
+        }
+        return true;
+      });
+      this.dirty = true;
+    });
   }
 
   /** Where a tile is on screen (client pixels), for the build card. */
@@ -1798,6 +1891,10 @@ export class FestaScene {
     }
     fg.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     fg.setIndex(idx);
+    // Section 45.7: the flood mesh is built once per flood; its normals point up and never change
+    const nrm = new Float32Array(nx * nz * 3);
+    for (let k = 0; k < nx * nz; k++) nrm[k * 3 + 1] = 1;
+    fg.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
     const rp = this.ripple.clone();
     rp.repeat.set(1, 1);
     rp.needsUpdate = true;
@@ -1873,8 +1970,8 @@ export class FestaScene {
           lev[k] = n ? s / n - 0.05 : Math.min(hv[k], 0) - 3;
         }
       for (let k = 0; k < nx * nz; k++) pos[k * 3 + 1] = lev[k] * EX + 0.12;
+      // Section 45.7: positions only, each frame; the normals stay up (the ripple's normal map gives the surface)
       fg.attributes.position.needsUpdate = true;
-      fg.computeVertexNormals();
       this.dirty = true;
     };
     level(rise);
@@ -1892,7 +1989,7 @@ export class FestaScene {
       this.animations.push((now) => {
         const k = Math.min(1, Math.max(0, (now - start) / ms));
         const r = k < 1 ? k * k * (3 - 2 * k) : 1;
-        if (Math.abs(r - last) > 0.015 || k >= 1) {
+        if (Math.abs(r - last) > 0.002 || k >= 1) {
           last = r;
           level(Math.max(0.02, r));
         }
@@ -1921,7 +2018,7 @@ export class FestaScene {
           resolve();
           return false;
         }
-        if (Math.abs(r - last) > 0.015 || k >= 1) {
+        if (Math.abs(r - last) > 0.002 || k >= 1) {
           last = r;
           level(Math.min(0.999, r));
         }
@@ -1947,7 +2044,22 @@ export class FestaScene {
   }
 
   /** Moves the camera to a named view: the game view, or close to the Festa for the last cards. */
-  view(name: "game" | "fest" | "creek"): void {
+  view(name: "game" | "fest" | "creek", ms = 0): void {
+    // Section 45.7: with ms, the camera glides there: the instant pose is worked out, then glided to
+    if (ms > 0) {
+      const t0 = this.controls.target.clone();
+      const p0 = this.camera.position.clone();
+      this.stopGlide();
+      this.view(name, 0);
+      const t1 = this.controls.target.clone();
+      const p1 = this.camera.position.clone();
+      this.controls.target.copy(t0);
+      this.camera.position.copy(p0);
+      this.controls.update();
+      void this.glidePose(t1, p1, ms);
+      return;
+    }
+    this.stopGlide();
     const C = this.data.fest.centre;
     if (name === "game") {
       // Section 44.1: the playable creek stretch, the Festa and the khazan field together. Aim at the middle of the

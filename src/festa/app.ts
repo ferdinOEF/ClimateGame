@@ -13,7 +13,7 @@ import { PRAISE_MIX, costTip, dayCosts, placeName, tryNext } from "@core/festa/a
 import { ACTIONS, FLOOD_AFTER, cannotBuild, dropField, nextFlood, prepareDay, previewBuild, resolveDay, resolveFlood, riskNow, SILT_BACK_AFTER, cutCost, natureOf, pushedHomes, type FestaDay, type FloodIndex } from "@core/festa/rules";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
-import { FestaScene } from "./scene";
+import { FestaScene, GLIDE_MS } from "./scene";
 import { feedbackTag, festaPlace, festaTop, newRunId, postFestaDay, postFestaFeedback, testTagOf, type FestaPlace, type FestaRow } from "./net";
 import { pickPictureBank, pickTutorialTiles, TUTORIAL_TIDE } from "./tutorial";
 
@@ -510,7 +510,8 @@ export class FestaApp {
     if (tut.step < 3) {
       const t = this.day.board.tiles[tut.tiles[tut.step]];
       // The glowing tile in the middle of the view, a little left of it (the actions card is on the right).
-      this.scene.lookAt(t.x + 40, t.z, 330);
+      // Section 45.7: glides from step to step
+      void this.scene.glideTo({ x: t.x + 40, z: t.z }, 330);
       this.scene.setGlow(tut.tiles[tut.step]);
       this.maya.say(tut.step === 0 ? "greet" : "happy", T.TUTORIAL_STEPS[tut.step]);
       return;
@@ -548,7 +549,8 @@ export class FestaApp {
     this.scene.clearBuilds();
     this.scene.setFlood(null);
     this.scene.setCrowd(null);
-    this.scene.view("game");
+    // Section 45.7: the camera glides into the game view (from the tutorial, the start card or the last card)
+    this.scene.view("game", GLIDE_MS);
     this.bunting.hidden = false;
     this.hud.hidden = false;
     this.maya.show(true);
@@ -795,8 +797,12 @@ export class FestaApp {
     this.ageSilt();
     this.setHover(-1);
     const done = this.plan.length;
-    // Section 44.2 (owner decision): the camera stays still after a build; it moves only when the player drags or
-    // scrolls, and on screen changes.
+    // Section 45.7 (owner decision of 6 December): the camera pans to each build, keeping the player's zoom (a flood
+    // glides to its own view instead)
+    if (!(FLOOD_AFTER as readonly number[]).includes(done)) {
+      const bt = this.day.board.tiles[tile];
+      void this.scene.panTo(bt.x, bt.z);
+    }
     if ((FLOOD_AFTER as readonly number[]).includes(done)) {
       this.renderHud();
       void this.runFlood(done === FLOOD_AFTER[0] ? 0 : 1);
@@ -817,7 +823,7 @@ export class FestaApp {
     this.setHover(-1);
     this.scene.setBuildable(null);
     const outcome = resolveFlood(this.day.board, this.plan, flood);
-    this.scene.view("creek");
+    this.scene.view("creek", GLIDE_MS);
     this.scene.setFlood(outcome.depth, 0);
     const rise = this.scene.riseFlood(3000);
     waterSound(3000);
@@ -897,7 +903,7 @@ export class FestaApp {
     this.screen = "play";
     this.scene.setFlood(null);
     this.scene.setCrowd(null);
-    this.scene.view("game");
+    this.scene.view("game", GLIDE_MS);
     this.hud.hidden = false;
     this.maya.show(true);
     this.maya.say("greet", T.MAYA.afterTide);
@@ -918,7 +924,7 @@ export class FestaApp {
     this.hud.hidden = true;
     this.bunting.hidden = true;
     const day = resolveDay(this.day, this.plan);
-    this.scene.view("fest");
+    this.scene.view("fest", GLIDE_MS);
     if (!day.festDry) {
       const o = resolveFlood(this.day.board, this.plan, 1, this.day.zone);
       const depth = o.depth;

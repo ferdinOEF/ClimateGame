@@ -29,7 +29,11 @@ export async function open(size, query = "lite=1", { clock = true } = {}) {
   return { browser, page, errors, loadMs };
 }
 
-export const settle = (page, ms = 600) => page.waitForTimeout(ms);
+/** Waits `ms`, then (Section 45.7) until the camera has stopped gliding, so a click lands where it was aimed. */
+export const settle = async (page, ms = 600) => {
+  await page.waitForTimeout(ms);
+  await page.waitForFunction(() => !window.__festa?.scene?.gliding, null, { timeout: 15000 }).catch(() => {});
+};
 
 /** Main screen, start card (no name), skip the tutorial: the game view. */
 export async function startDay(page, name = null) {
