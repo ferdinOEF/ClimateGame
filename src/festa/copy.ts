@@ -164,6 +164,14 @@ export const CLOSE = "Back to the game";
 // (8) and (9) the last cards
 /** Section 46.3 (owner): when the surge ends, a single button; only a tap opens the last card. */
 export const SEE_RESULT = "See result";
+/** Section 46.5: the marker over the Festa ground as the surge settles: how far the water came. */
+export function surgeMark(cm: number): string {
+  const n = Math.abs(Math.round(cm));
+  if (cm <= 0) return n === 0 ? "Stopped right at the edge" : `Stopped ${n} cm short`;
+  return cm <= 10 ? `${n} cm over the Festa ground` : `${n} cm deep on the Festa ground`;
+}
+/** Section 46.5: the marker over the khazans while they fill. */
+export const KHAZAN_MARK = "The khazans fill up";
 export const TRY_AGAIN = "Play again";
 /** Section 46.3 (owner's words): the last card's headline, by the Festa's state. */
 export const LAST_TITLE = { dry: "The Festa stayed dry!", partly: "So close! The water reached the Festa ground.", flooded: "The Festa flooded." } as const;

@@ -1572,3 +1572,13 @@ html.festa-page body {
 
 /* Section 46.3: the one button after the surge, bottom centre over the water */
 .festa .fs-see-result { position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%); min-width: 220px; padding: 16px 40px; font-size: 22px; pointer-events: auto; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+/* Section 46.5: the surge's markers, over the khazans as they fill and over the Festa ground as the water settles */
+.festa .fs-mark { position: absolute; transform: translate(-50%, -100%); padding: 8px 16px; border-radius: 999px; background: #ffffff; color: #13305e; font-weight: 700; font-size: 18px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.festa .fs-mark::after { content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); border: 8px solid transparent; border-bottom: 0; border-top-color: #ffffff; }
+.festa .fs-mark-dry { background: #1f8a5b; color: #ffffff; }
+.festa .fs-mark-dry::after { border-top-color: #1f8a5b; }
+.festa .fs-mark-partly { background: #f2a33a; color: #2b1a00; }
+.festa .fs-mark-partly::after { border-top-color: #f2a33a; }
+.festa .fs-mark-flooded { background: #c8312a; color: #ffffff; }
+.festa .fs-mark-flooded::after { border-top-color: #c8312a; }
+.festa .fs-mark[hidden] { display: none; }

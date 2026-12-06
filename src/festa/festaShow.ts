@@ -81,7 +81,9 @@ export class FestaShow {
     this.on = on;
     this.flicker = null;
     this.beams.visible = on;
-    this.walker.visible = on;
+    // Section 46.5: a fallen walker stays on the water (floating away) when the lights go out
+    this.walker.visible = on || this.fall !== null;
+    if (on) this.setFall(null);
     this.o.spots.forEach((s, k) => (s.intensity = on ? this.spotBase[k] : 0));
     // Review: dimmed, not hidden, so the count of lights (and every lit material's shader) never changes mid flood
     this.o.stageLight.intensity = on ? this.stageBase : 0;
@@ -102,7 +104,7 @@ export class FestaShow {
     if (!this.on) return;
     this.on = false;
     this.beams.visible = false;
-    this.walker.visible = false;
+    this.walker.visible = this.fall !== null;
     this.flicker = { start: -1, ms };
   }
 
@@ -128,10 +130,52 @@ export class FestaShow {
     if (b.instanceColor) b.instanceColor.needsUpdate = true;
   }
 
+  /** Section 46.5: where the walker was when it began to fall, or null while it stands. */
+  private fall: { x: number; z: number; heading: number } | null = null;
+  private readonly fallQ = { yaw: new THREE.Quaternion(), tip: new THREE.Quaternion(), axis: new THREE.Vector3() };
+
+  /**
+   * Section 46.5: a fully flooded Festa topples the stilt walker. `k` (0 to 1) is how far it has fallen, forward along
+   * its heading; `drift` (metres) how far it has floated away since, the way it fell; `waterY` the water's
+   * surface under it (scene units). Null stands it up again (a new day).
+   */
+  setFall(f: { k: number; drift: number; waterY: number; now: number } | null): void {
+    if (!f) {
+      if (!this.fall) return;
+      this.fall = null;
+      this.walker.quaternion.identity();
+      this.walker.visible = this.on;
+      this.tick(0);
+      return;
+    }
+    this.fall ??= { x: this.walker.position.x, z: this.walker.position.z, heading: this.walker.rotation.y };
+    const { x, z, heading } = this.fall;
+    this.walker.visible = true;
+    const dx = Math.sin(heading);
+    const dz = Math.cos(heading);
+    const k = f.k;
+    // it falls forward (its own front is +z), then lies on the water, bobbing and turning slowly as it drifts
+    const bob = k >= 1 ? 0.25 * Math.sin(f.now / 450) : 0;
+    const turn = f.drift * 0.04;
+    this.fallQ.yaw.setFromAxisAngle(this.tmp.up, heading + turn);
+    this.fallQ.axis.set(dz, 0, -dx);
+    this.fallQ.tip.setFromAxisAngle(this.fallQ.axis, k * k * Math.PI * 0.48);
+    this.walker.quaternion.copy(this.fallQ.tip).multiply(this.fallQ.yaw);
+    const lying = this.o.groundY + (f.waterY - this.o.groundY) * k - 0.9 * k;
+    this.walker.position.set(x + dx * f.drift, Math.max(this.o.groundY - 0.9, lying) + bob, z + dz * f.drift);
+    this.legs[0].rotation.x = 0.35 * k;
+    this.legs[1].rotation.x = -0.2 * k;
+  }
+
+  /** Section 46.5: where the walker stands (or lies), scene units. */
+  walkerAt(): { x: number; z: number } {
+    return { x: this.walker.position.x, z: this.walker.position.z };
+  }
+
   /** One frame of the show at `now` (ms). */
   tick(now: number): void {
     if (this.flicker) this.flickerTick(now);
-    if (!this.on) return;
+    if (!this.on || this.fall) return;
     const t = now / 1000;
     const slow = this.o.lite ? 0.5 : 1;
     const { m, q, v, s, k: scl, c, up } = this.tmp;

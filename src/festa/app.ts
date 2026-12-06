@@ -10,6 +10,7 @@ import { IdleReset, watchIdle } from "@app/idleReset";
 import { ACTION_KINDS, buildKind, buildOf, buildTile, prepareBoard, type ActionKind, type FestaSceneData } from "@core/festa/board";
 import { PRAISE_MIX, placeName, tryNext } from "@core/festa/advice";
 import { ACTIONS, FLOOD_AFTER, cannotBuild, festaSafeNow, natureOf, prepareDay, resolveDay, surgeDepth, type FestaDay } from "@core/festa/rules";
+import { KHAZAN_MARKER, MARKER_AT } from "@core/festa/surge";
 import * as T from "./copy";
 import { FestaMaya } from "./maya";
 import { FestaScene, GLIDE_MS } from "./scene";
@@ -829,34 +830,59 @@ export class FestaApp {
   private async runFlood(): Promise<void> {
     this.screen = "flood";
     this.renderHud();
+    // Section 46.5: the surge plays on its own, with no HUD and no Maya over it
+    this.hud.hidden = true;
+    this.maya.show(false);
     this.setHover(-1);
     this.scene.setBuildable(null);
     const r = resolveDay(this.day.board, this.plan);
     const depth = surgeDepth(this.day.board, r.cm);
-    this.scene.view("creek", GLIDE_MS);
-    this.scene.setFlood(depth, 0);
-    const rise = this.scene.riseFlood(3000);
-    waterSound(3000);
-    // Section 43.3: as the water reaches the venue the crowd walks off; a dry Festa keeps its crowd
-    const wet = r.state !== "dry";
-    const leave = wet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(depth, 2000).then(done), 1300)) : Promise.resolve();
-    await Promise.all([rise, leave]);
-    if (wet) this.scene.setVenueWater(depth);
+    // Section 46.5: the surge (about 27 s, five parts: src/core/festa/surge.ts), with its two markers
+    this.clearLayer();
+    this.layer.insertAdjacentHTML("beforeend", `<div class="fs-mark fs-mark-khazan" hidden>${esc(T.KHAZAN_MARK)}</div><div class="fs-mark fs-mark-festa fs-mark-${r.state}" hidden>${esc(T.surgeMark(r.cm))}</div>`);
+    const kMark = this.layer.querySelector(".fs-mark-khazan") as HTMLElement;
+    const fMark = this.layer.querySelector(".fs-mark-festa") as HTMLElement;
+    const marks = this.scene.surgeMarks();
+    const place = (el: HTMLElement, at: [number, number] | null, on: boolean) => {
+      if (!at || !on) {
+        el.hidden = true;
+        return;
+      }
+      const p = this.scene.screenOfPoint(at[0], at[1]);
+      el.hidden = p.x < -1000;
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+    };
+    window.setTimeout(() => waterSound(4000), 3000);
+    await this.scene.playSurge(depth, r.state, r.cm, (t) => {
+      place(kMark, marks.khazans, t >= KHAZAN_MARKER[0] && t < KHAZAN_MARKER[1]);
+      place(fMark, marks.festa, t >= MARKER_AT);
+    });
+    if (this.screen !== "flood") return;
+    this.scene.surgeAfter(r.state);
+    if (r.state !== "dry") this.scene.setVenueWater(depth);
     this.surgeOver = true;
-    this.showSeeResult();
+    this.showSeeResult(() => place(fMark, marks.festa, true));
   }
 
   /**
    * Section 46.3 (owner): when the surge ends the camera stays on the water, with no card and no points: one "See
    * result" button. Only a tap opens the last card.
    */
-  private showSeeResult(): void {
+  private showSeeResult(keepMark: () => void): void {
     if (this.screen !== "flood") return;
     this.screen = "ended";
-    this.clearLayer();
     this.hud.hidden = true;
     this.maya.show(false);
-    this.layer.innerHTML = `<button type="button" class="fs-btn fs-btn-coral fs-see-result">${esc(T.SEE_RESULT)}</button>`;
+    // the marker stays over the Festa ground (following it as the player looks round) beside the button
+    this.layer.querySelector(".fs-mark-khazan")?.remove();
+    this.layer.insertAdjacentHTML("beforeend", `<button type="button" class="fs-btn fs-btn-coral fs-see-result">${esc(T.SEE_RESULT)}</button>`);
+    const follow = () => {
+      if (this.screen !== "ended") return;
+      keepMark();
+      requestAnimationFrame(follow);
+    };
+    follow();
     const b = this.layer.querySelector(".fs-see-result") as HTMLButtonElement;
     b.addEventListener("click", () => this.showLast());
     b.focus({ preventScroll: true });
@@ -885,6 +911,7 @@ export class FestaApp {
     } else if (!dry) {
       const depth = surgeDepth(this.day.board, day.cm);
       this.scene.setFlood(depth, 1);
+      this.scene.setPlazaWater(day.cm);
       this.scene.setCrowd(depth, true);
       this.scene.setVenueWater(depth);
     } else {
