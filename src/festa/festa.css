@@ -571,45 +571,92 @@ html.festa-page body {
 .festa .fs-box-safe b {
   color: var(--fs-jade);
 }
+/* Section 45.4: the build card in Panjim's "In this game" card look: cream, a dark teal head with the place name in
+   small capitals, a dashed rule, each option in a light teal frame with a dashed inner line */
 .festa .fs-build {
   position: absolute;
   left: 0;
   top: 0;
-  width: 408px;
+  width: 432px;
   max-width: calc(100% - 32px);
-  padding: 22px 18px 18px;
+  padding: 0 16px 16px;
   display: grid;
   gap: 10px;
+  background: #faf4e6;
+  color: #2b2a26;
+  overflow: hidden;
 }
-.festa .fs-option {
+.festa .fs-build-head {
+  position: relative;
+  margin: 0 -16px 8px;
+  padding: 12px 18px 13px;
+  background: #2f6f66;
+  color: #fff8e6;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  font-variant: small-caps;
+}
+.festa .fs-build-head::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -7px;
+  border-top: 1.5px dashed #2f6f66;
+  pointer-events: none;
+}
+.festa .fs-build .fs-option {
+  position: relative;
   display: flex;
-  gap: 14px;
-  align-items: center;
-  border: 3px solid var(--fs-jade);
-  background: var(--fs-jade-soft);
-  border-radius: 16px;
-  padding: 10px 14px;
+  gap: 12px;
+  align-items: flex-start;
+  border: 2px solid #8fc3b8;
+  background: #e5f2ee;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.festa .fs-build .fs-option::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed #8fc3b8;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.festa .fs-build .fs-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.festa .fs-build .fs-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.festa .fs-option-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
 }
 .festa .fs-option strong {
   display: block;
-  font-size: 21px;
+  font-size: 19px;
+  font-weight: 800;
   line-height: 1.15;
 }
-.festa .fs-option small {
-  color: var(--fs-ink-2);
-  font-size: 15px;
+.festa .fs-option-line {
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: #3d3b35;
 }
 /* Section 43.2: a bank's card offers two choices, each with its own preview and button */
 .festa .fs-choice {
   display: grid;
   gap: 6px;
 }
-.festa .fs-build-two {
-  gap: 12px;
-}
 .festa .fs-build-two .fs-choice + .fs-choice {
-  border-top: 2px dashed var(--fs-line);
-  padding-top: 12px;
+  border-top: 1.5px dashed #b9ae95;
+  padding-top: 10px;
 }
 .festa .fs-choose {
   font-weight: 600;
@@ -617,23 +664,53 @@ html.festa-page body {
 .festa .fs-option-wall .fs-icon {
   background: #a4462c;
 }
-.festa .fs-option-wall {
-  border-color: #c0603a;
-  background: #fbeae2;
-}
 .festa .fs-option-khazan .fs-icon {
   background: #a8860b;
-}
-.festa .fs-option-khazan {
-  border-color: #c9a227;
-  background: #fbf3d8;
 }
 .festa .fs-option-desilt .fs-icon {
   background: var(--fs-blue);
 }
-.festa .fs-option-desilt {
-  border-color: var(--fs-sky);
-  background: #e9f2fe;
+.festa .fs-build .fs-small {
+  color: #5a564b;
+}
+/* Section 45.4: the Hint, a small pill; a tap shows its text below */
+.festa .fs-hint {
+  justify-self: start;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #2f6f66;
+  background: #fff;
+  border: 1.5px solid #2f6f66;
+  border-radius: 999px;
+  padding: 3px 14px 3px 12px;
+  cursor: pointer;
+}
+.festa .fs-hint::before {
+  content: "+ ";
+}
+.festa .fs-hint[aria-expanded="true"] {
+  background: #2f6f66;
+  color: #fff8e6;
+}
+.festa .fs-hint[aria-expanded="true"]::before {
+  content: "\2212  ";
+}
+.festa .fs-hint-text {
+  display: grid;
+  gap: 6px;
+  background: #fff;
+  border-left: 3px solid #2f6f66;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.festa .fs-hint-text[hidden] {
+  display: none;
+}
+.festa .fs-hint-text p {
+  margin: 0;
 }
 .festa .fs-preview {
   color: var(--fs-jade);
@@ -1371,24 +1448,32 @@ html.festa-page body {
    the zoomed UI has the room of a 768 px window; fs-short is set by FestaApp.fitZoom */
 /* Section 44.8: the bank card (two choices, each with its two lines) fits a 768 px window */
 .festa.fs-short .fs-build-two {
-  gap: 8px;
-  padding: 14px 16px 14px;
+  gap: 7px;
+  padding: 0 14px 12px;
+}
+.festa.fs-short .fs-build-two .fs-build-head {
+  margin: 0 -14px 6px;
+  padding: 9px 16px 10px;
 }
 .festa.fs-short .fs-build-two .fs-choice + .fs-choice {
-  padding-top: 8px;
-}
-.festa.fs-short .fs-build-two .fs-option small {
-  display: none;
+  padding-top: 7px;
 }
 .festa.fs-short .fs-build-two .fs-option {
-  padding: 6px 12px;
+  padding: 8px 12px;
+}
+.festa.fs-short .fs-build-two .fs-option strong {
+  font-size: 17px;
+}
+.festa.fs-short .fs-build-two .fs-option-line {
+  font-size: 13.5px;
+  line-height: 1.3;
 }
 .festa.fs-short .fs-build-two .fs-preview {
   font-size: 15px;
 }
 .festa.fs-short .fs-build-two .fs-btn {
-  min-height: 44px;
-  padding: 8px 20px;
+  min-height: 42px;
+  padding: 7px 20px;
 }
 .festa.fs-short .fs-result-body {
   gap: 8px;
@@ -1466,4 +1551,9 @@ html.festa-page body {
 }
 .festa .fs-places .fs-label[hidden] {
   display: none;
+}
+/* Section 45.4: on the build card the "Mangroves already grow here." line sits flush with the options */
+.festa .fs-build .fs-already {
+  padding: 0 2px;
+  color: #2f6f66;
 }

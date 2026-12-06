@@ -16,7 +16,7 @@ describe("Section 44.8: does well, and its catch", () => {
   it("the four pairs, word for word", () => {
     expect([T.ACTION_COPY.desilt.good, T.ACTION_COPY.desilt.catch]).toEqual(["Works at once: a deeper creek carries water away.", "The silt comes back."]);
     expect([T.ACTION_COPY.mangrove.good, T.ACTION_COPY.mangrove.catch]).toEqual(["Slow the water and shelter crabs, fish and birds.", "Only where the bank is bare mud."]);
-    expect([T.ACTION_COPY.khazan.good, T.ACTION_COPY.khazan.catch]).toEqual(["Soaks up flood water.", "Far from the Festa, so each one helps less."]);
+    expect([T.ACTION_COPY.khazan.good, T.ACTION_COPY.khazan.catch]).toEqual(["Soaks up flood water.", "Only on open land by the creek."]);
     expect([T.ACTION_COPY.wall.good, T.ACTION_COPY.wall.catch]).toEqual(["The strongest, right behind it.", "Pushes water across and along the creek, and leaves less life on the bank."]);
   });
 

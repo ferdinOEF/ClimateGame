@@ -112,7 +112,7 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     rule: "In this game a khazan stores a set amount of water in each flood.",
     short: "On khazan land. The field stores flood water.",
     good: "Soaks up flood water.",
-    catch: "Far from the Festa, so each one helps less."
+    catch: "Only on open land by the creek."
   },
   desilt: {
     verb: "Desilt the creek",
@@ -126,6 +126,23 @@ export const ACTION_COPY: Record<ActionKind, ActionCopy> = {
     catch: "The silt comes back."
   }
 };
+/**
+ * Section 45.4 (owner's words): the build menu's one line per option, and the Hint behind a pill button (paragraphs
+ * split at "/"). Mangroves and khazans have no hint.
+ */
+export const BUILD_MENU: Record<ActionKind, { line: string; hint?: string }> = {
+  mangrove: { line: "Slows the rushing flood water and shelters crabs, fish and birds. Great option!" },
+  wall: {
+    line: "A wall might prevent flooding right behind the wall, but the water must go somewhere: across the creek and along the bank, where it will still flood. And nothing grows on a wall.",
+    hint: "A khazan down the creek soaks up the flood water instead and might be a better option. Or a mangrove!"
+  },
+  desilt: {
+    line: "A deeper creek has more space for the water to flow and move around, so the flood does less harm.",
+    hint: "Think of a cup that holds water. If the cup has mud, sand and stones in it and you pour water in, it overflows much sooner./Mud filling up a creek does the same thing, so rain and high tides spill into homes./Desilting scoops the mud out, so the creek can hold more water again."
+  },
+  khazan: { line: "A khazan is a field that stores the extra water that comes down the creek in a storm, heavy rain or a super high tide. It protects the creek around it from flooding." }
+};
+export const HINT = "Hint";
 /** The build card's preview line, from previewBuild. */
 /**
  * The build card's preview line. Section 43.8: when the build keeps no more homes dry on its own, it says how far it

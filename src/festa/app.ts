@@ -703,18 +703,35 @@ export class FestaApp {
           preview = T.previewLine(p.homes, p.festa, p.flood, kind, p.drop, p.dried, p.wetted);
           pushes = p.wetted > p.dried;
         }
-        return `<div class="fs-choice"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span><strong>${esc(c.verb)}</strong><small>${esc(c.sub)}</small></span></div>
-      ${this.prosCons(kind)}
+        // Section 45.4: Panjim's card look; the owner's one line, and a Hint behind a pill button
+        const m = T.BUILD_MENU[kind];
+        const hintId = `fs-hint-${kind}`;
+        const hint = m.hint
+          ? `<button type="button" class="fs-hint" aria-expanded="false" aria-controls="${hintId}">${esc(T.HINT)}</button><div class="fs-hint-text" id="${hintId}" hidden>${m.hint
+              .split("/")
+              .map((x) => `<p>${esc(x)}</p>`)
+              .join("")}</div>`
+          : "";
+        return `<div class="fs-choice fs-choice-${kind}"><div class="fs-option fs-option-${kind}"><span class="fs-icon">${ICON[kind]}</span><span class="fs-option-text"><strong>${esc(c.verb)}</strong><span class="fs-option-line">${esc(m.line)}</span></span></div>
+      ${hint}
       ${preview ? `<p class="fs-preview${pushes ? " fs-preview-push" : ""}">${esc(preview)}</p>` : ""}
-      <p class="fs-small">${esc(c.rule)}</p>
+      ${kind === "mangrove" ? `<p class="fs-small fs-rule">${esc(c.rule)}</p>` : ""}
       ${standing && kind === "wall" ? `<p class="fs-warn" role="note">${esc(T.CUT_WARNING)}</p>` : ""}
       <button type="button" class="fs-btn fs-btn-coral fs-wide fs-do" data-kind="${kind}">${esc(c.button)}</button></div>`;
       })
       .join("");
     const card = document.createElement("div");
     card.className = `fs-card fs-build${kinds.length > 1 ? " fs-build-two" : ""}`;
-    card.innerHTML = `<p class="fs-small fs-place">${esc(placeName(this.day.board, tile))}</p>${standing ? `<p class="fs-already">${esc(T.MANGROVES_HERE)}</p>` : ""}${kinds.length > 1 ? `<p class="fs-small fs-choose">${esc(T.CHOOSE)}</p>` : ""}${options}`;
+    card.innerHTML = `<p class="fs-build-head">${esc(placeName(this.day.board, tile))}</p>${standing ? `<p class="fs-already">${esc(T.MANGROVES_HERE)}</p>` : ""}${kinds.length > 1 ? `<p class="fs-small fs-choose">${esc(T.CHOOSE)}</p>` : ""}${options}`;
     card.querySelectorAll<HTMLButtonElement>(".fs-do").forEach((b) => b.addEventListener("click", () => this.build(buildOf(tile, b.dataset.kind as ActionKind))));
+    card.querySelectorAll<HTMLButtonElement>(".fs-hint").forEach((b) =>
+      b.addEventListener("click", () => {
+        const open = b.getAttribute("aria-expanded") !== "true";
+        b.setAttribute("aria-expanded", String(open));
+        (card.querySelector(`#${b.getAttribute("aria-controls")}`) as HTMLElement).hidden = !open;
+        this.placeCard(); // the card stays on screen as it grows
+      })
+    );
     this.ui.appendChild(card);
     this.card = card;
     this.placeCard();
