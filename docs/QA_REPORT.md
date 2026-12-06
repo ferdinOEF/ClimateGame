@@ -3673,3 +3673,97 @@ Left as they are:
 
 A real graphics card, the stall laptop, Safari and Firefox; the full browser check (not asked for); Part B (44.10
 birds, 44.11 creatures and boats), not started.
+
+## Section 45: points only, Panjim's last card, the open field, walls, glides, the show, floods you see, bridges, creek life (branch `section-42-festa`, not merged)
+
+Commits: 50cc088 45.1, e89b330 45.2, b2fda32 45.3, 5c265d6 45.4, dc7a2a3 45.5, 16c5785 45.6, b700656 45.7,
+640fa7f 45.8, bf76ed7 round 1 review fixes, 87ce215 45.9, 183d54f 45.10, 71aa518 45.11, a68ce01 45.12,
+83ef81a round 1 screenshots, 1ba117b round 2 review fixes, then the round 2 screenshots. Each step's commit message
+holds its own numbers.
+
+### The default gate (round 2, at 1ba117b)
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npm run test` | 131 files, 1138 passed, 6 skipped |
+| `npm run build` | clean; no tracked file changed by the build |
+| Panjim | Section 45 changes no file outside the Festa's own (`src/festa`, `src/core/festa`, `tools/festa`, `tests/festa`, `public/festa`, `docs/festa`, `docs/qa/section45`) except `docs/qa/section42/best_plan.*`; `api/_lib/server.mjs`, `docs/qa/section41-6/best_plan.json` and `tests/bestPlan.test.ts` unchanged and passing |
+| Panjim bots, 20 seeds | `npm run bots` on the branch and on master: identical tables |
+| Festa best plan | 1,390 points (1,350 before 45.5), no home lost, the Festa dry, nature 127% (`docs/qa/section45/bestplan_45_5.txt`) |
+| Pipeline | `tools/festa/pipeline/03_scene_data.py` re-run: `public/festa` byte identical |
+| Reviewer subagent, round 1 | no BLOCKER or MAJOR; MINORs fixed in bf76ed7 |
+| Reviewer subagent, round 2 | no BLOCKER; 2 MAJOR (below); MINORs and NITs below |
+| Console errors | zero in every completed preview run (list below) |
+
+### Round 1 (after 45.8, branch preview, real clicks, 1366x768 and 1920x1080)
+
+`tools/festa/qa/qa45a.mjs` and `last45.mjs`: build cards (a bank, a creek tile with its Hint open, the open field), joined
+walls, three khazans on the open field, the Festa show, a result card's points row, the last card won and lost with
+the board box and feedback. Six runs, zero console errors. Preview load 19.3 s and 23.6 s. Screenshots `qa1_*`,
+`last_qa1_*`, `last_answered_qa1_*`, `board_qa1_*`, `result_*_qa1_*`.
+
+### Round 2 (after 45.12 and its review fixes, branch preview, real clicks)
+
+`/tmp` runner over `qa45a`, `last45` (won with RESULT=1, lost), `glide45`, `bridges45`, `creatures45` and `flood45`
+(the creek front, the khazans filling, the high tide, a losing day with damaged homes), at 1366x768 and 1920x1080.
+
+| Run | 1366x768 | 1920x1080 |
+|---|---|---|
+| qa45a (build cards, Hint, open field, walls, show, points row) | 0 errors | first run: a Playwright click timeout after "Build here" (waiting for navigation, no console error); re-run: see below |
+| last card won (with both result cards) | 0 errors; no scroll, 81 px spare | 0 errors |
+| last card lost | 0 errors | 0 errors; no scroll, 92 px spare; the board list scrolls to the player's row (290 of 290) |
+| glide frames, click during a glide | 0 errors | 0 errors; the click during a glide opened tile 744's card and stopped the camera |
+| bridges (main screen, game, each bridge) | 0 errors | 0 errors; lengths 51, 41, 44, 41, 52 m |
+| creatures | 0 errors; moving 7 to 10 | 0 errors; moving 7 to 10 |
+| flood: creek front, khazans, high tide | 0 errors | 0 errors |
+| flood: losing day, damaged homes | 0 errors | first run stopped by the 2 hour limit of the whole runner; re-run: see below |
+
+Looked at: the foam front running down from the mouth with the water rising behind it; water pouring over the bunds of
+three open field khazans as they fill; on a losing day the crowd running with arms up, the lights flickering, then an
+empty dark plaza with sagging awnings; flooded homes with stains, hanging shutters, floating debris and the red
+outline; New Patto Bridge at the mouth and Gyan Setu (pylon, stays, colourful deck) with their labels, which keep
+clear of the other names; crocodiles on the mud and swimming; birds, fish, crabs and mudskippers. Screenshots in
+`docs/qa/section45/` (`qa2_*`, `*_qa2_*`, `bridge_*`, `bridges_*`, `glide_*_19*`/`_13*`, `flood_qa2_*`,
+`creatures_qa2_*`).
+
+### Frame times, triangles and load (SwiftShader, production build, 1920x1080, game view; `tools/festa/qa/perf.mjs`)
+
+| | Before 45.1 | After 45.8 | After 45.12 |
+|---|---|---|---|
+| Full: triangles | 4,349,293 | 4,333,167 | 4,347,761 |
+| Full: draw calls | 79 | 84 | 91 |
+| Full: frame interval, `render` call | 2,530 ms, 2.07 ms | 2,414 ms, 1.57 ms | 2,470 ms, 2.13 ms |
+| Full: load | 17.3 s | 22.0 s | 22.5 s |
+| Lite: triangles | 2,748,789 | 2,742,031 | 2,750,267 |
+| Lite: frame interval, `render` call | 1,044 ms, 1.26 ms | 961 ms, 1.50 ms | 974 ms, 1.62 ms |
+| Lite: load | 9.6 s | 10.6 s | 11.2 s |
+
+Software GL: only the differences mean anything. Every new crowd, creature and effect is instanced; the board draws
+every frame only while the game, a flood or the Festa show is on screen (30 a second at most in lite), and still screens
+keep the dirty flag (round 2 fix: the creatures no longer keep the main, start, last and board screens drawing).
+
+### Review, round 2: findings and what was done
+
+- MAJOR, fixed: bird pose meshes were sized for the resident birds only, while leaving birds stay on screen for 3.2 s;
+  an overflow would have been a WebGL error. Now three times the room, and writes clamped to capacity.
+- MAJOR, kept and reported: the "New Patto Bridge" label while sources disagree about which crossing opened in 2017
+  (`docs/festa/facts_pending.md`). The OSM map names the bridge at the mouth "New Patto Bridge"; Herald Goa and L&T call
+  the 2017 two lane bridge the Mala to Patto crossing. No date is on screen. For the owner to confirm.
+- MINOR, fixed: birds kept a far "next move" after a flood; crocodiles jumped when a flood ended (they now climb out from
+  where they lay); khazans the water never reached filled anyway, and the pour showed when not filling; the awnings
+  taut again did not restore the built matrix; debris on dry ground on a dry last card; the creatures made every screen
+  redraw each frame.
+- MINOR, kept: khazans start each flood low and are full again after it (this game's picture of a sluice let open);
+  the flood's colour buffer is written each frame while it rises.
+- NIT, fixed: label order (Patto, Fontainhas and the Festa first, then the bridges, the creek and the khazans); the
+  pipeline comment and a clear error when no channel is found; a no op `scale(1,1,1)`.
+- NIT, kept: bridge ends sit a little above low ground (deck top at least 1.4 m); a few small per frame allocations;
+  a crocodile may bask on a built tile.
+
+### Could not be run
+
+- The pages behind the bridge sources (goa.gov.in, gsidcltd.com, macalloy.com) and Overpass: blocked from the build
+  machine; the details come from search engine extracts.
+- Real GPU frame times: software GL only.
+- A deployment's own URL (blocked from here); the runs used the branch alias, which serves the latest READY build.

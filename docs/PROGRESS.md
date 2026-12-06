@@ -1,3 +1,19 @@
+## Section 45 — points only, Panjim's last card, the open field, walls, glides, the show, floods you see, bridges, creek life — NOT MERGED (branch `section-42-festa`)
+
+On `section-42-festa`. QA in docs/QA_REPORT.md ("Section 45", rounds 1 and 2); sources in docs/festa/facts_pending.md.
+- 45.1 No stars on screen; points from each flood and so far (the server still writes the stars column). 45.2 The last
+  card modelled on Panjim's: the board box and the feedback. 45.3 Cleaner result cards. 45.4 Panjim's card look on
+  the build card, with a Hint on wall and desilt.
+- 45.5 The open field by the creek bend (9 tiles) is khazan land in this game: 68 playable tiles; the best plan
+  1,390 points (was 1,350), no home lost, Festa dry, nature 127%.
+- 45.6 Walls twice as high, joined. 45.7 A camera that glides (1.4 s; a click during a glide ends it at once and is
+  picked). 45.8 The stage, dancers, three lights and a gold stilt walker.
+- 45.9 The flood you see (foam front, rising water, khazans filling, water up the walls). 45.10 Flood damage (stains,
+  shutters, debris; the crowd runs, the lights flicker out, the awnings sag). 45.11 Five bridges; "New Patto Bridge"
+  and "Gyan Setu" labelled (sources pending the owner, see facts_pending). 45.12 Egrets, kingfishers, fish, crabs,
+  mudskippers and three crocodiles, all instanced; no words on screen.
+- Panjim untouched; bots over 20 seeds identical to master.
+
 ## Section 44 — a small board, what each defense does well and costs, life on the creek — NOT MERGED (branch `section-42-festa`)
 
 On `section-42-festa`. QA in docs/QA_REPORT.md ("Section 44"); facts awaiting sources in docs/festa/facts_pending.md.
