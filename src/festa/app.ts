@@ -1003,8 +1003,10 @@ export class FestaApp {
     else if (p.tagged) box.innerHTML = note(T.RANK.testHead, T.RANK.test);
     else if (!this.name) box.innerHTML = note(T.RANK.noNameHead, T.rankNoName(T.ordinal(p.rank)));
     else {
-      const name = this.name;
-      const own = (r: FestaRow) => r.name === name && r.rank === p.rank && r.points === p.points;
+      // Review: the board's own spelling of the name where it sent one (a kept day keeps the stored name)
+      const name = p.name ?? this.name;
+      const same = (a: string) => a.trim().toLowerCase() === name.trim().toLowerCase();
+      const own = (r: FestaRow) => same(r.name) && r.rank === p.rank && r.points === p.points;
       // 1st place down to the player: the top 10 and the rows around the player, each once, the player's own row last
       const seen = new Set<string>();
       const listed = [...p.top, ...p.around]
@@ -1014,9 +1016,9 @@ export class FestaApp {
       const tenth = p.top.length >= 10 ? p.top[9].points : null;
       const head = p.rank <= 10 || tenth === null ? T.rankHead(T.ordinal(p.rank)) : T.rankShort(tenth - p.points);
       const nearest = listed[listed.length - 1];
-      const gap = p.kept ? T.rankKept(p.points) : nearest ? T.rankBehind(nearest.points - p.points, T.ordinal(nearest.rank)) : T.RANK.top;
+      const gap = p.kept ? T.rankKept(p.points) : nearest ? T.rankBehind(Math.max(0, nearest.points - p.points), T.ordinal(nearest.rank)) : T.RANK.top;
       const row = (r: FestaRow, me = false) =>
-        `<li class="${me ? "fs-me" : ""}"${me ? ' aria-current="true"' : ""}><span class="fs-rank-place">${r.rank}</span><span class="fs-rank-name">${esc(r.name)}</span><b>${fmt(r.points)}</b></li>`;
+        `<li class="${me ? "fs-me" : ""}"${me ? ' aria-current="true"' : ""}><span class="fs-rank-place">${Number(r.rank)}</span><span class="fs-rank-name">${esc(r.name)}</span><b>${fmt(r.points)}</b></li>`;
       box.innerHTML = `${note(head, gap)}<ol class="fs-rank-rows" tabindex="0" aria-label="${esc(T.RANK.listLabel)}">${listed.map((r) => row(r)).join("")}${row({ rank: p.rank, name, points: p.points, stars: 0 }, true)}</ol>${listed.length + 1 > 3 ? `<p class="fs-rank-hint">${esc(T.RANK.scrollHint)}</p>` : ""}`;
       const list = box.querySelector<HTMLElement>(".fs-rank-rows");
       if (list) list.scrollTop = list.scrollHeight;
@@ -1026,7 +1028,7 @@ export class FestaApp {
   /** Section 45.2: the feedback, as Panjim's last card's right column. */
   private feedbackHtml(): string {
     const a = this.answers;
-    if (this.feedbackSent) return `<h3 class="fs-fb-title">${esc(T.FEEDBACK_TITLE)}</h3><p class="fs-fb-thanks">${esc(T.THANKS)}</p>`;
+    if (this.feedbackSent) return `<h3 class="fs-fb-title">${esc(T.FEEDBACK_TITLE)}</h3><p class="fs-fb-thanks" role="status" tabindex="-1">${esc(T.THANKS)}</p>`;
     const stars = (key: string, value: number | undefined) =>
       [1, 2, 3, 4, 5].map((n) => `<button type="button" class="fs-fb-star${value !== undefined && n <= value ? " fs-on" : ""}" data-key="${key}" data-value="${n}" aria-label="${esc(T.rateLabel(n))}" aria-pressed="${value === n}">★</button>`).join("");
     const questions = T.QUESTIONS.map((q, i) => {
@@ -1077,6 +1079,8 @@ export class FestaApp {
       // everything is optional: an empty form is a submission too
       this.sendFeedback(true);
       form.innerHTML = this.feedbackHtml();
+      // Review: focus stays on the card (the button it was on is gone) and the thanks is announced
+      form.querySelector<HTMLElement>(".fs-fb-thanks")?.focus({ preventScroll: true });
     });
   }
 

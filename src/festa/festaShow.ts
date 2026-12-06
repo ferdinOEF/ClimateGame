@@ -36,6 +36,8 @@ export class FestaShow {
   private readonly beams: THREE.InstancedMesh;
   private readonly spotColours: THREE.Color[];
   private readonly spotBase: number[];
+  private readonly stageBase: number;
+  private readonly hsl = { h: 0, s: 0, l: 0 };
   private readonly bulbPhase: Float32Array;
   private readonly walker: THREE.Group;
   private readonly legs: [THREE.Object3D, THREE.Object3D];
@@ -49,6 +51,7 @@ export class FestaShow {
     o.spots.forEach((s, k) => (s.visible = !o.lite || k === 1));
     this.spotColours = o.spots.map((s) => s.color.clone());
     this.spotBase = o.spots.map((s) => s.intensity);
+    this.stageBase = o.stageLight.intensity;
     // the beams: open cones, narrow at the rig, soft and additive
     const cone = new THREE.CylinderGeometry(0.25, 4.2, 1, 18, 1, true).translate(0, -0.5, 0);
     const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: false });
@@ -79,7 +82,8 @@ export class FestaShow {
     this.beams.visible = on;
     this.walker.visible = on;
     this.o.spots.forEach((s, k) => (s.intensity = on ? this.spotBase[k] : 0));
-    this.o.stageLight.visible = on;
+    // Review: dimmed, not hidden, so the count of lights (and every lit material's shader) never changes mid flood
+    this.o.stageLight.intensity = on ? this.stageBase : 0;
     const b = this.o.bulbs;
     for (let i = 0; i < b.count; i++) b.setColorAt(i, on ? BULB_ON : BULB_OFF);
     if (b.instanceColor) b.instanceColor.needsUpdate = true;
@@ -102,7 +106,7 @@ export class FestaShow {
       const a = t * 0.45 * slow + k * 2.1;
       spot.target.position.set(centre.x + Math.sin(a) * 15 + (k - 1) * 4, centre.y, centre.z + Math.cos(a * 0.8 + k) * 11);
       spot.target.updateMatrixWorld();
-      const hsl = { h: 0, s: 0, l: 0 };
+      const hsl = this.hsl;
       this.spotColours[k].getHSL(hsl);
       spot.color.setHSL((hsl.h + t * 0.03 * slow) % 1, Math.max(0.8, hsl.s), 0.55);
       const from = v.copy(spot.position);

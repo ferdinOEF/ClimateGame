@@ -22,6 +22,8 @@ export interface FestaPlace {
   boardOffline?: boolean;
   /** The tag the server recorded the day under (Section 43.5); the four questions go with the same tag. */
   tag?: string;
+  /** The name as the board stores it (for a kept day, the stored row's). */
+  name?: string;
 }
 
 const TIMEOUT_MS = 15000;

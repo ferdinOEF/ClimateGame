@@ -35,6 +35,8 @@ let p = await tileOnScreen(page, tiles[4]);
 await page.mouse.click(p.x, p.y);
 await page.waitForSelector(".fs-build .fs-do");
 await page.click('.fs-build .fs-do[data-kind="mangrove"]');
+// Section 45.7: the camera pans to each build; wait for the glide to end before aiming the next click
+await settle(page, 200);
 const t0 = Date.now();
 p = await tileOnScreen(page, tiles[12]);
 await page.mouse.click(p.x, p.y);
@@ -43,7 +45,8 @@ out.nextCardMs = Date.now() - t0;
 await page.keyboard.press("Escape");
 await settle(page, 300);
 const after = await cam();
-out.stillAfterBuild = JSON.stringify(before.pos) === JSON.stringify(after.pos) && JSON.stringify(before.target) === JSON.stringify(after.target);
+// Section 45.7 (owner decision): the camera now pans to each build (it used to stay still); kept for the record
+out.pannedAfterBuild = JSON.stringify(before.target) !== JSON.stringify(after.target);
 out.game = after;
 const cx = size.width / 2;
 const cy = size.height / 2;
