@@ -1,0 +1,105 @@
+{
+ "numbers": {
+  "SURGE_CM": 98,
+  "KHAZAN_CM": 15,
+  "MANGROVE_CM": 11,
+  "DESILT_FULL_CM": 6,
+  "DESILT_FULL_COUNT": 2,
+  "DESILT_LATER_CM": 3,
+  "FRONT_WALLS_CM": 45,
+  "CUT_CM": 11,
+  "PARTLY_UP_TO_CM": 10
+ },
+ "aims": {
+  "winPossible": true,
+  "needTwoKhazans": false,
+  "fiveMangrovesTwoKhazans": true,
+  "cutWallsNeedFive": false,
+  "cutWallsNeedFiveCounts": false,
+  "manyClose": true,
+  "dry": 84,
+  "close": 86
+ },
+ "fixes": {
+  "needTwoKhazans": [
+   {
+    "name": "SURGE_CM",
+    "value": 116,
+    "delta": 18,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "MANGROVE_CM",
+    "value": 8,
+    "delta": -3,
+    "breaks": [],
+    "keepsAll": true
+   }
+  ],
+  "cutWallsNeedFive": [
+   {
+    "name": "FRONT_WALLS_CM",
+    "value": 15,
+    "delta": -30,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "CUT_CM",
+    "value": 41,
+    "delta": 30,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "SURGE_CM",
+    "value": 128,
+    "delta": 30,
+    "breaks": [
+     "fiveMangrovesTwoKhazans",
+     "manyClose"
+    ],
+    "keepsAll": false
+   }
+  ],
+  "cutWallsNeedFiveCounts": [
+   {
+    "name": "SURGE_CM",
+    "value": 106,
+    "delta": 8,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "KHAZAN_CM",
+    "value": 13,
+    "delta": -2,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "FRONT_WALLS_CM",
+    "value": 37,
+    "delta": -8,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "MANGROVE_CM",
+    "value": 8,
+    "delta": -3,
+    "breaks": [],
+    "keepsAll": true
+   },
+   {
+    "name": "CUT_CM",
+    "value": 14,
+    "delta": 3,
+    "breaks": [],
+    "keepsAll": true
+   }
+  ]
+ },
+ "allAimsAt": []
+}

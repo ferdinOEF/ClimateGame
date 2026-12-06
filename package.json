@@ -38,7 +38,8 @@
     "bestplan:festa": "tsx tools/festa/bestPlan.ts random=200",
     "db:migrate": "tsx tools/dbMigrate.ts",
     "export:feedback": "tsx tools/exportFeedback.ts",
-    "tag": "tsx tools/tag.ts"
+    "tag": "tsx tools/tag.ts",
+    "balance:festa": "tsx tools/festa/balance46.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.47.0",
