@@ -279,9 +279,10 @@ export class CreekCreatures {
     };
     for (const kind of ["egret", "kingfisher"] as Kind[]) {
       const g = birdGeometries(kind);
-      make(`${kind}Stand`, g.stand, this.maxBirds);
-      make(`${kind}Up`, g.up, this.maxBirds);
-      make(`${kind}Down`, g.down, this.maxBirds);
+      // room for the birds that are leaving too (they stay on screen while they fly off)
+      make(`${kind}Stand`, g.stand, this.maxBirds * 3);
+      make(`${kind}Up`, g.up, this.maxBirds * 3);
+      make(`${kind}Down`, g.down, this.maxBirds * 3);
     }
     const fishN = o.lite ? 1 : 2;
     make("fish", leapingFishGeometry(), fishN);
@@ -293,7 +294,7 @@ export class CreekCreatures {
     this.jumps = Array.from({ length: fishN }, () => null);
     const crabs = o.lite ? 1 : 2;
     const muds = 1;
-    make("crab", ghostCrabGeometry().scale(1, 1, 1), crabs);
+    make("crab", ghostCrabGeometry(), crabs);
     make("mud", mudskipperGeometry(), muds);
     const crocN = o.lite ? 2 : 3;
     make("croc", crocGeometry(), crocN);
@@ -392,9 +393,21 @@ export class CreekCreatures {
 
   /** A flood on screen (the animals keep clear, the birds settle) or gone. */
   setFlood(on: boolean): void {
+    const was = this.flooded;
     this.flooded = on;
-    if (!on) return;
     const now = performance.now();
+    if (!on) {
+      if (!was) return;
+      // the water gone: the birds take up their day again, the crocodiles climb out from where they lay
+      for (const b of this.birds) b.next = now + 4000 + this.rnd() * 8000;
+      for (const c of this.crocs) {
+        c.water = [c.x, c.z];
+        c.state = "climb";
+        c.t0 = now;
+        c.t1 = now + 6000;
+      }
+      return;
+    }
     for (const b of this.birds) {
       if (b.state === "fly") {
         b.state = "perch";
@@ -545,7 +558,7 @@ export class CreekCreatures {
       const peck = !at.flying && b.kind === "egret" ? Math.max(0, Math.sin(now / 900 + b.ph)) ** 8 * 0.5 : 0;
       q.setFromEuler(e.set(peck, at.yaw, 0, "YXZ"));
       m.compose(p.set(at.x, at.y, at.z), q, s.setScalar(BIRD_SCALE[b.kind]));
-      mesh[name].setMatrixAt(counts[name]++, m);
+      if (counts[name] < mesh[name].instanceMatrix.count) mesh[name].setMatrixAt(counts[name]++, m);
     }
     for (const k of Object.keys(counts)) {
       mesh[k].count = counts[k];

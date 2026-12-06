@@ -134,7 +134,15 @@ export class FestaApp {
   private readonly hud: HTMLElement;
   private readonly bunting: HTMLElement;
   private readonly maya: FestaMaya;
-  private screen: Screen = "loading";
+  private screenNow: Screen = "loading";
+  private get screen(): Screen {
+    return this.screenNow;
+  }
+  /** Section 45.12: the creek's creatures move (and the board draws every frame) only while the game is played. */
+  private set screen(v: Screen) {
+    this.screenNow = v;
+    this.scene?.setLife(v === "play" || v === "tutorial" || v === "flood" || v === "drain" || v === "result");
+  }
   private plan: number[] = [];
   private name: string | null = null;
   private runId = newRunId();
@@ -605,10 +613,11 @@ export class FestaApp {
       const festSide = side({ x: cx, z: cz });
       const L = T.MAP_LABELS;
       this.placeSpots = [
-        ...this.bridgeLabels().map((l) => ({ text: l.text, tone: "grey", pts: [{ x: l.x, z: l.z }] })),
+        // the core names first (they win a clash), then the bridges, the creek and the khazans
         { text: L.patto, tone: "blue", pts: homes.filter((p) => side(p) === festSide && p.z < cz) },
         { text: L.fontainhas, tone: "rust", pts: homes.filter((p) => side(p) !== festSide) },
         { text: L.festa, tone: "pink", pts: [{ x: cx, z: cz - 30 }] },
+        ...this.bridgeLabels().map((l) => ({ text: l.text, tone: "grey", pts: [{ x: l.x, z: l.z }] })),
         { text: L.creek, tone: "blue", pts: sc.creek.map(([x, z]) => ({ x, z })) },
         { text: L.khazan, tone: "olive", pts: b.tiles.filter((t) => t.type === "khazan" && t.playable).map((t) => ({ x: t.x, z: t.z })) }
       ];

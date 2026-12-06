@@ -476,7 +476,8 @@ print("banks with standing mangroves", len(mangrove_standing))
 
 # ---------------------------------------------------------------- Section 45.11: the creek's bridges
 # Five crossings read off the OSM crop (osm_patto_crop.png, N 15.503 S 15.487 W 73.825 E 73.842): each an axis between
-# two OSM pixels. Its ends are carried out along that axis to dry ground (1.3 m and up) and 3 m on. kind: road (lanes
+# two OSM pixels. It is snapped to the board's channel nearest the OSM middle along that axis, and its ends carried out to where the
+# ground is 0.2 m and up, and 3 m on (its deck top at least 1.4 m). kind: road (lanes
 # given), lane (a narrow street), foot (a footbridge), cable (a cable stayed footbridge on one pylon). name only where
 # sourced (docs/festa/facts_pending.md); colourful only where sourced.
 BRIDGES = [
@@ -514,7 +515,10 @@ for br in BRIDGES:
     # the board's creek can lie a few tens of metres off the OSM drawing: along the OSM axis, the channel (ground below
     # -0.5 m) nearest the OSM middle; the deck spans it out to where the ground is 0.2 m and up, and 3 m on
     at = lambda t: h_m(mx + ux * t, mz + uz * t)
-    seed = min((t * 0.5 for t in range(-160, 161) if at(t * 0.5) < -0.5), key=abs)
+    wet = [t * 0.5 for t in range(-160, 161) if at(t * 0.5) < -0.5]
+    if not wet:
+        raise SystemExit("bridge %s: no channel on the board within 80 m of its OSM middle" % (br["name"] or br["kind"]))
+    seed = min(wet, key=abs)
     lo = seed
     while lo > seed - 120 and at(lo) < 0.2:
         lo -= 0.5

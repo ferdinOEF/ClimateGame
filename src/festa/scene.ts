@@ -175,7 +175,7 @@ export class FestaScene {
         if (this.pourTex) this.pourTex.offset.y = (now / 1000) * 1.6;
       }
       // Section 45.12: the creatures move whenever the board is on screen
-      const live = (this.show?.isOn ?? false) || this.floodMesh !== null || this.creatures.active;
+      const live = (this.show?.isOn ?? false) || this.floodMesh !== null || (this.life && this.creatures.active);
       if (live) {
         if (this.lite && now - this.lastDraw < 32) return;
         this.creatures.tick(now);
@@ -202,6 +202,14 @@ export class FestaScene {
   }
 
   private floodDepth: Float32Array | null = null;
+  private life = false;
+
+  /** Section 45.12: the creatures move only on the screens where the game is played; elsewhere the board stands still. */
+  setLife(on: boolean): void {
+    if (on === this.life) return;
+    this.life = on;
+    this.dirty = true;
+  }
 
   /** Ground height at a point, metres (before the exaggeration). */
   hAt(x: number, z: number): number {
@@ -1098,7 +1106,14 @@ export class FestaScene {
     const back = new THREE.Matrix4().makeTranslation(0, -2.55, 1.3);
     const r = new THREE.Matrix4();
     const e = new THREE.Euler();
+    const q = new THREE.Quaternion();
+    const one = new THREE.Vector3(1, 1, 1);
     this.awningStalls.forEach((s, i) => {
+      if (t === 0) {
+        // taut: exactly as the stall was built
+        mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s[0], this.awningY, s[1]), q.setFromEuler(e.set(-0.12, -s[2], 0)), one));
+        return;
+      }
       const roll = (Math.sin(s[0] * 5.1 + s[1]) > 0 ? 1 : -1) * 0.16 * t;
       m.makeRotationY(-s[2]).setPosition(s[0], this.awningY - 0.35 * t, s[1]);
       m.multiply(pivot).multiply(r.makeRotationFromEuler(e.set(-0.12 - 0.5 * t, 0, roll))).multiply(back);
@@ -1242,8 +1257,9 @@ export class FestaScene {
     ring.instanceMatrix.needsUpdate = true;
     group.add(ring);
     // Section 45.10: debris floats on the water round each flooded home (planks and boxes), at the water's height
-    const N = this.lite ? 3 : 5;
-    const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), homes.length * N);
+    const N = this.floodDepth ? (this.lite ? 3 : 5) : 0;
+    const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), Math.max(1, homes.length * N));
+    debris.count = homes.length * N; // none on dry ground (a last card with no flood shown)
     const DEBRIS = ["#7a5a3a", "#5e4630", "#9a8a6a", "#3f5f7a", "#b04a3a"];
     const col = new THREE.Color();
     const e = new THREE.Euler();
@@ -2451,7 +2467,7 @@ export class FestaScene {
           const k = vertexAt(x, z);
           if (wet[k] && Math.hypot(x - gx, z - gz) <= R) a = Math.min(a, arrive[k]);
         }
-      return { kf, at: Number.isFinite(a) ? a : 0.4 };
+      return { kf, at: a }; // Infinity: the water never reaches this gate, the field stays as it is
     });
     const foamCol = new THREE.Color("#f4fbfd");
     const level = (r: number) => {
@@ -2508,10 +2524,11 @@ export class FestaScene {
       // the drain: a khazan keeps what it stored)
       for (const g of gates) {
         const f = Math.max(g.kf.fill, Math.min(1, Math.max(0, (front - g.at) / 0.45)));
+        const rising = f > g.kf.fill;
         g.kf.fill = f;
         g.kf.pond.position.y = 0.3 + 0.9 * f;
         (g.kf.pond.material as THREE.MeshPhysicalMaterial).color.lerpColors(KHAZAN_EMPTY, KHAZAN_FULL, Math.min(1, f * 1.6));
-        g.kf.pours.forEach((p) => (p.visible = f > 0 && f < 1));
+        g.kf.pours.forEach((p) => (p.visible = rising || (r < 1 && f > 0 && f < 1)));
       }
       this.dirty = true;
     };
