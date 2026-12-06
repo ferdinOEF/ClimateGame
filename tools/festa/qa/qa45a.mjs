@@ -19,7 +19,7 @@ const card = async (tile, name, click) => {
   await page.mouse.click(p.x, p.y);
   await page.waitForSelector(".fs-build .fs-do");
   if (click) {
-    await page.click(click);
+    await page.click(click, { noWaitAfter: true });
     await settle(page, 400);
   }
   const r = await page.evaluate(() => {
@@ -51,7 +51,7 @@ await waitResult(page);
 await settle(page, 1500);
 out.result = await page.evaluate(() => document.querySelector(".fs-points-row")?.textContent);
 await page.screenshot({ path: `${OUT}/qa1_result_points_${tag}.png` });
-await page.click(".fs-go");
+await page.click(".fs-go", { noWaitAfter: true });
 await page.waitForSelector(".fs-hud:not([hidden])", { timeout: 60000 });
 await settle(page, 2500);
 await lookAt(page, 743, 90);

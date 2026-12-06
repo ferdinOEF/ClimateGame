@@ -82,7 +82,7 @@ export async function build(page, code, { look = true } = {}) {
   await settle(page, 150);
   await page.mouse.click(p.x, p.y);
   await page.waitForSelector(`.fs-build .fs-do[data-kind="${kind}"]`, { timeout: 40000 });
-  await page.click(`.fs-build .fs-do[data-kind="${kind}"]`);
+  await page.click(`.fs-build .fs-do[data-kind="${kind}"]`, { noWaitAfter: true }); // software GL at 1920 can starve the page: the click lands, the navigation wait hangs
   await settle(page, 700);
 }
 
