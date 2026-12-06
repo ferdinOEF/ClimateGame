@@ -377,8 +377,18 @@ export class FestaApp {
       { text: L.marsh, x: ofType("mangrove").x, z: ofType("mangrove").z, tone: "jade" },
       { text: L.fontainhas, ...fontainhas, tone: "rust" },
       { text: L.festa, x: cx, z: cz - 30, tone: "pink" },
-      { text: L.creek, x: creekMid[0], z: creekMid[1], tone: "blue" }
+      // Section 45.11: the creek's name a little up the creek, clear of Gyan Setu's
+      { text: L.creek, x: sc.creek[Math.floor(sc.creek.length * 0.4)][0], z: sc.creek[Math.floor(sc.creek.length * 0.4)][1], tone: "blue" },
+      ...this.bridgeLabels().map((l) => ({ ...l, tone: "grey" }))
     ].filter((l) => Number.isFinite(l.x) && Number.isFinite(l.z));
+  }
+
+  /** Section 45.11: the named bridges' labels, each at its deck's middle. */
+  private bridgeLabels(): { text: string; x: number; z: number }[] {
+    const L = T.MAP_LABELS;
+    const names: Record<string, string> = { "New Patto Bridge": L.newPatto, "Gyan Setu": L.gyanSetu };
+    const bridges = (this.day.board.scene as unknown as { bridges?: { name: string | null; a: number[]; b: number[] }[] }).bridges ?? [];
+    return bridges.filter((br) => br.name && names[br.name]).map((br) => ({ text: names[br.name!], x: (br.a[0] + br.b[0]) / 2, z: (br.a[1] + br.b[1]) / 2 }));
   }
 
   private placeLabels(): void {
@@ -595,6 +605,7 @@ export class FestaApp {
       const festSide = side({ x: cx, z: cz });
       const L = T.MAP_LABELS;
       this.placeSpots = [
+        ...this.bridgeLabels().map((l) => ({ text: l.text, tone: "grey", pts: [{ x: l.x, z: l.z }] })),
         { text: L.patto, tone: "blue", pts: homes.filter((p) => side(p) === festSide && p.z < cz) },
         { text: L.fontainhas, tone: "rust", pts: homes.filter((p) => side(p) !== festSide) },
         { text: L.festa, tone: "pink", pts: [{ x: cx, z: cz - 30 }] },
@@ -630,6 +641,8 @@ export class FestaApp {
       const my = seen.reduce((s, p) => s + p.y, 0) / seen.length;
       const p = seen.reduce((best, q) => (Math.hypot(q.x - mx, q.y - my) < Math.hypot(best.x - mx, best.y - my) ? q : best));
       l.style.transform = `translate(${Math.round(p.x / this.zoom)}px, ${Math.round(p.y / this.zoom)}px) translate(-50%, -50%)`;
+      // Section 45.11: the next names keep clear of this one
+      blocks.push(new DOMRect(r.left + p.x - hw - 6, r.top + p.y - hh - 4, hw * 2 + 12, hh * 2 + 8));
     });
   }
 

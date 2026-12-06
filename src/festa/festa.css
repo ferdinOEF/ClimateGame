@@ -282,6 +282,10 @@ html.festa-page body {
 .festa .fs-label-pink {
   color: var(--fs-pink);
 }
+/* Section 45.11: the named bridges */
+.festa .fs-label-grey {
+  color: #4a4f57;
+}
 .festa .fs-title-card {
   position: absolute;
   right: 40px;

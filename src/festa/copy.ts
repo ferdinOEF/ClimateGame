@@ -21,7 +21,10 @@ export const MAP_LABELS = {
   marsh: "Mangrove marsh",
   fontainhas: "Fontainhas",
   festa: "Festa do Povo",
-  creek: "Ourem creek"
+  creek: "Ourem creek",
+  // Section 45.11: the two named bridges (sources in docs/festa/facts_pending.md)
+  newPatto: "New Patto Bridge",
+  gyanSetu: "Gyan Setu"
 } as const;
 
 // (2) the start card

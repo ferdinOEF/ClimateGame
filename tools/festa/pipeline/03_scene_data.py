@@ -474,7 +474,60 @@ for ti, (xc, zc, t) in enumerate(tiles):
         mangrove_standing.append(ti)
 print("banks with standing mangroves", len(mangrove_standing))
 
+# ---------------------------------------------------------------- Section 45.11: the creek's bridges
+# Five crossings read off the OSM crop (osm_patto_crop.png, N 15.503 S 15.487 W 73.825 E 73.842): each an axis between
+# two OSM pixels. Its ends are carried out along that axis to dry ground (1.3 m and up) and 3 m on. kind: road (lanes
+# given), lane (a narrow street), foot (a footbridge), cable (a cable stayed footbridge on one pylon). name only where
+# sourced (docs/festa/facts_pending.md); colourful only where sourced.
+BRIDGES = [
+    # New Patto Bridge at the creek mouth, two lanes (the OSM map names it there)
+    {"name": "New Patto Bridge", "kind": "road", "lanes": 2, "w": 11.0, "a": (602, 286), "b": (662, 318)},
+    # near Fontainhas
+    {"name": None, "kind": "lane", "lanes": 1, "w": 6.0, "a": (502, 412), "b": (542, 427)},
+    # a narrow footbridge over the creek's east channel
+    {"name": None, "kind": "foot", "lanes": 0, "w": 2.6, "a": (515, 517), "b": (546, 517)},
+    # Gyan Setu: from Rua de Ourem across the whole creek, about 54 m on the map (its cited span: 50 m)
+    {"name": "Gyan Setu", "kind": "cable", "lanes": 0, "w": 3.0, "a": (497, 638), "b": (533, 638), "colourful": True},
+    # the road bridge at the south end (Mala to Patto)
+    {"name": None, "kind": "road", "lanes": 2, "w": 10.0, "a": (495, 760), "b": (565, 760)},
+]
+
+
+def osm_m(px_, py_):
+    lon = oW + (px_ + 0.5) / osm.width * (oE - oW)
+    lat = oN - (py_ + 0.5) / osm.height * (oN - oS)
+    gx_, gy_ = to_grid(lat, lon)
+    return gx_ * PX, gy_ * PZ
+
+
+def h_m(x, z):
+    return float(h[min(H - 1, max(0, int(round(z / PZ)))), min(Wd - 1, max(0, int(round(x / PX))))])
+
+
+bridges = []
+for br in BRIDGES:
+    ax, az = osm_m(*br["a"])
+    bx, bz = osm_m(*br["b"])
+    mx, mz = (ax + bx) / 2, (az + bz) / 2
+    L = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / L, (bz - az) / L
+    # the board's creek can lie a few tens of metres off the OSM drawing: along the OSM axis, the channel (ground below
+    # -0.5 m) nearest the OSM middle; the deck spans it out to where the ground is 0.2 m and up, and 3 m on
+    at = lambda t: h_m(mx + ux * t, mz + uz * t)
+    seed = min((t * 0.5 for t in range(-160, 161) if at(t * 0.5) < -0.5), key=abs)
+    lo = seed
+    while lo > seed - 120 and at(lo) < 0.2:
+        lo -= 0.5
+    hi = seed
+    while hi < seed + 120 and at(hi) < 0.2:
+        hi += 0.5
+    ends = [[round(mx + ux * t, 2), round(mz + uz * t, 2)] for t in (lo - 3, hi + 3)]
+    top = max(h_m(*ends[0]), h_m(*ends[1]), 1.4)
+    bridges.append({"name": br["name"], "kind": br["kind"], "lanes": br["lanes"], "w": br["w"], "a": ends[0], "b": ends[1],
+                    "h": round(top, 2), "colourful": bool(br.get("colourful"))})
+    print("bridge", br["name"] or br["kind"], "length m", round(math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]), 1), "ends", ends, "h", round(top, 2))
+
 json.dump({"W": Wd, "H": H, "PX": PX, "PZ": PZ, "buildings": buildings, "landmarks": landmarks, "mangroves": mangroves, "scrub": scrub, "trees": trees,
            "cars": cars, "people": people, "stalls": stalls, "fest": fest, "poder": poder, "grid": lines, "tiles": tiles,
-           "creek": [[x * PX, y * PZ] for x, y in json.load(open(C + "creek_grid.json"))], "bankTop": bank_top, "mangroveStanding": mangrove_standing}, open(O + "scene.json", "w"))
+           "creek": [[x * PX, y * PZ] for x, y in json.load(open(C + "creek_grid.json"))], "bankTop": bank_top, "mangroveStanding": mangrove_standing, "bridges": bridges}, open(O + "scene.json", "w"))
 print("size m", round(Wd * PX), round(H * PZ), "fest", [tuple(round(v) for v in p) for p in fest_m])

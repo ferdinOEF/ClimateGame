@@ -372,6 +372,7 @@ export class FestaScene {
     this.buildStreets();
     this.buildFesta();
     this.buildBridge();
+    this.buildCreekBridges();
     this.buildGrid();
   }
 
@@ -1249,6 +1250,109 @@ export class FestaScene {
   }
 
   private floodedMarks: THREE.Group | null = null;
+
+  /**
+   * Section 45.11: the creek's five crossings (scene.json bridges, from the OSM crop by the pipeline): each a gently
+   * arched deck high enough for the flood to pass under, railings with posts, piers down to the creek bed, and a short
+   * stretch of road meeting each end. Gyan Setu is a cable stayed footbridge on one pylon with a colourful deck. All the
+   * boxes are one instanced mesh, the stays one set of lines; none of it takes clicks (pickTile reads the ground).
+   */
+  private buildCreekBridges(): void {
+    type Bridge = { name: string | null; kind: "road" | "lane" | "foot" | "cable"; lanes: number; w: number; a: [number, number]; b: [number, number]; h: number; colourful: boolean };
+    const bridges = (this.data as unknown as { bridges?: Bridge[] }).bridges ?? [];
+    if (!bridges.length) return;
+    type Box = { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3; c: string };
+    const boxes: Box[] = [];
+    const stays: number[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    const RAINBOW = ["#e63946", "#f4a261", "#e9c46a", "#2a9d8f", "#3a86ff", "#9b5de5"];
+    const box = (from: THREE.Vector3, to: THREE.Vector3, w: number, t: number, c: string, side = new THREE.Vector3()) => {
+      // a box from one point to another (its length along that line), w wide and t thick, its top at the line
+      const d = to.clone().sub(from);
+      const len = d.length();
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, up));
+      const mid = from.clone().add(to).multiplyScalar(0.5).add(side);
+      mid.y -= t / 2;
+      boxes.push({ p: mid, q, s: new THREE.Vector3(w, t, len), c });
+    };
+    const ground = (x: number, z: number) => Math.max(this.hAt(x, z), 0) * EX;
+    for (const br of bridges) {
+      const [ax, az] = br.a;
+      const [bx, bz] = br.b;
+      const L = Math.hypot(bx - ax, bz - az);
+      const ux = (bx - ax) / L;
+      const uz = (bz - az) / L;
+      const nx = -uz;
+      const nz = ux;
+      const yEnd = br.h * EX + 0.35;
+      // the middle clears the biggest flood in the channel (below 3 m), however low the banks
+      const yMid = Math.max(yEnd + 1.6, 3.2 * EX + (br.kind === "road" ? 1.2 : 0.6));
+      const N = 10;
+      const pt = (t: number) => new THREE.Vector3(ax + (bx - ax) * t, yEnd + (yMid - yEnd) * Math.sin(Math.PI * t), az + (bz - az) * t);
+      const deckC = br.kind === "road" ? "#a9a6a0" : br.kind === "lane" ? "#b9b2a6" : "#c8bfae";
+      const railC = br.kind === "road" ? "#d9d6cf" : br.kind === "lane" ? "#e0d8c8" : "#f1ece2";
+      const thick = br.kind === "road" ? 1.2 : br.kind === "lane" ? 0.8 : 0.45;
+      for (let i = 0; i < N; i++) {
+        const p0 = pt(i / N);
+        const p1 = pt((i + 1) / N);
+        const colour = br.colourful ? RAINBOW[i % RAINBOW.length] : deckC;
+        box(p0, p1, br.w, thick, colour);
+        // railings on both edges, 1.1 m up, a post at each joint
+        for (const sd of [-1, 1]) {
+          const off = new THREE.Vector3(nx * sd * (br.w / 2 - 0.1), 1.1, nz * sd * (br.w / 2 - 0.1));
+          box(p0, p1, 0.14, 0.14, br.colourful ? RAINBOW[(i + 3) % RAINBOW.length] : railC, off);
+          const post = p0.clone().add(new THREE.Vector3(nx * sd * (br.w / 2 - 0.1), 0, nz * sd * (br.w / 2 - 0.1)));
+          boxes.push({ p: post.setY(post.y + 0.55), q: new THREE.Quaternion(), s: new THREE.Vector3(0.14, 1.1, 0.14), c: br.colourful ? "#ffffff" : railC });
+        }
+        // road bridges: a dashed white line between the lanes
+        if (br.lanes >= 2 && i % 2 === 0) box(p0.clone().setY(p0.y + 0.03), p1.clone().setY(p1.y + 0.03), 0.18, 0.02, "#f5f3ea");
+      }
+      // piers down to the creek bed (two in a row under a wide deck)
+      const bed = -2.2 * EX;
+      const piers = br.kind === "cable" ? [0.12, 0.88] : br.kind === "foot" ? [0.33, 0.67] : [0.25, 0.5, 0.75];
+      for (const t of piers) {
+        const p = pt(t);
+        const top = p.y - thick;
+        const rows = br.w > 7 ? [-br.w / 3, br.w / 3] : [0];
+        for (const o of rows) boxes.push({ p: new THREE.Vector3(p.x + nx * o, (top + bed) / 2, p.z + nz * o), q: new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(ux, uz)), s: new THREE.Vector3(br.w > 7 ? 1.6 : 0.9, top - bed, br.kind === "road" ? 2.4 : 1.1), c: "#8f8b84" });
+      }
+      // Gyan Setu: one pylon at the west landing, stays fanning down to the deck
+      if (br.kind === "cable") {
+        const foot = pt(0.12);
+        const H = 16;
+        for (const sd of [-1, 1]) boxes.push({ p: new THREE.Vector3(foot.x + nx * sd * (br.w / 2 + 0.4), foot.y + H / 2 - 1, foot.z + nz * sd * (br.w / 2 + 0.4)), q: new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(ux, uz)), s: new THREE.Vector3(0.7, H, 0.7), c: "#f2f2f2" });
+        boxes.push({ p: new THREE.Vector3(foot.x, foot.y + H - 1, foot.z), q: new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(ux, uz)), s: new THREE.Vector3(br.w + 1.5, 0.7, 0.7), c: "#f2f2f2" });
+        for (let k = 1; k <= 7; k++) {
+          const d = pt(0.12 + k * 0.11);
+          for (const sd of [-1, 1]) stays.push(foot.x + nx * sd * (br.w / 2 + 0.4), foot.y + H - 1.6, foot.z + nz * sd * (br.w / 2 + 0.4), d.x + nx * sd * (br.w / 2 - 0.1), d.y + 1.1, d.z + nz * sd * (br.w / 2 - 0.1));
+        }
+      }
+      // the roads meeting each end: a strip running on 12 m over the ground
+      for (const [ex, ez, sg] of [[ax, az, -1], [bx, bz, 1]] as [number, number, number][]) {
+        const steps = 4;
+        for (let k = 0; k < steps; k++) {
+          const x0 = ex + ux * sg * k * 3;
+          const z0 = ez + uz * sg * k * 3;
+          const x1 = ex + ux * sg * (k + 1) * 3;
+          const z1 = ez + uz * sg * (k + 1) * 3;
+          const y0 = k === 0 ? yEnd : ground(x0, z0) + 0.15;
+          box(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, ground(x1, z1) + 0.15, z1), br.w, 0.3, br.kind === "road" || br.kind === "lane" ? "#6f6c68" : "#b7a98f");
+        }
+      }
+    }
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.75 }), boxes.length);
+    const m = new THREE.Matrix4();
+    const c = new THREE.Color();
+    boxes.forEach((b, i) => {
+      mesh.setMatrixAt(i, m.compose(b.p, b.q, b.s));
+      mesh.setColorAt(i, c.set(b.c));
+    });
+    mesh.castShadow = !this.lite;
+    mesh.receiveShadow = true;
+    mesh.userData.bridges = true;
+    this.scene.add(mesh);
+    if (stays.length) this.scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(stays, 3)), new THREE.LineBasicMaterial({ color: "#f4f4f4" })));
+  }
 
   private buildBridge(): void {
     const deckM = new THREE.MeshStandardMaterial({ color: "#c9c6bf", roughness: 0.6 });
