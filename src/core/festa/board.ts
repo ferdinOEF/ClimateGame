@@ -344,7 +344,7 @@ function clipAlong(runs: { x: number; z: number; s: number }[][], lo: number, hi
   return pieces;
 }
 
-function segmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+export function segmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
   const vx = bx - ax;
   const vz = bz - az;
   const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz)));

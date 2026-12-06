@@ -5,7 +5,7 @@ import { CreekLife } from "./creekLife";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, segmentDistance, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
  * Section 42.3: the Festa do Povo edition's realistic board, ported from the bundle's viewer
@@ -470,7 +470,7 @@ export class FestaScene {
         c.scale.set(w * 0.3, ht + 3, dd);
         grp.add(c);
       }
-      grp.traverse((o) => { o.castShadow = !this.lite; o.receiveShadow = !this.lite; });
+      grp.traverse((o) => { o.castShadow = !this.lite && !o.userData.noShadow; o.receiveShadow = !this.lite && !o.userData.noShadow; });
       this.scene.add(grp);
     }
   }
@@ -1383,26 +1383,45 @@ export class FestaScene {
       this.drawMangroves(this.lite ? pts.filter((_, i) => i % 2 === 0) : pts, grp);
     } else if (kind === "wall") {
       if (this.standingTiles.has(tile)) this.cutMangroves(tile, grow);
-      // Section 44.3: a low wall of red laterite blocks, about 1.2 m high, on the bank top (scene.json bankTop: where the
-      // mud bank meets dry land), along this tile's stretch of it (wallLines, the game's own rule), each block turned to
-      // the line's own direction. Neighbouring walls meet end to end. Three courses, each block a little different in
-      // colour, as laterite is cut in Goa, and a darker capping course.
+      // Section 44.3: a wall of red laterite blocks on the bank top (scene.json bankTop: where the mud bank meets dry
+      // land), along this tile's stretch of it (wallLines, the game's own rule), each block turned to the line's own
+      // direction, each a little different in colour, as laterite is cut in Goa. Section 45.6: a wall you can see:
+      // six courses (about twice as high), a bit thicker, a light capping course and a dark shadow line at its foot. A
+      // mortar core behind the blocks and a post at every corner, coloured by its position, so the stretches of one
+      // wall and of neighbouring walls (which meet end to end) join without a gap.
       const gy = (x: number, z: number) => Math.max(hAt(x, z), 0) * EX;
       const COURSE = 0.4 * EX;
+      const ROWS = 6;
+      const THICK = 1.3;
       const BLOCK = 1.2;
+      const TOP = COURSE * ROWS;
       const blocks: [number, number, number, number, number, number][] = [];
       const caps: [number, number, number, number, number][] = [];
+      const cores: [number, number, number, number, number, number][] = [];
+      const posts: [number, number, number, number][] = [];
+      const segs: [number, number, number, number][] = [];
+      const LAT = ["#a4462c", "#b6552f", "#8f3c27", "#c0603a", "#9b4a30"];
+      const byPlace = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
       for (const piece of this.walls[tile] ?? []) {
+        for (let k = 0; k < piece.length; k++) {
+          const [px, pz] = piece[k];
+          posts.push([px, gy(px, pz), pz, byPlace(px, pz)]);
+        }
         for (let k = 0; k + 1 < piece.length; k++) {
           const [ax, az] = piece[k];
           const [bx, bz] = piece[k + 1];
           const len = Math.hypot(bx - ax, bz - az);
           if (len < 0.05) continue;
+          segs.push([ax, az, bx, bz]);
           const ang = Math.atan2(-(bz - az), bx - ax);
           const n = Math.max(1, Math.round(len / BLOCK));
-          for (let row = 0; row < 3; row++) {
+          const mx = (ax + bx) / 2;
+          const mz = (az + bz) / 2;
+          cores.push([mx, Math.min(gy(ax, az), gy(bx, bz)), mz, len, ang, Math.max(gy(ax, az), gy(bx, bz)) - Math.min(gy(ax, az), gy(bx, bz))]);
+          for (let row = 0; row < ROWS; row++) {
             for (let i = 0; i < n; i++) {
-              const f = (i + 0.5) / n;
+              // running bond: every other course shifted by half a block
+              const f = Math.min(1, Math.max(0, (i + 0.5 + (row % 2 ? 0.25 : -0.25) * (n > 1 ? 1 : 0)) / n));
               const px = ax + (bx - ax) * f;
               const pz = az + (bz - az) * f;
               blocks.push([px, gy(px, pz) + row * COURSE, pz, rnd(), ang, len / n]);
@@ -1412,23 +1431,52 @@ export class FestaScene {
             const f = (i + 0.5) / n;
             const px = ax + (bx - ax) * f;
             const pz = az + (bz - az) * f;
-            caps.push([px, gy(px, pz) + COURSE * 3, pz, len / n, ang]);
+            caps.push([px, gy(px, pz) + TOP, pz, len / n, ang]);
           }
         }
       }
-      const LAT = ["#a4462c", "#b6552f", "#8f3c27", "#c0603a", "#9b4a30"];
-      this.inst(new THREE.BoxGeometry(1, COURSE * 0.92, 0.9).translate(0, (COURSE * 0.92) / 2, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), blocks, (b, d) => {
+      // the mortar core: one box per stretch, full height, just inside the blocks' faces
+      this.inst(new THREE.BoxGeometry(1, 1, THICK - 0.12).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#6b3423", roughness: 1 }), cores, (c, d) => {
+        d.position.set(c[0], c[1], c[2]);
+        d.rotation.set(0, c[4], 0);
+        d.scale.set(c[3], TOP + c[5], 1);
+      }, grp);
+      this.inst(new THREE.BoxGeometry(1, COURSE * 0.92, THICK).translate(0, (COURSE * 0.92) / 2, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), blocks, (b, d) => {
         d.position.set(b[0], b[1], b[2]);
         d.rotation.set(0, b[4], 0);
-        // each block as long as its share of the segment, less a thin joint
+        // each block as long as its share of the stretch, less a thin joint (the core shows in it)
         d.scale.set(Math.max(0.2, b[5] - 0.08), 1, 1);
         return LAT[Math.floor(b[3] * LAT.length)];
       }, grp);
-      this.inst(new THREE.BoxGeometry(1, 0.18, 1.05).translate(0, 0.09, 0), new THREE.MeshStandardMaterial({ color: "#7c3522", roughness: 0.9 }), caps, (c, d) => {
+      // corner posts: the same at a shared corner, so neighbouring walls join
+      this.inst(new THREE.BoxGeometry(THICK + 0.06, 1, THICK + 0.06).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 0.95 }), posts, (p, d) => {
+        d.position.set(p[0], p[1] - 0.3, p[2]);
+        d.rotation.set(0, p[3] * Math.PI, 0);
+        d.scale.set(1, TOP + 0.3, 1);
+        return LAT[Math.floor(p[3] * LAT.length)];
+      }, grp);
+      // the light capping course, a little wider than the wall, with a cap on every post
+      const capMat = new THREE.MeshStandardMaterial({ color: "#e2c9a0", roughness: 0.85 });
+      this.inst(new THREE.BoxGeometry(1, 0.32, THICK + 0.3).translate(0, 0.16, 0), capMat, caps, (c, d) => {
         d.position.set(c[0], c[1], c[2]);
         d.rotation.set(0, c[4], 0);
-        d.scale.set(c[3] + 0.02, 1, 1);
+        d.scale.set(c[3] + 0.04, 1, 1);
       }, grp);
+      this.inst(new THREE.BoxGeometry(THICK + 0.3, 0.32, THICK + 0.3).translate(0, 0.16, 0), capMat, posts, (p, d) => {
+        d.position.set(p[0], p[1] + TOP, p[2]);
+        d.rotation.set(0, p[3] * Math.PI, 0);
+      }, grp);
+      // the dark shadow line at its foot, on both sides
+      const foot = this.inst(new THREE.BoxGeometry(1, 0.06, THICK + 1.6).translate(0, 0.03, 0), new THREE.MeshBasicMaterial({ color: "#2a1810", transparent: true, opacity: 0.55, depthWrite: false }), cores, (c, d) => {
+        d.position.set(c[0], c[1] + 0.02, c[2]);
+        d.rotation.set(0, c[4], 0);
+        d.scale.set(c[3] + THICK, 1, 1);
+      }, grp);
+      foot.userData.noShadow = true;
+      foot.renderOrder = 1;
+      // no tree crown right over the wall
+      const near = (x: number, z: number) => segs.some(([ax, az, bx, bz]) => segmentDistance(x, z, ax, az, bx, bz) < 4.5);
+      this.hideTrees(tile, near);
     } else if (kind === "khazan") {
       // an earth bund round the field, water held inside, and a mano (sluice gate) facing the creek
       const gh = hAt(t[0], t[1]) * EX;
@@ -1471,7 +1519,7 @@ export class FestaScene {
       if (grow) this.digThenGo(dig);
       else grp.add(dig.group);
     }
-    grp.traverse((o) => { o.castShadow = !this.lite; o.receiveShadow = !this.lite; });
+    grp.traverse((o) => { o.castShadow = !this.lite && !o.userData.noShadow; o.receiveShadow = !this.lite && !o.userData.noShadow; });
     // a build grows in over half a second
     if (grow) {
       grp.scale.set(1, 0.01, 1);
