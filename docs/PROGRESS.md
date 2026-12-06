@@ -1,3 +1,16 @@
+## Section 46 — save the Festa: one surge, the Festa side board, walls in one piece, the surge you watch — NOT MERGED (branch `section-42-festa`)
+
+On `section-42-festa`. QA in docs/QA_REPORT.md ("Section 46"); balance in docs/qa/section46/balance.md.
+- 46.1 One surge after 10 actions: 98 cm less 15 per khazan, 11 per planted mangrove bank, desilting (6, 6, then 3),
+  45 with all three front walls, plus 11 per standing bank cut. Dry, partly (up to 10 cm) or fully flooded; 500, 200
+  or 0 points plus 10 per mangrove bank. Best plan: 10 mangroves, 12 cm to spare, 640 points.
+- 46.2 The board: the creek from the second bridge to the khazans, the Festa side banks (11 bare, 4 standing), five
+  khazans; 38 playable tiles. 46.3 No homes on screen; Action N of 10, points, Festa ground, nature; See result.
+- 46.4 Walls in one piece (one line per side, laid by `wallBlocks.ts`, no gaps, no steps). 46.5 A 27 s surge in five
+  parts (boats, bending mangroves, khazans filling, the stilt walker toppling); the Section 45.10 home damage removed.
+- 46.6 Balance record: two of the owner's aims fail ("2 khazans needed", "cut walls need 5 khazans"); fixes listed,
+  nothing retuned. 46.7 Dead code out; review fixes; Panjim untouched, bots identical to master.
+
 ## Section 45 — points only, Panjim's last card, the open field, walls, glides, the show, floods you see, bridges, creek life — NOT MERGED (branch `section-42-festa`)
 
 On `section-42-festa`. QA in docs/QA_REPORT.md ("Section 45", rounds 1 and 2); sources in docs/festa/facts_pending.md.

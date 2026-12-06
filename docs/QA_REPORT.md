@@ -3766,3 +3766,89 @@ keep the dirty flag (round 2 fix: the creatures no longer keep the main, start, 
   machine; the details come from search engine extracts.
 - Real GPU frame times: software GL only.
 - A deployment's own URL (blocked from here); the runs used the branch alias, which serves the latest READY build.
+
+## Section 46: save the Festa (branch `section-42-festa`, not merged)
+
+Commits: 1481339 (46.1), 01e9b0a (merge of another session's Section 45 screenshots), 25f665d (46.2), 6a118a5 (46.3),
+0295584 (46.4), c13001d (46.5), f91f2fa (46.6), 612bc30 (46.7 clean up), 0f4d57c (46.7 review fixes),
+82d45ee (screenshots), and "46.7 QA" (this record). Backup of the start: `backup/pre-section-46` at 67e71f3.
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | clean |
+| `npm run test` | 128 files, 1130 passed, 6 skipped |
+| `npm run build` (with the API bundles) | clean; `api/_lib/festa.mjs` rebuilt and current (apiBundle.test) |
+| Panjim | Section 46 changes nothing outside the Festa's own files but two `package.json` scripts; `api/_lib/server.mjs`, `docs/qa/section41-6/best_plan.json`, `tests/bestPlan.test.ts` identical to master and passing |
+| Bots, 20 seeds | output byte for byte identical to master's (`npm run bots` on this branch and on a master worktree) |
+| The Festa's best plan | searched again (exact): 10 mangroves, dry with 12 cm to spare, 640 points; pinned by `tests/festa/bestPlan.test.ts` |
+| Console errors | zero in every browser run (local and preview, 1366x768 and 1920x1080, full and lite) |
+| Reviewer subagent | 2 MAJOR, 2 MINOR, 4 NIT; every MAJOR and MINOR fixed (below) |
+
+### Rules (46.1) and board (46.2)
+
+Water over the Festa = 98 cm − 15 per khazan − 11 per planted mangrove bank − desilting (6, 6, then 3 each) − 45 only
+with all three walls in front of the Festa + 11 per standing mangrove bank cut down for a wall. Dry ≤ 0, partly up to
+10 (10 is partly), fully flooded above. Points: 500, 200 or 0 plus 10 per playable mangrove bank at the end.
+
+The board: the creek from the second bridge down to level with tile 1441 (18 creek tiles), the Festa side banks only
+(11 bare, 4 standing: 545, 903, 956, 1006) and five khazans (1386, 1387, 1388, 1441, 1442): 38 playable tiles. The banks
+in front of the Festa are 798 (bare), 851 (bare) and 903 (standing), so on real tiles the front walls cut one standing
+bank, not three as in the owner's scenario (pinned both ways in `tests/festa/rules.test.ts`).
+
+### Balance (46.6, `docs/qa/section46/balance.md`)
+
+Holds: a win is always possible; 5 mangroves with 2 khazans can win; many plans come close. Fails: "at least 2 khazans
+are needed" (10 mangroves win) and "walls that cut mangroves need all 5 khazans". Smallest one number fixes are listed
+there; no single number meets every aim at once. Nothing was retuned.
+
+### The surge (46.5)
+
+27 s: calm 0 to 3, front 3 to 9, sway 9 to 15 (5 boats; lite 2), fill 15 to 21, ending 21 to 27; then See result. Lite
+leaves out three boats and the foam particles, with the same timing. Frames: `docs/qa/section46/surge_*` (local, lite,
+1366) and `docs/qa/section46/preview/surge_*` (the preview, full, 1366 and 1920), each of the five parts for each ending.
+
+### Performance (1920x1080, SwiftShader, game view; only the differences mean anything)
+
+| | Before 46.1 | After 46.4 | After 46.7 |
+|---|---|---|---|
+| Full: triangles | 4,347,761 | 4,347,341 | 4,347,433 |
+| Full: draw calls | 91 | 91 | 94 |
+| Full: frame interval / render | 2,740 / 3.15 ms | 2,486 / 2.80 ms | 2,383 / 2.38 ms |
+| Full: load | 24.8 s | 24.9 s | 24.5 s |
+| Lite: triangles | 2,750,175 | 2,749,755 | 2,749,847 |
+| Lite: draw calls | 90 | 90 | 92 |
+| Lite: frame interval / render | 1,100 / 2.42 ms | 1,038 / 3.07 ms | 979 / 2.88 ms |
+| Lite: load | 12.9 s | 12.8 s | 12.5 s |
+
+### Screenshots (real mouse clicks)
+
+Preview (`docs/qa/section46/preview/`, the branch alias, API answered offline so no rows were written): the game view,
+cards on a bare bank, a standing bank and a khazan, the front walls close up, every part of the surge for each ending,
+See result and the three last cards, at 1366x768 and 1920x1080. Local: `walls_*`, `surge_*`, `last_*`, `see_result_*`.
+
+### Review: findings and what was done
+
+- MAJOR, fixed: a khazan tip claimed khazans "would have soaked up the rest" when they could not (2 khazans and 8
+  desilts, 38 cm over). It now claims it only when it is true; `tests/festa/advice.test.ts` checks every legal mix.
+- MAJOR, fixed: the stilt walker vanished for about a second before toppling in a fully flooded surge. It is held from
+  21.8 s and falls where it stands; it floats on the sheet over the plaza (it had sunk under it).
+- MINOR, fixed: the scene drew every frame on the last card and the board after a surge; khazans filled before the
+  water reached their gate.
+- NIT, fixed: "right at the edge" for 0 cm on the card as on the marker; dead `setSiltOld` and a no op call removed; the
+  tutorial's rise stops if its flood is cleared. NIT, kept: `floodDepth` is used only by the pipeline port test (kept as
+  that check); `preview.test.ts` restates the rule (kept as a guard on the HUD); "Khazan fields" (map label) and "Khazan
+  land by the creek" (card) differ.
+
+### Found, not fixed (for the owner)
+
+- The khazan shot of the surge shows a few homes on the far bank by Gyan Setu standing in creek water (cells that were
+  water to begin with, under houses drawn on 3 m cells). Present before Section 46.
+- The feedback question still says "mangroves, dunes and khazans" (shared with Panjim's copy; no dunes in the Festa).
+- The build menu's wall line still says the water floods across the creek, while the far bank never floods (kept as
+  the owner's words).
+
+### Could not be run
+
+- Real GPU frame times (software GL only). The deployment's own URL and Vercel's deployment list were not checked; the
+  branch alias served the latest pushed build (its bundle carries the 46.7 words).
+- The full browser check (walkthrough, labels, layout, Maya, axe): not asked for.
