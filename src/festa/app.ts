@@ -832,8 +832,10 @@ export class FestaApp {
     const leave = outcome.festWet ? new Promise<void>((done) => window.setTimeout(() => void this.scene.leaveCrowd(outcome.depth, 2000).then(done), 1300)) : Promise.resolve();
     await Promise.all([rise, leave]);
     if (outcome.festWet) this.scene.setVenueWater(outcome.depth);
-    // Section 44.9: the homes this flood reached, marked
-    this.scene.markFlooded(this.day.zone.filter((h) => outcome.wetBuildings.has(h)));
+    // Section 44.9: the homes this flood reached, marked; Section 45.10: and damaged, for the rest of the day
+    const reached = this.day.zone.filter((h) => outcome.wetBuildings.has(h));
+    this.scene.markFlooded(reached);
+    this.scene.addDamage(reached);
     const day = resolveDay(this.day, this.plan);
     this.pointsSoFar = day.floods[0].points + (flood === 1 ? day.floods[1].points : 0);
     this.floodNow = null;
@@ -925,17 +927,21 @@ export class FestaApp {
     this.bunting.hidden = true;
     const day = resolveDay(this.day, this.plan);
     this.scene.view("fest", GLIDE_MS);
+    const big = resolveFlood(this.day.board, this.plan, 1, this.day.zone);
+    const reached = this.day.zone.filter((h) => big.wetBuildings.has(h));
     if (!day.festDry) {
-      const o = resolveFlood(this.day.board, this.plan, 1, this.day.zone);
-      const depth = o.depth;
+      const depth = big.depth;
       this.scene.setFlood(depth, 1);
       this.scene.setCrowd(depth, true);
       this.scene.setVenueWater(depth);
-      this.scene.markFlooded(this.day.zone.filter((h) => o.wetBuildings.has(h)));
     } else {
       this.scene.setFlood(null);
       this.scene.setCrowd(null);
     }
+    // Section 45.10: the homes the big flood reached keep their outline and their damage on the last card, a dry
+    // Festa or not (none on a day that kept every home dry)
+    this.scene.markFlooded(reached);
+    this.scene.addDamage(reached);
     // Section 45.2: one wide card; Maya steps aside
     this.maya.show(false);
     // Section 43.3: the whole good news only when the Festa and at least 85% of the homes stayed dry.

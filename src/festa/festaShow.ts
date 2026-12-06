@@ -79,6 +79,7 @@ export class FestaShow {
   /** The lights on and the walker out (a dry Festa), or the lights out and no walker (a flooded one). */
   setOn(on: boolean): void {
     this.on = on;
+    this.flicker = null;
     this.beams.visible = on;
     this.walker.visible = on;
     this.o.spots.forEach((s, k) => (s.intensity = on ? this.spotBase[k] : 0));
@@ -90,11 +91,46 @@ export class FestaShow {
   }
 
   get isOn(): boolean {
-    return this.on;
+    return this.on || this.flicker !== null;
+  }
+
+  /**
+   * Section 45.10: the water reaches the Festa. The dancing stops, the walker is gone, and the lights flicker, on and off
+   * and dimmer, over `ms`, then go dark (setOn(false)). The start is taken at the first tick.
+   */
+  flickerOut(ms = 1400): void {
+    if (!this.on) return;
+    this.on = false;
+    this.beams.visible = false;
+    this.walker.visible = false;
+    this.flicker = { start: -1, ms };
+  }
+
+  private flicker: { start: number; ms: number } | null = null;
+
+  /** One flicker frame: a light is lit with a chance that falls as the flicker runs out. */
+  private flickerTick(now: number): void {
+    const f = this.flicker!;
+    if (f.start < 0) f.start = now;
+    const t = (now - f.start) / f.ms;
+    if (t >= 1) {
+      this.flicker = null;
+      this.setOn(false);
+      return;
+    }
+    const lit = (seed: number) => Math.abs(Math.sin(Math.floor(now / 70) * 12.9898 + seed * 78.233) * 43758.5453) % 1 > t * 0.9 + 0.1;
+    this.o.spots.forEach((s, k) => (s.intensity = lit(k) ? this.spotBase[k] * (1 - t) : 0));
+    this.o.stageLight.intensity = lit(7) ? this.stageBase * (1 - t * 0.7) : 0;
+    const b = this.o.bulbs;
+    const c = this.tmp.c;
+    const all = lit(11);
+    for (let i = 0; i < b.count; i++) b.setColorAt(i, all && lit(i % 9) ? c.copy(BULB_ON).multiplyScalar(1 - t * 0.6) : BULB_OFF);
+    if (b.instanceColor) b.instanceColor.needsUpdate = true;
   }
 
   /** One frame of the show at `now` (ms). */
   tick(now: number): void {
+    if (this.flicker) this.flickerTick(now);
     if (!this.on) return;
     const t = now / 1000;
     const slow = this.o.lite ? 0.5 : 1;

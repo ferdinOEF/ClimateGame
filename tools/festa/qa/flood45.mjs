@@ -39,5 +39,18 @@ for (const ms of frames) {
   if (process.env.DEBUG) console.log(ms, JSON.stringify(await page.evaluate(() => [...window.__festa.scene.khazanFill.values()].map((k) => [+k.fill.toFixed(2), +k.pond.position.y.toFixed(2), k.pours[0].visible]))));
 }
 await thaw(page);
+// HOMES=k,distance: after the frames, a close look at the k-th home the flood reached (its damage), then the last card
+if (process.env.HOMES) {
+  const [k, d] = process.env.HOMES.split(",").map(Number);
+  await page.waitForSelector(".fs-result", { timeout: 60000 });
+  await page.evaluate(([k, d]) => {
+    const a = window.__festa;
+    const h = [...a.scene.damaged][k];
+    const b = a.scene.data.buildings[h];
+    a.scene.lookAt(b[0], b[1], d);
+  }, [k, d]);
+  await settle(page, 1500);
+  await page.screenshot({ path: `${OUT}/flood_${process.env.TAG ?? "f"}_home_${size.width}x${size.height}.png` });
+}
 console.log(JSON.stringify({ errors }));
 await browser.close();

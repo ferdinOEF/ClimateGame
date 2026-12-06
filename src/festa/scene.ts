@@ -189,6 +189,16 @@ export class FestaScene {
     this.frame = requestAnimationFrame(loop);
   }
 
+  /** Section 45.10: the shown flood's depth at a point, metres (0 with no flood). */
+  private depthAt(x: number, z: number): number {
+    const d = this.floodDepth;
+    if (!d) return 0;
+    const { W, H, PX, PZ } = this.data;
+    return d[Math.min(H - 1, Math.max(0, Math.round(z / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(x / PX)))];
+  }
+
+  private floodDepth: Float32Array | null = null;
+
   /** Ground height at a point, metres (before the exaggeration). */
   hAt(x: number, z: number): number {
     const { W, H, PX, PZ } = this.data;
@@ -656,7 +666,9 @@ export class FestaScene {
     })();
     const awn = new THREE.BoxGeometry(3.8, 0.15, 3.0);
     awn.translate(0, 2.55, 0.2);
-    this.inst(awn, new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.6, emissive: "#331a00", emissiveIntensity: 0.5 }), stalls, (s, d) => { d.position.set(s[0], fy, s[1]); d.rotation.set(-0.12, -s[2], 0); return s[3]; });
+    this.awnings = this.inst(awn, new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.6, emissive: "#331a00", emissiveIntensity: 0.5 }), stalls, (s, d) => { d.position.set(s[0], fy, s[1]); d.rotation.set(-0.12, -s[2], 0); return s[3]; });
+    this.awningStalls = stalls.map((s) => [s[0], s[1], s[2]]);
+    this.awningY = fy;
     // wavy stone paving of Patto Plaza under the Festa
     {
       const c = document.createElement("canvas");
@@ -847,6 +859,8 @@ export class FestaScene {
     const people = all.filter((p) => depthAt(p) <= 0.05 && !onFesta(p) && clear(p));
     // the Festa is dry: its lights on, the walker out; lost: the lights out, the walker gone
     this.show?.setOn(!festaLost);
+    // Section 45.10: a flooded Festa's awnings sag
+    this.sagAwnings(festaLost ? 1 : 0);
     // Section 45.8: the dancers, in front of the stage; everyone else stands and sways. Each out of step with the rest.
     const dancer = people.map((p) => {
       const dx = p[0] - this.stagePos.x;
@@ -886,6 +900,7 @@ export class FestaScene {
     // Section 43.3: while the crowd leaves, each person's offset (metres), heading and scale; empty when standing.
     const move = new Float32Array(people.length * 4);
     const moving = { on: false };
+    const stride = { t: 0 };
     const lv = new THREE.Vector3();
     const lq = new THREE.Quaternion();
     const le = new THREE.Euler();
@@ -898,7 +913,8 @@ export class FestaScene {
       const dancing = dancer[k] && !still;
       const beat = anim.t * tempo[k] + phase[k];
       const sway = walking ? 0 : dancing ? 0.12 * Math.sin(beat) : still ? (p[4] ? 0.22 * Math.sin(p[2] * 7) : 0) : 0.06 * Math.sin(anim.t * 1.3 + phase[k]);
-      const bob = dancing ? 0.16 * Math.abs(Math.sin(beat)) : 0;
+      // Section 45.10: running from the water, each one bounces as they go
+      const bob = dancing ? 0.16 * Math.abs(Math.sin(beat)) : walking ? 0.14 * Math.abs(Math.sin(stride.t * 13 + phase[k])) : 0;
       const x = p[0] + (moving.on ? move[k * 4] : 0);
       const z = p[1] + (moving.on ? move[k * 4 + 1] : 0);
       const heading = walking ? move[k * 4 + 2] : dancing ? p[2] + 0.9 * Math.sin(beat * 0.37) : p[2];
@@ -940,10 +956,9 @@ export class FestaScene {
     const armGeo = new THREE.CylinderGeometry(0.05, 0.045, 1, 5);
     armGeo.translate(0, -0.5, 0);
     const L2: [P, number][] = people.flatMap((p) => [[p, -1], [p, 1]] as [P, number][]);
-    const stride = { t: 0 };
     parts(legGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const step = walking ? 0.45 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? Math.PI : 0)) : danceLeg(p, sd) ?? (p[4] && dancer[k] ? 0.35 * Math.sin(p[2] * 5 + sd) : 0.08 * sd); part(p, 0.1 * sd, 0.86, 0, step, 0, 1, 0.86, 1, m); return PANTS[Math.floor(p[0] * 7) % PANTS.length]; });
     parts(unitBox, people, (p, m) => { part(p, 0, 0.84, 0, 0, 0, 0.36, 0.56, 0.22, m); return p[3]; });
-    parts(armGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const up = walking ? 0.3 * Math.sin(stride.t * 12 + p[2] * 3 + (sd > 0 ? 0 : Math.PI)) : danceArm(p, sd) ?? (p[4] && dancer[k] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12); part(p, 0.22 * sd, 1.36, 0, walking ? up : 0, walking ? 0.1 * sd : up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
+    parts(armGeo, L2, ([p, sd], m) => { const k = index.get(p)!; const walking = moving.on && move[k * 4 + 3] < 1; const up = walking ? 2.5 + 0.45 * Math.sin(stride.t * 15 + phase[k] + (sd > 0 ? 0 : Math.PI)) : danceArm(p, sd) ?? (p[4] && dancer[k] ? 2.6 + 0.3 * Math.sin(p[2] * 3) : 0.12); part(p, 0.22 * sd, 1.36, 0, 0, up * sd, 1, 0.62, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
     parts(new THREE.SphereGeometry(0.12, 10, 8), people, (p, m) => { part(p, 0, 1.56, 0, 0, 0, 1, 1.1, 1, m); return SKIN[Math.floor(p[0] * 13) % SKIN.length]; });
     // Section 45.8: each frame while the Festa is dry, the dancers dance and the rest sway (every instance refilled)
     this.crowdTick = festaLost
@@ -958,14 +973,14 @@ export class FestaScene {
      * at the end of it; the rest stay. Resolves when they are gone.
      */
     this.crowdLeave = (depth: Float32Array, ms: number) => {
-      // Section 45.8: as the water reaches the Festa the dancing stops and the lights go out
-      this.show?.setOn(false);
+      // Section 45.10: as the water reaches the Festa the dancing stops, the lights flicker and go dark, the awnings sag
+      this.show?.flickerOut(Math.min(1400, ms * 0.7));
       // Section 44.9: the Festa is lost, so everyone on its ground leaves, dry patches and all
       const leaving = people.map((p) => (depth[Math.min(H - 1, Math.max(0, Math.round(p[1] / PZ))) * W + Math.min(W - 1, Math.max(0, Math.round(p[0] / PX)))] > 0.05 || this.inFesta(p[0], p[1]) ? 1 : 0));
       const dirs = people.map((p) => {
         const [cx, cz] = this.nearestCreek(p[0], p[1]);
-        const a = Math.atan2(p[0] - cx, p[1] - cz) + (Math.sin(p[2] * 9) * 0.5);
-        return a;
+        // Section 45.10: helter skelter, every which way but mostly away from the creek
+        return Math.atan2(p[0] - cx, p[1] - cz) + Math.sin(p[2] * 9 + p[0]) * 1.3;
       });
       moving.on = true;
       for (let k = 0; k < people.length; k++) {
@@ -981,11 +996,17 @@ export class FestaScene {
           }
           const t = Math.min(1, (now - start) / ms);
           stride.t = (now - start) / 1000;
+          this.sagAwnings(Math.min(1, t * 1.6));
           for (let k = 0; k < people.length; k++) {
             if (!leaving[k]) continue;
-            const d = 34 * t * (0.8 + 0.4 * ((k * 37) % 10) / 10);
-            move[k * 4] = Math.sin(dirs[k]) * d;
-            move[k * 4 + 1] = Math.cos(dirs[k]) * d;
+            // a dash that zigzags: forward along the way out, side to side across it, the heading swinging with it
+            const d = 38 * t * (0.75 + 0.5 * ((k * 37) % 10) / 10);
+            const wob = Math.sin(stride.t * (5 + (k % 4)) + phase[k]);
+            const side = 3.2 * wob * Math.min(1, t * 4);
+            const a = dirs[k];
+            move[k * 4] = Math.sin(a) * d + Math.cos(a) * side;
+            move[k * 4 + 1] = Math.cos(a) * d - Math.sin(a) * side;
+            move[k * 4 + 2] = a + 0.7 * Math.cos(stride.t * (5 + (k % 4)) + phase[k]);
             // Gone over the last quarter of the walk.
             move[k * 4 + 3] = t < 0.75 ? 0.999 : Math.max(0.001, 0.999 * (1 - (t - 0.75) / 0.25));
           }
@@ -1039,6 +1060,125 @@ export class FestaScene {
     return (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0);
   }
 
+  private awnings: THREE.InstancedMesh | null = null;
+  private awningStalls: number[][] = [];
+  private awningY = 0;
+  private awningSag = 0;
+
+  /**
+   * Section 45.10: the stall awnings sag (0 taut, 1 sagging): each tips down from its back edge and rolls a little to one
+   * side, as wet cloth does.
+   */
+  private sagAwnings(t: number): void {
+    const mesh = this.awnings;
+    if (!mesh || t === this.awningSag) return;
+    this.awningSag = t;
+    const m = new THREE.Matrix4();
+    const pivot = new THREE.Matrix4().makeTranslation(0, 2.55, -1.3);
+    const back = new THREE.Matrix4().makeTranslation(0, -2.55, 1.3);
+    const r = new THREE.Matrix4();
+    const e = new THREE.Euler();
+    this.awningStalls.forEach((s, i) => {
+      const roll = (Math.sin(s[0] * 5.1 + s[1]) > 0 ? 1 : -1) * 0.16 * t;
+      m.makeRotationY(-s[2]).setPosition(s[0], this.awningY - 0.35 * t, s[1]);
+      m.multiply(pivot).multiply(r.makeRotationFromEuler(e.set(-0.12 - 0.5 * t, 0, roll))).multiply(back);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.dirty = true;
+  }
+
+  /**
+   * Section 45.10: the homes the water reached this day carry its damage: a dark stain up the walls and a broken
+   * shutter or two hanging off. It stays through the day (on the result and last cards) and clears when a new day
+   * starts (clearDamage).
+   */
+  addDamage(homes: readonly number[]): void {
+    const before = this.damaged.size;
+    let higher = false;
+    homes.forEach((h) => {
+      this.damaged.add(h);
+      // the water's height on the walls (scene metres): the deepest of the footprint's corners and middle
+      const fp = footprintOf(this.data.buildings[h]);
+      const c = Math.cos(fp.rot);
+      const sn = Math.sin(fp.rot);
+      let d = this.depthAt(fp.x, fp.z);
+      for (const [ox, oz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const lx = (ox * fp.w) / 2 + ox;
+        const lz = (oz * fp.d) / 2 + oz;
+        d = Math.max(d, this.depthAt(fp.x + lx * c + lz * sn, fp.z - lx * sn + lz * c));
+      }
+      if (d * EX > (this.damageMark.get(h) ?? 0)) {
+        this.damageMark.set(h, d * EX);
+        higher = true;
+      }
+    });
+    if (this.damaged.size === before && this.damage && !higher) return;
+    this.disposeGroup(this.damage);
+    this.damage = null;
+    if (!this.damaged.size) return;
+    const list = [...this.damaged];
+    const group = new THREE.Group();
+    const stain = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: "#22180e", transparent: true, opacity: 0.74, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), list.length);
+    const shutter = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 1.7, 0.12).translate(0, -0.85, 0), new THREE.MeshStandardMaterial({ color: "#4f3a26", roughness: 0.9 }), list.length * 2);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const v = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    list.forEach((h, i) => {
+      const b = this.data.buildings[h];
+      const fp = footprintOf(b);
+      const y = Math.max(this.hAt(fp.x, fp.z), 0) * EX;
+      // the stain reaches a metre above the water's highest mark on the walls (kept from the flood that made it)
+      const mark = this.damageMark.get(h) ?? 0;
+      const tall = Math.min(Number(b[4]) * 0.8, Math.max(1.4, mark + 1.0));
+      const big = Math.min(2.6, Math.max(1, fp.w / 9));
+      stain.setMatrixAt(i, m.compose(v.set(fp.x, y - 0.05, fp.z), q.setFromEuler(e.set(0, fp.rot, 0)), sc.set(fp.w + 0.22, tall, fp.d + 0.22)));
+      // two shutters on the front wall, hanging off one hinge each, at odd angles
+      const c = Math.cos(fp.rot);
+      const sn = Math.sin(fp.rot);
+      const wy = y + Math.min(Number(b[4]) * 0.85, tall + 1.9 * big);
+      [-1, 1].forEach((sd, k) => {
+        const ox = sd * fp.w * 0.25;
+        const oz = fp.d / 2 + 0.12;
+        const tilt = (Math.sin(h * 7.3 + k * 2.1) * 0.5 + 0.5) * 0.9 + 0.25;
+        shutter.setMatrixAt(i * 2 + k, m.compose(v.set(fp.x + ox * c + oz * sn, wy, fp.z - ox * sn + oz * c), q.setFromEuler(e.set(0.25, fp.rot + sd * 0.4, sd * tilt)), sc.setScalar(big)));
+      });
+    });
+    stain.castShadow = false;
+    stain.renderOrder = 1;
+    shutter.castShadow = !this.lite;
+    group.add(stain, shutter);
+    this.damage = group;
+    this.scene.add(group);
+    this.dirty = true;
+  }
+
+  /** Section 45.10: a new day, no damage. */
+  clearDamage(): void {
+    this.damaged.clear();
+    this.damageMark.clear();
+    this.disposeGroup(this.damage);
+    this.damage = null;
+    this.dirty = true;
+  }
+
+  private damage: THREE.Group | null = null;
+  private readonly damaged = new Set<number>();
+  private readonly damageMark = new Map<number, number>();
+
+  private disposeGroup(g: THREE.Object3D | null): void {
+    if (!g) return;
+    this.scene.remove(g);
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      (m.material as THREE.Material | undefined)?.dispose();
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+    });
+  }
+
   /**
    * Section 44.9: flooded homes show. Each home in `homes` gets a red outline at its base and a band of flood water
    * round it, so a lost day looks lost. Null takes them away.
@@ -1081,6 +1221,29 @@ export class FestaScene {
     });
     ring.instanceMatrix.needsUpdate = true;
     group.add(ring);
+    // Section 45.10: debris floats on the water round each flooded home (planks and boxes), at the water's height
+    const N = this.lite ? 3 : 5;
+    const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), homes.length * N);
+    const DEBRIS = ["#7a5a3a", "#5e4630", "#9a8a6a", "#3f5f7a", "#b04a3a"];
+    const col = new THREE.Color();
+    const e = new THREE.Euler();
+    homes.forEach((h, i) => {
+      const fp = footprintOf(this.data.buildings[h]);
+      for (let j = 0; j < N; j++) {
+        const r = (s: number) => Math.abs(Math.sin(h * 12.9898 + j * 78.233 + s * 37.719) * 43758.5453) % 1;
+        const a = r(1) * Math.PI * 2;
+        const dist = Math.max(fp.w, fp.d) / 2 + 1.5 + r(2) * 5;
+        const x = fp.x + Math.sin(a) * dist;
+        const z = fp.z + Math.cos(a) * dist;
+        const y = (Math.max(this.hAt(x, z), 0) + this.depthAt(x, z)) * EX + 0.12;
+        const plank = r(3) > 0.4;
+        const big = Math.min(2.2, Math.max(1, fp.w / 10));
+        debris.setMatrixAt(i * N + j, m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(0, r(4) * Math.PI, (r(5) - 0.5) * 0.3)), plank ? new THREE.Vector3(1.8 * big, 0.16 * big, 0.38 * big) : new THREE.Vector3(0.7 * big, 0.5 * big, 0.7 * big)));
+        debris.setColorAt(i * N + j, col.set(DEBRIS[Math.floor(r(6) * DEBRIS.length)]));
+      }
+    });
+    debris.instanceMatrix.needsUpdate = true;
+    group.add(debris);
     this.floodedMarks = group;
     this.scene.add(group);
   }
@@ -1796,6 +1959,8 @@ export class FestaScene {
 
   clearBuilds(): void {
     for (const tile of [...this.builds.keys()]) this.removeBuild(tile);
+    // Section 45.10: a new day starts with no flood damage
+    this.clearDamage();
     // Review: an excavator still digging leaves with the day it belongs to
     for (const g of this.digs) this.scene.remove(g);
     this.digs.clear();
@@ -1962,6 +2127,7 @@ export class FestaScene {
    * line. `rise` (0 to 1) is how far up it has come. Null clears it.
    */
   setFlood(depth: Float32Array | null, rise = 1): void {
+    this.floodDepth = depth;
     if (!depth) {
       this.setVenueWater(null);
       this.markFlooded(null);
