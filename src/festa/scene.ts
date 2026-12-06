@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CreekLife } from "./creekLife";
+import { CreekCreatures } from "./creekCreatures";
 import { FestaShow } from "./festaShow";
 import { cameraLimits, limitDistance, type CameraLimits, type Rect } from "./cameraLimits";
 import { mangroveCrown, mangroveRoots, palmCrown, palmTrunk } from "./plants";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { TILE_RADIUS, buildingRandom, footprintOf, playableTiles, segmentDistance, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
+import { KHAZAN_OPEN_FIELD, TILE_RADIUS, buildingRandom, footprintOf, playableTiles, segmentDistance, wallLines, type ActionKind, type FestaSceneData } from "@core/festa/board";
 
 /**
  * Section 42.3: the Festa do Povo edition's realistic board, ported from the bundle's viewer
@@ -83,6 +84,7 @@ export class FestaScene {
   private readonly ripple: THREE.Texture;
   /** Section 43.6: the creek's murky film, and each desilted stretch's clear water and fish. */
   private creekLife!: CreekLife;
+  private creatures!: CreekCreatures;
   private readonly abort = new AbortController();
   /** Called after each frame drawn, with how long the frame took (ms), for the frame time report. */
   onFrame: ((ms: number) => void) | null = null;
@@ -172,9 +174,11 @@ export class FestaScene {
         nm?.offset.set((now / 1000) * 0.018, (now / 1000) * 0.011);
         if (this.pourTex) this.pourTex.offset.y = (now / 1000) * 1.6;
       }
-      const live = (this.show?.isOn ?? false) || this.floodMesh !== null;
+      // Section 45.12: the creatures move whenever the board is on screen
+      const live = (this.show?.isOn ?? false) || this.floodMesh !== null || this.creatures.active;
       if (live) {
         if (this.lite && now - this.lastDraw < 32) return;
+        this.creatures.tick(now);
         this.crowdTick?.(now);
         this.show?.tick(now);
         this.dirty = true;
@@ -366,6 +370,21 @@ export class FestaScene {
     scene.add(water);
     this.creekLife = new CreekLife(data.creek, -0.05 * EX, this.lite);
     scene.add(this.creekLife.root);
+    // Section 45.12: life on the creek (birds, fish, crabs, mudskippers, crocodiles at the bend)
+    {
+      const field = KHAZAN_OPEN_FIELD.map((i) => data.tiles[i]);
+      this.creatures = new CreekCreatures({
+        lite: this.lite,
+        EX,
+        waterY: -0.05 * EX,
+        hAt: (x, z) => this.hAt(x, z),
+        creek: data.creek,
+        banks: this.playable.filter((i) => data.tiles[i][2] === "bank").map((i) => ({ tile: i, x: data.tiles[i][0], z: data.tiles[i][1], radius: HR })),
+        standing: this.standingTiles,
+        bend: [field.reduce((a, t) => a + t[0], 0) / field.length, field.reduce((a, t) => a + t[1], 0) / field.length]
+      });
+      scene.add(this.creatures.root);
+    }
 
     this.buildBuildings();
     this.buildNature();
@@ -2037,12 +2056,15 @@ export class FestaScene {
       });
     }
     this.builds.set(tile, grp);
+    // Section 45.12: planting brings a bird, a wall sends that bank's birds away, a desilt makes the fish leap there
+    this.creatures.onBuild(tile, kind, grow, t[0], t[1]);
     this.scene.add(grp);
     this.dirty = true;
   }
 
   removeBuild(tile: number): void {
     this.creekLife.remove(tile);
+    this.creatures.onRemove(tile);
     this.khazanFill.delete(tile);
     this.restoreMangroves(tile);
     this.restoreTrees(tile);
@@ -2065,6 +2087,8 @@ export class FestaScene {
     for (const tile of [...this.builds.keys()]) this.removeBuild(tile);
     // Section 45.10: a new day starts with no flood damage
     this.clearDamage();
+    // Section 45.12: and the creek's residents as they were
+    this.creatures.reset();
     // Review: an excavator still digging leaves with the day it belongs to
     for (const g of this.digs) this.scene.remove(g);
     this.digs.clear();
@@ -2232,6 +2256,7 @@ export class FestaScene {
    */
   setFlood(depth: Float32Array | null, rise = 1): void {
     this.floodDepth = depth;
+    this.creatures.setFlood(depth !== null);
     if (!depth) {
       this.setVenueWater(null);
       this.markFlooded(null);
