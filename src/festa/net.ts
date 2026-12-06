@@ -59,8 +59,8 @@ export function postFestaDay(runId: string, name: string | null, builds: number[
   return call<FestaPlace>("/api/festa-board", { method: "POST", body: JSON.stringify({ runId, name, builds, tag }) });
 }
 
-/** The four questions, to Panjim's feedback endpoint, tagged as the Festa edition. */
-export function postFestaFeedback(runId: string, answers: Record<string, number>, tag: string | null): void {
+/** The feedback (q1 to q4, remember, age; Section 45.2), to Panjim's feedback endpoint, tagged as the Festa edition. */
+export function postFestaFeedback(runId: string, answers: Record<string, number | string>, tag: string | null): void {
   void fetch("/api/feedback", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ runId, answers, tag }) }).catch(() => undefined);
 }
 

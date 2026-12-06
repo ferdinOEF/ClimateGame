@@ -14,7 +14,7 @@ const posts = [];
 page.on("response", async (r) => {
   if (r.url().includes("/api/") && r.request().method() === "POST") {
     const path = new URL(r.url()).pathname;
-    posts.push({ path, status: r.status(), body: (await r.text().catch(() => "")).slice(0, 300) });
+    posts.push({ path, status: r.status(), sent: r.request().postData()?.slice(0, 300), body: (await r.text().catch(() => "")).slice(0, 300) });
   }
 });
 await startDay(page, process.env.NAME ?? null);
@@ -27,17 +27,15 @@ for (let i = 0; i < 15; i++) {
   }
 }
 await page.waitForSelector(".fs-last");
-await page.waitForFunction(() => !(document.querySelector(".fs-place-cell")?.textContent ?? "").includes("…"), null, { timeout: 30000 }).catch(() => undefined);
+await page.waitForFunction(() => !(document.querySelector(".fs-rank-box")?.textContent ?? "").includes("Checking"), null, { timeout: 30000 }).catch(() => undefined);
 await settle(page, 1500);
 await page.screenshot({ path: `${OUT}/best_last_${tag}.png` });
-const place = await page.textContent(".fs-place-cell");
-// the four questions: one answer each, through the game's own buttons
-for (let q = 0; q < 4; q++) {
-  const b = await page.$$(".fs-questions .fs-scale button");
-  if (!b.length) break;
-  await b[3].click();
-  await settle(page, 900);
-}
+const place = await page.textContent(".fs-rank-box");
+// Section 45.2: the feedback, through the card's own controls: four stars each, one line, an age box, Submit
+for (let q = 1; q <= 4; q++) await page.click(`.fs-fb-star[data-key="q${q}"][data-value="4"]`);
+await page.fill(".fs-fb-remember-field", "QA: the khazans soak the water up");
+await page.click(".fs-fb-age-box:nth-child(3)");
+await page.click(".fs-fb-submit");
 await settle(page, 2000);
-console.log(JSON.stringify({ loadMs, place, title: await page.textContent("#fs-last-title"), thanks: await page.textContent(".fs-questions"), posts, errors }, null, 1));
+console.log(JSON.stringify({ loadMs, place, title: await page.textContent("#fs-last-title"), thanks: await page.textContent(".fs-fb"), posts, errors }, null, 1));
 await browser.close();

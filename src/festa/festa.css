@@ -1023,17 +1023,278 @@ html.festa-page body {
   color: var(--fs-ink);
 }
 
-/* (8) and (9) the last cards */
+/* (8) and (9) the last cards. Section 45.2 (owner decision): Panjim's last card: one wide card, two columns (the
+   result and the board box; the feedback, lighter), the buttons across the bottom */
 .festa .fs-last {
   position: absolute;
-  left: 44px;
-  top: 40px;
-  width: min(636px, calc(100% - 88px));
-  max-height: calc(100% - 64px);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(1120px, calc(100% - 48px));
+  max-height: calc(100% - 32px);
   overflow: auto;
-  padding: 30px 28px 24px;
+  padding: 24px 28px 20px;
   display: grid;
   gap: 14px;
+}
+.festa .fs-last-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.festa .fs-last-left {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.festa .fs-last-buttons {
+  justify-content: flex-end;
+  gap: 10px;
+}
+.festa .fs-last-buttons .fs-btn {
+  padding: 10px 22px;
+  min-width: 170px;
+}
+.festa .fs-tiles-two {
+  grid-template-columns: repeat(2, 1fr);
+}
+/* the board box, as Panjim's: a plum band, the player's row in gold */
+.festa .fs-rank-box {
+  background: #4a3358;
+  color: #f7f5f9;
+  border: 1px solid #d2ad68;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.festa .fs-rank-head {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.festa .fs-rank-note {
+  margin: 2px 0 6px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #d9cfe0;
+}
+.festa .fs-rank-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: calc(3 * 26px + 2 * 3px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d2ad68 #5d4670;
+}
+.festa .fs-rank-rows li {
+  flex: none;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.festa .fs-rank-rows li.fs-me {
+  background: #d2ad68;
+  color: #2a2038;
+  font-weight: 800;
+}
+.festa .fs-rank-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.festa .fs-rank-hint {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: #d9cfe0;
+}
+/* the feedback, as Panjim's: lighter, a purple strip by its title, five star buttons a question */
+.festa .fs-last-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 16px 14px;
+  border-radius: 14px;
+  background: #f7f5f9;
+  color: #544a63;
+}
+.festa .fs-fb-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  color: #2a2038;
+}
+.festa .fs-fb-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 22px;
+  margin-right: 8px;
+  border-radius: 3px;
+  vertical-align: -4px;
+  background: #a075ae;
+}
+.festa .fs-fb-line {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.festa .fs-fb-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.festa .fs-fb-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.festa .fs-fb-q {
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.festa .fs-fb-stars {
+  display: flex;
+  gap: 3px;
+}
+.festa .fs-fb-star {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1.5px solid #a075ae;
+  border-radius: 7px;
+  background: #fff;
+  font-size: 20px;
+  line-height: 27px;
+  color: transparent;
+  -webkit-text-stroke: 1.2px #a075ae;
+  cursor: pointer;
+}
+.festa .fs-fb-star.fs-on {
+  border-color: #2a2038;
+  background: #d2ad68;
+  color: #2a2038;
+  -webkit-text-stroke: 0;
+}
+.festa .fs-fb-star:focus-visible {
+  outline: 3px solid #4a3358;
+  outline-offset: 1px;
+}
+.festa .fs-fb-ends {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-top: -2px;
+  font-size: 12.5px;
+}
+.festa .fs-fb-remember {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.festa .fs-fb-remember-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 2px solid #76adbc;
+  font: 500 15px inherit;
+  font-family: inherit;
+  color: #2a2038;
+  background: #fff;
+}
+.festa .fs-fb-age {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.festa .fs-fb-age > legend {
+  padding: 0;
+  margin-bottom: 3px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.festa .fs-fb-age-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.festa .fs-fb-age-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.festa .fs-fb-age-box {
+  position: relative;
+}
+/* Panjim's boxes: the input hidden, a drawn box before the label */
+.festa .fs-fb-age-box input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.festa .fs-fb-age-box span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.festa .fs-fb-age-box span::before {
+  content: "";
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 2px solid #76adbc;
+  background: #fff;
+  font-size: 13px;
+  line-height: 14px;
+  text-align: center;
+}
+.festa .fs-fb-age-box input:checked + span::before {
+  content: "\2713";
+  color: #f7f5f9;
+  background: #4a3358;
+  border-color: #4a3358;
+}
+.festa .fs-fb-age-box input:focus-visible + span::before {
+  outline: 3px solid #4a3358;
+  outline-offset: 2px;
+}
+.festa .fs-fb-submit {
+  width: 100%;
+  min-height: 46px;
+  background: #4fc8b7;
+  color: #2a2038;
+  box-shadow: 0 4px 0 #35a595;
+}
+.festa .fs-fb-thanks {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 800;
+  color: #1f6f64;
 }
 .festa .fs-tiles {
   display: grid;
@@ -1078,37 +1339,6 @@ html.festa-page body {
   font-size: 18px;
   font-weight: 800;
 }
-.festa .fs-questions {
-  display: grid;
-  gap: 8px;
-}
-.festa .fs-questions h3 {
-  font-size: 17px;
-  font-weight: 800;
-}
-.festa .fs-q {
-  color: var(--fs-ink-2);
-  font-size: 15px;
-}
-.festa .fs-scale {
-  display: flex;
-  gap: 10px;
-}
-.festa .fs-num-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  border: 3px solid var(--fs-line);
-  background: #fff;
-  font-weight: 800;
-  font-size: 18px;
-}
-.festa .fs-num-btn:hover {
-  border-color: var(--fs-blue);
-}
-.festa .fs-last-buttons .fs-btn {
-  padding: 10px 12px;
-}
 
 /* (10) the board */
 .festa .fs-board {
@@ -1123,7 +1353,8 @@ html.festa-page body {
   overflow: hidden;
 }
 .festa .fs-board-head {
-  background: var(--fs-blue);
+  /* Section 45.2: the board's plum, as Panjim's board box */
+  background: #4a3358;
   color: #fff;
   padding: 20px 28px 14px;
 }
@@ -1154,9 +1385,12 @@ html.festa-page body {
   min-height: 48px;
 }
 .festa .fs-board-row.fs-you {
-  background: var(--fs-yellow-soft);
-  outline: 3px solid var(--fs-yellow);
-  outline-offset: -3px;
+  /* Section 45.2: the player's row in gold, as Panjim's */
+  background: #d2ad68;
+  color: #2a2038;
+}
+.festa .fs-board-row.fs-you .fs-rank {
+  color: #2a2038;
 }
 .festa .fs-pts {
   min-width: 56px;
@@ -1236,9 +1470,17 @@ html.festa-page body {
   font-size: 26px;
 }
 .festa.fs-short .fs-last {
-  padding: 22px 24px 18px;
+  padding: 18px 24px 16px;
   gap: 10px;
-  top: 24px;
+}
+.festa.fs-short .fs-last-left {
+  gap: 8px;
+}
+.festa.fs-short .fs-last-right {
+  gap: 6px;
+}
+.festa.fs-short .fs-tiles b {
+  font-size: 22px;
 }
 .festa.fs-short .fs-last .fs-h1 {
   font-size: 34px;

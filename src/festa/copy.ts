@@ -239,7 +239,6 @@ export const naturePercent = (p: number) => `${Math.round(p)}%`;
 export { NATURE_RULE } from "@core/festa/advice";
 export const MANGROVE_FACT = "Real mangroves still line long stretches of the Ourem creek, right beside this plaza. Go and see them!";
 export const TRY_NEXT = "Try this next time";
-export const FOUR_QUESTIONS = "Four quick questions";
 /**
  * Changed: the locked screens 8 and 9 show one sample question ("Did the game help you see how the creek floods?");
  * Section 42.4 asks for the four Panjim questions, which feed the same feedback endpoint. Section 43.9: the first is
@@ -252,7 +251,32 @@ export const QUESTIONS = [
   "How much more confident are you that Panjim can be protected if the right defenses are built?",
   "How much has the game made you want to talk about what you learnt, or to visit or help protect a mangrove or khazan?"
 ] as const;
-export const THANKS = "Thank you!";
+/**
+ * Section 45.2 (owner decision): the feedback as on Panjim's last card, in Panjim's words and limits
+ * (src/core/lastCard.ts, read only): five star buttons a question (a rating, not game stars), one line to remember,
+ * the age group, and Submit feedback, which turns into "Thank you." in place.
+ */
+export { FEEDBACK_TITLE, FEEDBACK_LINE, SCALE_LOW, SCALE_HIGH, REMEMBER_LABEL, REMEMBER_MAX, AGE_LABEL, AGE_GROUPS, SUBMIT, THANKS } from "@core/lastCard";
+export const rateLabel = (n: number) => `${n} of 5`;
+
+/** Section 45.2: the board box, as Panjim's (src/ui/panjim/resultCards.ts rankHtml), for a day at the Festa. */
+export const RANK = {
+  checkingHead: "The board",
+  checking: "Checking the board.",
+  offlineHead: "Board offline",
+  offline: "The board can't be reached right now. Your points are above.",
+  testHead: "The board",
+  test: "Test session: not on the board.",
+  noNameHead: "The board",
+  listLabel: "The board from 1st place down to you",
+  scrollHint: "Scroll up to see 1st place",
+  top: "Top of the board"
+} as const;
+export const rankNoName = (place: string) => `With a name, this day would be ${place} on the board.`;
+export const rankHead = (place: string) => `${place} on the board`;
+export const rankShort = (n: number) => `${n} points short of the top 10`;
+export const rankBehind = (n: number, place: string) => `${n} points behind ${place}`;
+export const rankKept = (n: number) => `Your best day under this name stays on the board, with ${n} points.`;
 export const SEE_BOARD = "See the Festa board";
 export const BOARD_SHORT = "Festa board";
 export const NEXT_PLAYER = "Next player";

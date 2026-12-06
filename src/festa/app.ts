@@ -149,7 +149,8 @@ export class FestaApp {
   private actionPictures: Partial<Record<ActionKind, string>> = {};
   private top: FestaRow[] | null | undefined = undefined;
   private place: FestaPlace | null | "pending" = null;
-  private answers: Record<string, number> = {};
+  /** Section 45.2: the feedback the last card holds (Panjim's: q1 to q4, remember, age); an item left alone is absent. */
+  private answers: { q1?: number; q2?: number; q3?: number; q4?: number; remember?: string; age?: string } = {};
   private feedbackSent = false;
   /** The day's post to the board, by the day's id: one post a day, and a late reply never lands on a later day. */
   private dayPost: { runId: string; reply: Promise<FestaPlace | null> } | null = null;
@@ -928,11 +929,10 @@ export class FestaApp {
       this.scene.setFlood(null);
       this.scene.setCrowd(null);
     }
-    this.maya.show(true);
-    this.maya.place("right");
+    // Section 45.2: one wide card; Maya steps aside
+    this.maya.show(false);
     // Section 43.3: the whole good news only when the Festa and at least 85% of the homes stayed dry.
     const won = day.festDry && T.lastTitle(true, day.homesDryAllDay, day.homes) === T.DRY_TITLE;
-    this.maya.say(won ? "happy" : "greet", won ? T.MAYA.happyDry : T.closeOrLost(day.homesDryAllDay, day.homes));
     if (!this.dayPost || this.dayPost.runId !== this.runId) {
       const runId = this.runId;
       const reply = postFestaDay(runId, this.name, [...this.plan], this.test);
@@ -949,24 +949,30 @@ export class FestaApp {
     // Section 44.8: the tip names the biggest cost and one way round it; with no cost, praise the mix (or, if homes
     // were lost, what the builds left out)
     const advice = costTip(this.day, this.plan) ?? (won ? PRAISE_MIX : tryNext(this.day.board, this.plan));
+    // Section 45.2 (owner decision): Panjim's last card. Left: the result, two tiles, the fact or the advice, and the
+    // board box; right, lighter: the feedback; the buttons across the bottom.
+    const tip = won
+      ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>`
+      : `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`;
     this.layer.innerHTML = `<section class="fs-card fs-last ${day.festDry ? "fs-last-dry" : "fs-last-wet"}" role="dialog" aria-labelledby="fs-last-title">
-      <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
-      <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
-      <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
-      <div class="fs-tiles"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div class="fs-tile-nature"><span>${esc(T.NATURE)}</span><b><i aria-hidden="true">${LEAF}</i>${esc(T.naturePercent(day.nature.percent))}</b></div><div><span>${esc(T.BOARD_SHORT)}</span><b class="fs-place-cell">…</b></div></div>
-      ${
-        `<div class="fs-advice"><h3>${esc(T.TRY_NEXT)}</h3><p>${esc(advice.line)}</p><p class="fs-small">${esc(advice.rule)}</p></div>`
-      }${
-        won ? `<div class="fs-fact"><span class="fs-icon">${ICON.mangrove}</span><p>${esc(T.MANGROVE_FACT)}</p></div>` : ""
-      }
-      <div class="fs-questions"></div>
+      <div class="fs-last-cols">
+        <div class="fs-last-left">
+          <p class="fs-kicker ${day.festDry ? "" : "fs-kicker-risk"}">${esc(T.FESTA)}</p>
+          <h1 class="fs-h1" id="fs-last-title">${esc(T.lastTitle(day.festDry, day.homesDryAllDay, day.homes))}</h1>
+          <p class="fs-body">${esc(line.before)}<b class="fs-good">${esc(line.strong)}</b>${esc(line.after)}</p>
+          <div class="fs-tiles fs-tiles-two"><div><span>${esc(T.POINTS)}</span><b>${fmt(day.points)}</b></div><div class="fs-tile-nature"><span>${esc(T.NATURE)}</span><b><i aria-hidden="true">${LEAF}</i>${esc(T.naturePercent(day.nature.percent))}</b></div></div>
+          ${tip}
+          <aside class="fs-rank-box" aria-live="polite"></aside>
+        </div>
+        <form class="fs-last-right fs-fb" novalidate>${this.feedbackHtml()}</form>
+      </div>
       <div class="fs-row fs-last-buttons">${
         day.festDry
-          ? `<button type="button" class="fs-btn fs-btn-line fs-grow fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-coral fs-grow fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
-          : `<button type="button" class="fs-btn fs-btn-coral fs-grow fs-again">${esc(T.TRY_AGAIN)}</button><button type="button" class="fs-btn fs-btn-line fs-grow fs-see-board">${esc(T.BOARD_SHORT)}</button><button type="button" class="fs-btn fs-btn-line fs-grow fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
+          ? `<button type="button" class="fs-btn fs-btn-line fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-coral fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
+          : `<button type="button" class="fs-btn fs-btn-coral fs-again">${esc(T.TRY_AGAIN)}</button><button type="button" class="fs-btn fs-btn-line fs-see-board">${esc(T.SEE_BOARD)}</button><button type="button" class="fs-btn fs-btn-line fs-next-player">${esc(T.NEXT_PLAYER)}</button>`
       }</div>
     </section>`;
-    this.renderQuestions();
+    this.wireFeedback();
     this.renderPlace();
     this.layer.querySelector(".fs-see-board")!.addEventListener("click", () => void this.showBoard());
     this.layer.querySelector(".fs-next-player")!.addEventListener("click", () => this.nextPlayer());
@@ -976,38 +982,100 @@ export class FestaApp {
     });
   }
 
+  /**
+   * Section 45.2: the board box, as Panjim's rankHtml: a head line, the gap, and the rows from 1st place down to the
+   * player's own row (last, in gold), three rows high and scrolling, opened at the player's row.
+   */
   private renderPlace(): void {
-    const cell = this.layer.querySelector(".fs-place-cell");
-    if (!cell) return;
+    const box = this.layer.querySelector<HTMLElement>(".fs-rank-box");
+    if (!box) return;
     const p = this.place;
-    if (p === "pending") cell.textContent = "…";
-    else if (!p) cell.textContent = T.OFFLINE_SHORT;
-    else if (!this.name || p.tagged) cell.textContent = T.NOT_ON_BOARD;
-    else cell.textContent = T.ordinal(p.rank);
+    const note = (head: string, line: string) => `<div class="fs-rank-head">${esc(head)}</div><p class="fs-rank-note">${esc(line)}</p>`;
+    if (p === "pending") box.innerHTML = note(T.RANK.checkingHead, T.RANK.checking);
+    else if (!p) box.innerHTML = note(T.RANK.offlineHead, T.RANK.offline);
+    else if (p.tagged) box.innerHTML = note(T.RANK.testHead, T.RANK.test);
+    else if (!this.name) box.innerHTML = note(T.RANK.noNameHead, T.rankNoName(T.ordinal(p.rank)));
+    else {
+      const name = this.name;
+      const own = (r: FestaRow) => r.name === name && r.rank === p.rank && r.points === p.points;
+      // 1st place down to the player: the top 10 and the rows around the player, each once, the player's own row last
+      const seen = new Set<string>();
+      const listed = [...p.top, ...p.around]
+        .filter((r) => !own(r) && (r.rank < p.rank || (r.rank === p.rank && r.points >= p.points)))
+        .filter((r) => (seen.has(`${r.rank}|${r.name}`) ? false : (seen.add(`${r.rank}|${r.name}`), true)))
+        .sort((a, b) => a.rank - b.rank || b.points - a.points);
+      const tenth = p.top.length >= 10 ? p.top[9].points : null;
+      const head = p.rank <= 10 || tenth === null ? T.rankHead(T.ordinal(p.rank)) : T.rankShort(tenth - p.points);
+      const nearest = listed[listed.length - 1];
+      const gap = p.kept ? T.rankKept(p.points) : nearest ? T.rankBehind(nearest.points - p.points, T.ordinal(nearest.rank)) : T.RANK.top;
+      const row = (r: FestaRow, me = false) =>
+        `<li class="${me ? "fs-me" : ""}"${me ? ' aria-current="true"' : ""}><span class="fs-rank-place">${r.rank}</span><span class="fs-rank-name">${esc(r.name)}</span><b>${fmt(r.points)}</b></li>`;
+      box.innerHTML = `${note(head, gap)}<ol class="fs-rank-rows" tabindex="0" aria-label="${esc(T.RANK.listLabel)}">${listed.map((r) => row(r)).join("")}${row({ rank: p.rank, name, points: p.points, stars: 0 }, true)}</ol>${listed.length + 1 > 3 ? `<p class="fs-rank-hint">${esc(T.RANK.scrollHint)}</p>` : ""}`;
+      const list = box.querySelector<HTMLElement>(".fs-rank-rows");
+      if (list) list.scrollTop = list.scrollHeight;
+    }
   }
 
-  private renderQuestions(): void {
-    const box = this.layer.querySelector(".fs-questions");
-    if (!box) return;
-    const i = Object.keys(this.answers).length;
-    if (i >= T.QUESTIONS.length) {
-      box.innerHTML = `<h3>${esc(T.FOUR_QUESTIONS)}</h3><p class="fs-good">${esc(T.THANKS)}</p>`;
-      this.sendFeedback();
-      return;
-    }
-    box.innerHTML = `<h3>${esc(T.FOUR_QUESTIONS)}</h3><p class="fs-q">${esc(T.QUESTIONS[i])}</p><div class="fs-scale" role="group" aria-label="1 Not at all, 5 A lot">${[1, 2, 3, 4, 5]
-      .map((n) => `<button type="button" class="fs-num-btn" data-n="${n}">${n}</button>`)
-      .join("")}</div>`;
-    box.querySelectorAll<HTMLButtonElement>(".fs-num-btn").forEach((b) =>
+  /** Section 45.2: the feedback, as Panjim's last card's right column. */
+  private feedbackHtml(): string {
+    const a = this.answers;
+    if (this.feedbackSent) return `<h3 class="fs-fb-title">${esc(T.FEEDBACK_TITLE)}</h3><p class="fs-fb-thanks">${esc(T.THANKS)}</p>`;
+    const stars = (key: string, value: number | undefined) =>
+      [1, 2, 3, 4, 5].map((n) => `<button type="button" class="fs-fb-star${value !== undefined && n <= value ? " fs-on" : ""}" data-key="${key}" data-value="${n}" aria-label="${esc(T.rateLabel(n))}" aria-pressed="${value === n}">★</button>`).join("");
+    const questions = T.QUESTIONS.map((q, i) => {
+      const key = `q${i + 1}` as "q1";
+      return `<div class="fs-fb-row"><span class="fs-fb-q" id="fs-fb-${key}">${esc(q)}</span><div class="fs-fb-stars" role="group" aria-labelledby="fs-fb-${key}">${stars(key, a[key])}</div></div>`;
+    }).join("");
+    return `<h3 class="fs-fb-title">${esc(T.FEEDBACK_TITLE)}</h3>
+      <p class="fs-fb-line">${esc(T.FEEDBACK_LINE)}</p>
+      <div class="fs-fb-questions">${questions}</div>
+      <p class="fs-fb-ends" aria-hidden="true"><span>${esc(T.SCALE_LOW)}</span><span>${esc(T.SCALE_HIGH)}</span></p>
+      <label class="fs-fb-remember"><span>${esc(T.REMEMBER_LABEL)}</span><input type="text" class="fs-fb-remember-field" maxlength="${T.REMEMBER_MAX}" autocomplete="off" value="${esc(a.remember ?? "")}"></label>
+      <fieldset class="fs-fb-age"><legend>${esc(T.AGE_LABEL)}</legend><div class="fs-fb-age-boxes">${T.AGE_GROUPS.map((g) => `<label class="fs-fb-age-box"><input type="checkbox" value="${g.code}"${a.age === g.code ? " checked" : ""}><span>${esc(g.label)}</span></label>`).join("")}</div></fieldset>
+      <button type="submit" class="fs-btn fs-btn-jade fs-fb-submit">${esc(T.SUBMIT)}</button>`;
+  }
+
+  private wireFeedback(): void {
+    const form = this.layer.querySelector<HTMLFormElement>(".fs-fb");
+    if (!form) return;
+    form.querySelectorAll<HTMLButtonElement>(".fs-fb-star").forEach((b) =>
       b.addEventListener("click", () => {
-        this.answers[`q${i + 1}`] = Number(b.dataset.n);
-        this.renderQuestions();
+        const key = b.dataset.key as "q1";
+        const value = Number(b.dataset.value);
+        this.answers[key] = value;
+        form.querySelectorAll<HTMLButtonElement>(`.fs-fb-star[data-key="${key}"]`).forEach((o) => {
+          const n = Number(o.dataset.value);
+          o.classList.toggle("fs-on", n <= value);
+          o.setAttribute("aria-pressed", String(n === value));
+        });
       })
     );
+    const remember = form.querySelector<HTMLInputElement>(".fs-fb-remember-field");
+    remember?.addEventListener("input", () => {
+      const v = remember.value.replace(/\s+/g, " ").trim().slice(0, T.REMEMBER_MAX);
+      if (v) this.answers.remember = v;
+      else delete this.answers.remember;
+    });
+    // one age box at most: ticking another unticks the first
+    form.querySelectorAll<HTMLInputElement>(".fs-fb-age-box input").forEach((box) =>
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          this.answers.age = box.value;
+          form.querySelectorAll<HTMLInputElement>(".fs-fb-age-box input").forEach((o) => (o.checked = o === box));
+        } else if (this.answers.age === box.value) delete this.answers.age;
+      })
+    );
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      // everything is optional: an empty form is a submission too
+      this.sendFeedback(true);
+      form.innerHTML = this.feedbackHtml();
+    });
   }
 
-  private sendFeedback(): void {
-    if (this.feedbackSent || !Object.keys(this.answers).length) return;
+  /** Sends what the card holds, once: on Submit feedback (even empty), or on Try again or Next player if anything was answered. */
+  private sendFeedback(submitted = false): void {
+    if (this.feedbackSent || (!submitted && !Object.keys(this.answers).length)) return;
     this.feedbackSent = true;
     // This day's id and answers now, sent once the server has recorded the day (Panjim's feedback endpoint takes a form
     // only for a day it has recorded), however long that takes and whatever screen comes next.
