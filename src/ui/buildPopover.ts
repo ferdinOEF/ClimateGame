@@ -181,7 +181,7 @@ export class BuildPopover {
     mode: PopoverMode = {}
   ): void {
     this.el.innerHTML = "";
-    this.el.classList.remove("as-cards");
+    this.el.classList.remove("as-cards", "dredge-card");
     if (options.length === 0) {
       this.hide();
       return;
@@ -255,6 +255,7 @@ export class BuildPopover {
   ): void {
     this.el.innerHTML = "";
     this.el.classList.add("as-cards");
+    this.el.classList.remove("dredge-card");
     this.openedAt = performance.now();
     // Section 37.2: the bottom banner goes while the cards are open (they are placed clear of it too, `avoid`).
     this.backdrop.parentElement?.classList.add("build-menu-open");
@@ -422,9 +423,81 @@ export class BuildPopover {
   }
 
   /** A one-line note in place of a build menu (a tile that is not part of the game). */
+  /**
+   * Section 48.4 (screen 13): the one card a creek tile opens, while the creek is choked. Its words are the locked
+   * screen's; `keeps` is the model's number (ActionRun.dredgeChange, the same exposure the flood resolves with), null
+   * when no flood is still to come. `blocked`: the action cannot be taken now (a storm is playing).
+   */
+  showDredgeCard(screenX: number, screenY: number, keeps: number | null, onAct: () => void, mode: { avoid?: string[]; blocked?: boolean; onHover?: (on: boolean) => void } = {}): void {
+    this.el.innerHTML = "";
+    this.el.classList.add("as-cards", "dredge-card");
+    this.openedAt = performance.now();
+    this.backdrop.parentElement?.classList.add("build-menu-open");
+    const head = document.createElement("div");
+    head.className = "build-card-head dredge-head";
+    head.textContent = "St Inez creek";
+    this.el.appendChild(head);
+    const title = document.createElement("div");
+    title.className = "dredge-title";
+    title.innerHTML = `<span class="dredge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 15c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5M4 19c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5M7 11l4-6 3 4 3-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="dredge-names"><span class="dredge-name">Dredge and clean the creek</span><span class="dredge-sub">One action. The whole creek.</span></span>`;
+    this.el.appendChild(title);
+    const line = document.createElement("p");
+    line.className = "dredge-line";
+    line.textContent = "Scoops out the mud and the plastic, so the creek can carry rain and flood water to the Mandovi again.";
+    this.el.appendChild(line);
+    if (keeps !== null) {
+      const preview = document.createElement("p");
+      preview.className = "dredge-preview";
+      preview.dataset.keeps = String(keeps);
+      preview.textContent = `Keeps ${keeps} creek side ${keeps === 1 ? "home" : "homes"} dry in the flood`;
+      this.el.appendChild(preview);
+    }
+    const why = document.createElement("button");
+    why.type = "button";
+    why.className = "dredge-why";
+    why.textContent = "Why?";
+    why.setAttribute("aria-expanded", "false");
+    const hint = document.createElement("p");
+    hint.className = "dredge-hint";
+    hint.hidden = true;
+    hint.textContent = "Think of a cup that holds water. Fill it with mud and plastic and it overflows much sooner. A choked creek does the same: the rain spills into homes.";
+    why.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hint.hidden = !hint.hidden;
+      why.setAttribute("aria-expanded", String(!hint.hidden));
+      this.placeBeside(screenX, screenY, mode.avoid ?? []);
+    });
+    this.el.append(why, hint);
+    const rule = document.createElement("p");
+    rule.className = "dredge-rule";
+    rule.textContent = "In this game one clean up clears the whole creek at once. A real clean up takes months of digging.";
+    this.el.appendChild(rule);
+    const act = document.createElement("button");
+    act.type = "button";
+    act.className = "dredge-act" + (mode.blocked ? " disabled" : "");
+    act.textContent = "Dredge and clean";
+    if (mode.blocked) act.setAttribute("aria-disabled", "true");
+    else
+      act.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (e.detail > 0 && performance.now() - this.openedAt < CARD_CLICK_GUARD_MS) return;
+        onAct();
+        this.hide();
+      });
+    if (mode.onHover && !mode.blocked) {
+      act.addEventListener("pointerenter", () => mode.onHover?.(true));
+      act.addEventListener("pointerleave", () => mode.onHover?.(false));
+      this.cardHover = () => mode.onHover?.(false);
+    }
+    this.el.appendChild(act);
+    this.placeBeside(screenX, screenY, mode.avoid ?? []);
+    this.returnFocus = document.activeElement instanceof HTMLElement && !this.el.contains(document.activeElement) ? document.activeElement : null;
+    act.focus({ preventScroll: true });
+  }
+
   showNote(screenX: number, screenY: number, text: string): void {
     this.el.innerHTML = "";
-    this.el.classList.remove("as-cards");
+    this.el.classList.remove("as-cards", "dredge-card");
     const note = document.createElement("div");
     note.className = "built-info-note popover-note";
     note.textContent = text;
@@ -442,7 +515,7 @@ export class BuildPopover {
    */
   showInfo(screenX: number, screenY: number, info: BuiltElementInfo): void {
     this.el.innerHTML = "";
-    this.el.classList.remove("as-cards");
+    this.el.classList.remove("as-cards", "dredge-card");
     const header = document.createElement("div");
     header.className = "build-option built-info-header";
     const label = info.kindLabel ? `${info.name} <em>${info.kindLabel}</em>` : info.name;

@@ -5515,3 +5515,214 @@
     animation: none;
   }
 }
+
+/* Section 48.4 (screen 13): St Inez creek's one card, Dredge and clean. */
+.build-popover.dredge-card {
+  width: min(400px, calc(100vw - 32px));
+  padding-bottom: 14px;
+}
+.dredge-card .dredge-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 14px 10px;
+  padding: 12px 14px;
+  border: 2px solid var(--icon-flood);
+  border-radius: 12px;
+  background: var(--panel-raised);
+}
+.dredge-card .dredge-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--band);
+  color: var(--band-ink);
+}
+.dredge-card .dredge-names {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dredge-card .dredge-name {
+  font-size: 1.22rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.dredge-card .dredge-sub {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.dredge-card .dredge-line,
+.dredge-card .dredge-preview,
+.dredge-card .dredge-rule,
+.dredge-card .dredge-hint {
+  margin: 8px 14px 0;
+  line-height: 1.45;
+}
+.dredge-card .dredge-line {
+  font-size: 1rem;
+  color: var(--ink);
+}
+.dredge-card .dredge-preview {
+  font-weight: 700;
+  color: var(--good);
+}
+.dredge-card .dredge-why {
+  align-self: flex-start;
+  width: auto;
+  margin: 8px 14px 0;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dredge-card .dredge-hint {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-edge);
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.dredge-card .dredge-rule {
+  font-size: 0.84rem;
+  color: var(--ink-3);
+}
+.dredge-card .dredge-act {
+  display: block;
+  width: calc(100% - 28px);
+  margin: 12px 14px 0;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cta);
+  box-shadow: 0 3px 0 var(--cta-shadow);
+  color: var(--cta-ink);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dredge-card .dredge-act:hover:not(.disabled) {
+  background: var(--gold-soft);
+}
+.dredge-card .dredge-act.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Section 48.4 (screens 13 to 15): the St Inez creek chip, top right, and the moment's caption and Skip. */
+.creek-chip {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--panel-raised);
+  box-shadow: 0 4px 14px var(--hud-shadow);
+  pointer-events: auto;
+}
+.creek-chip .creek-chip-name {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.creek-chip .creek-chip-state {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+.creek-chip.choked .creek-chip-state {
+  color: var(--warn-ink);
+}
+.creek-chip.clean .creek-chip-state {
+  color: var(--good);
+}
+.creek-chip.cleaning .creek-chip-state {
+  color: var(--accent-ink);
+}
+.creek-chip .creek-chip-bar {
+  width: 110px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--mesh);
+  overflow: hidden;
+}
+.creek-chip .creek-chip-bar > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--icon-flood);
+}
+.creek-caption {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 31;
+  transform: translateX(-50%);
+  padding: 9px 22px;
+  border-radius: 14px;
+  background: var(--band);
+  color: var(--band-ink);
+  font-size: 1.3rem;
+  font-weight: 800;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.creek-count {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  z-index: 31;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--panel-raised);
+  color: var(--ink);
+  font-weight: 700;
+  pointer-events: none;
+}
+.creek-skip {
+  position: absolute;
+  bottom: 22px;
+  right: 22px;
+  z-index: 32;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel-raised);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  box-shadow: 0 4px 14px var(--hud-shadow);
+  cursor: pointer;
+}
+
+/* Section 48.4: the creek's line on a storm's result card. */
+.result-creek {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+.result-try {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+}
+
+/* Section 48.4: the bottom hint keeps out of the creek's moment. */
+.dredging .empty-prompt {
+  display: none;
+}

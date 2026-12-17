@@ -323,3 +323,16 @@
   background: var(--button);
   border-color: var(--button-on-border);
 }
+
+/* Section 48.4: the creek's line on a storm's result card. */
+.result-cards .result-creek.clean {
+  color: var(--good);
+}
+
+.result-cards .result-creek.choked {
+  color: var(--warn-ink);
+}
+
+.result-cards .result-try {
+  color: var(--ink-2);
+}

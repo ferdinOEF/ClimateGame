@@ -11,6 +11,9 @@ import { HazardOverlayManager, FLOOD_OVERLAY_COLORS, CYCLONE_OVERLAY_COLORS, typ
 import { CloudLayerManager } from "@render/cloudLayerManager";
 import { BoardSkirtManager } from "@render/boardSkirtManager";
 import { WaterSurface } from "@render/waterSurface";
+import { CreekVisual } from "@render/creekVisual";
+import { CreekChip } from "@ui/panjim/creekChip";
+import { playDredgeMoment } from "./dredgeMoment";
 import { BuildableOverlay } from "@render/buildableOverlay";
 import { buildFamilies, type CreekMarks } from "@core/buildableTiles";
 import { WaveFrontManager } from "@render/waveFrontManager";
@@ -168,6 +171,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     setShake,
     focusPoint,
     cameraDistance,
+    glideTo,
     wasDrag,
     frameStats,
     zoomBy,
@@ -545,6 +549,15 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
   state.creek = setup.creek;
+  // Section 48.4: St Inez creek's look (choked, clean, the moment between) and its HUD chip, on Panjim's board.
+  const creekVisual = goldenHour && state.creek ? new CreekVisual(state.creek.order.map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; })) : null;
+  if (creekVisual) {
+    creekVisual.setReducedMotion(prefersReducedMotionNow());
+    creekVisual.setProgress(state.creek!.clean ? 1 : 0);
+    scene.add(creekVisual.group);
+  }
+  let creekPlaying = false;
+  const creekChip = creekVisual ? new CreekChip(container, state.creek!.name) : null;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
 
@@ -1044,6 +1057,29 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             // The bottom prompt too (Section 13.4): not during a storm or its result cards.
             container.querySelector(".empty-prompt")?.classList.toggle("held", !visible);
           },
+          playDredge: creekVisual
+            ? () => {
+                creekPlaying = true;
+                buildPopover.hide();
+                return playDredgeMoment({
+                  container,
+                  visual: creekVisual,
+                  chip: creekChip,
+                  reduced: prefersReducedMotionNow(),
+                  frameCreek: () => {
+                    const was = focusPoint();
+                    const wasDistance = cameraDistance();
+                    const xs = creekVisual.centres.map((c) => c.x);
+                    const zs = creekVisual.centres.map((c) => c.z);
+                    focusOn((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2, false);
+                    fitTo(Math.max(14, (Math.max(...xs) - Math.min(...xs)) * 1.5), Math.max(10, (Math.max(...zs) - Math.min(...zs)) * 1.3), false);
+                    return () => glideTo(was.x, was.z, wasDistance);
+                  }
+                }).finally(() => {
+                  creekPlaying = false;
+                });
+              }
+            : undefined,
           frameWorld: (box, keepClear, arrows, places) => {
             // A gentle glide (cancelled by any drag) to frame the box, a little wider than it.
             focusOn((box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2, false);
@@ -2638,6 +2674,18 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       return;
     }
 
+    // Section 48.4: a creek tile opens one card, Dredge and clean, while the creek is choked; once clean it takes no tap.
+    if (panjim && state.creek?.keys.has(key)) {
+      if (state.creek.clean || !panjim.run.canDredge()) return;
+      const controller = panjim;
+      buildPopover.showDredgeCard(screen.x, screen.y, controller.dredgeKeeps(), () => void controller.dredge(), {
+        avoid: [".panjim-clock", ".get-ready", ".maya-bubble:not([hidden])", ".maya-figure-wrap", ".creek-chip", ".map-corner", ".hud-chrome"],
+        blocked: controller.isBusy,
+        onHover: (on) => controller.dredgeHover(on)
+      });
+      return;
+    }
+
     const built = state.elements.get(key);
     // Section 25.1: a broken seawall or dam opens the build menu: a new build replaces it.
     if (built && !built.broken) {
@@ -3142,6 +3190,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           // The khazan's pond is its west half (render/defenceGeometry.ts; a khazan is never turned).
           else if (placed.elementId === "khazan") khazanPonds.push({ x: placed.x - 0.3, y: placed.y + 0.035, z: placed.z, radius: 0.24 });
         }
+        // Section 48.4: a clean St Inez creek draws egrets and kingfishers, as a mangrove does (every third tile).
+        if (creekVisual && state.creek?.clean) creekVisual.centres.forEach((c, i) => i % 3 === 1 && mangroves.push({ x: c.x, y: 0.32, z: c.z }));
         const waters: { x: number; y: number; z: number }[] = [];
         for (const tile of dolphinWaterTilesOnce()) if (!state.elements.has(tile.key)) waters.push(tile.point);
         wildlife.setSources({ mangroves, khazanPonds, waters });
@@ -3157,6 +3207,16 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
     panjim?.frame();
     waterSurface?.tick(nowMs);
+    if (creekVisual && state.creek) {
+      // Not while the moment plays: the creek follows the run (an undo or a replay puts it back as it was).
+      if (!creekPlaying) {
+        creekVisual.setProgress(state.creek.clean ? 1 : 0);
+        creekChip?.set(state.creek.clean ? "clean" : "choked");
+      }
+      creekVisual.tick(nowMs);
+      creekChip?.setVisible(!stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])"));
+      creekMarks = { keys: state.creek.keys, clean: state.creek.clean };
+    }
     if (buildableOverlay) {
       const show = !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])");
       buildableOverlay.setVisible(show);
@@ -3623,6 +3683,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     coneOverlay.dispose();
     townDecor?.dispose();
     waterSurface?.dispose();
+    creekVisual?.dispose();
+    creekChip?.dispose();
     buildableOverlay?.dispose();
     ambientLife?.dispose();
     tooltips.dispose();

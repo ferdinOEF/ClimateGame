@@ -6,6 +6,9 @@ import { buildFamilyAt } from "../src/core/buildableTiles";
 import { mapById } from "../src/levels/levelMap";
 import type { ActionRun } from "../src/core/actionRun";
 import type { AxialCoord } from "../src/core/hex";
+import { DREDGE_ROW_LABEL } from "../src/core/phaseObjectives";
+import { prepProgress } from "../src/core/prep";
+import { creekHtml } from "../src/ui/panjim/resultCards";
 
 /**
  * Section 48.4: St Inez creek and Dredge and clean (game rules, core/creek.ts). The creek starts choked; in the 2040
@@ -134,5 +137,44 @@ describe("St Inez creek (Section 48.4)", () => {
     expect(run.state.creek!.clean).toBe(false);
     run.restore(after);
     expect(run.state.creek!.clean).toBe(true);
+  });
+
+  it("the result card's creek line is the preview: the homes the card said it keeps dry are the homes the choked creek floods", () => {
+    const run = newPanjimRun({ objectives: false, points: false });
+    const away = awayTiles(run);
+    const storm = flood(run);
+    let said = -1;
+    while (!run.landed.has(storm.id)) {
+      // The last year before the flood: what the card would say now.
+      if (run.yearsUntil(storm) <= 1 && said < 0) {
+        const change = run.dredgeChange(storm)!;
+        said = change.saved.length - change.added.length;
+      }
+      const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
+      run.build(at, run.state.buildableAt(at)[0].id);
+    }
+    const effect = run.creekEffects.get(storm.id)!;
+    expect(effect.clean).toBe(false);
+    expect(effect.homes).toBe(said);
+    expect(effect.homes).toBeGreaterThan(0);
+    expect(creekHtml(effect)).toContain(`St Inez creek was choked: ${effect.homes} homes flooded`);
+    expect(creekHtml(effect)).toContain("Try this next time:");
+    expect(creekHtml({ clean: true, homes: 3 })).toContain("Your clean creek carried the water away: 3 homes");
+    expect(creekHtml({ clean: true, homes: 0 })).toBe("");
+  });
+
+  it("the 2040 flood's objective asks to dredge while the creek is choked, and the row ticks once it is clean", () => {
+    const run = newPanjimRun({ objectives: true, points: false });
+    const away = awayTiles(run);
+    const storm = flood(run);
+    while (run.nextChallenge()?.id !== storm.id) {
+      const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
+      run.build(at, run.state.buildableAt(at)[0].id);
+    }
+    const row = run.prep.find((job) => job.elementId === "dredge");
+    expect(row?.label).toBe(DREDGE_ROW_LABEL);
+    expect(prepProgress(row!, run.state, run.zones!).done).toBe(false);
+    run.dredge();
+    expect(prepProgress(row!, run.state, run.zones!).done).toBe(true);
   });
 });

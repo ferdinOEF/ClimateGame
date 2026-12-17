@@ -543,7 +543,7 @@ export class ActionRun {
     };
     const savedRowsFit =
       !!copy.prep &&
-      (!this.prepConfig?.model || copy.prep.every((job) => job.templateId.startsWith("model:") && (NATURE_BASED as readonly string[]).includes(job.elementId))) &&
+      (!this.prepConfig?.model || copy.prep.every((job) => job.elementId === "dredge" || job.templateId.startsWith("model:") && (NATURE_BASED as readonly string[]).includes(job.elementId))) &&
       copy.prep.every((job) => !(job.tiles ?? []).some((key) => shelterOfJob(job)?.has(key)));
     if (savedRowsFit) {
       // Section 34b.4: a copy, so the rows credited after a retry never write into the snapshot it came from.
@@ -1066,6 +1066,33 @@ export class ActionRun {
     this.endPoints = endPoints(this.state.biodiversity - this.bioStart, after, config.values);
   }
 
+  /**
+   * Section 48.4: what St Inez creek did in each storm that brought a flood, for its result card: the homes a clean
+   * creek kept dry (the choked creek would have flooded them), or the homes the choked creek flooded (a clean one would
+   * have kept them dry). Worked out as the storm comes, on the board as it stands, with the same exposure it resolves with.
+   */
+  readonly creekEffects = new Map<string, { clean: boolean; homes: number }>();
+
+  private noteCreek(challenge: ScheduledChallenge): void {
+    const creek = this.state.creek;
+    if (!creek || challenge.kind === "cyclone" || !this.climate || !this.zones) return;
+    const atRisk = (clean: boolean): number => {
+      const board = this.state.clone();
+      board.creek!.clean = clean;
+      const site = this.landfallOf(challenge);
+      return computeExposure(board, this.zones!, challenge.kind, this.intensityOf(challenge), this.climate!.intensityPerStrength, {
+        combos: this.combos,
+        houseRule: this.houseRule,
+        houseStars: this.houseStarsFor(challenge),
+        landfallSites: site === null ? null : [site],
+        sheltered: shelterOf(challenge),
+        wind: challenge.wind,
+        turn: this.state.turn
+      }).housesAtRisk.length;
+    };
+    this.creekEffects.set(challenge.id, { clean: creek.clean, homes: Math.max(0, atRisk(false) - atRisk(true)) });
+  }
+
   /** A storm resolves against the board. */
   protected land(challenge: ScheduledChallenge): RunEvent[] {
     const events: RunEvent[] = [];
@@ -1087,6 +1114,7 @@ export class ActionRun {
         wind: challenge.wind
       };
       const before = this.pointsConfig ? this.state.clone() : null;
+      this.noteCreek(challenge);
       const record = resolveStorm(this.state, args);
       this.outcomes.set(challenge.id, record.outcome);
       this.stormRecords.set(challenge.id, record);

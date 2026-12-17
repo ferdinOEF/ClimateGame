@@ -97,6 +97,8 @@ export function discoveryTotal(): number {
 /** The title a discovery gets in the Field Guide's notes: the first element it belongs to. */
 export function discoveryNoteTitle(fact: Fact): string {
   const id = fact.elements[0] ?? fact.id;
+  // Section 48.4: Dredge and clean is an action, not an element.
+  if (id === "dredge") return "St Inez creek";
   return ELEMENT_BY_ID.get(id)?.name ?? id;
 }
 

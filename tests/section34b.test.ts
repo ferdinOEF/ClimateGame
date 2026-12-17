@@ -99,7 +99,8 @@ describe("34b.2: Maya's bubble, and tips one a year", () => {
     expect(maya).toContain("this.dismissEl.hidden = !!line.hint || !!line.sticky;");
     // The storm's calls, the calm and the replay are the passing lines.
     const controller = readFileSync("src/app/panjimController.ts", "utf8");
-    expect(controller.match(/hint: true/g)).toHaveLength(3);
+    // Section 48.4: and Maya's cheer when the creek is clean.
+    expect(controller.match(/hint: true/g)).toHaveLength(4);
   });
 
   it("says at most one fact or tip a year, and never the same one twice in a run", () => {
@@ -274,6 +275,8 @@ describe("34b.4: rows count the place they name", () => {
     expect(prepProgress(row!, run.state, run.zones!).current).toBeGreaterThanOrEqual(1);
     // The review's MAJOR: the target counts the credited builds too, so no row starts done.
     for (const r of run.prep) {
+      // Section 48.4: the creek's row is an action (one Dredge and clean), not builds.
+      if (r.elementId === "dredge") continue;
       expect(r.count, r.label).toBe(new Set(r.credited).size + (run.objective?.picks.filter((p) => p.elementId === r.elementId && r.placeTiles!.includes(p.key)).length ?? 0));
       expect(prepProgress(r, run.state, run.zones!).done, `${r.label} starts done`).toBe(false);
     }

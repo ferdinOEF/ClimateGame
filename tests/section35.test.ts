@@ -46,7 +46,7 @@ describe("result card 1: Points this storm", () => {
   });
 
   it("is shown on card 1 only when the run counts points", () => {
-    expect(controller).toMatch(/resultCard\(result, points\)/);
+    expect(controller).toMatch(/resultCard\(result, points[,)]/);
     expect(controller).toMatch(/this\.tutorial \? \{\} : \{ points: pointsConfig\(host\) \}/);
   });
 });

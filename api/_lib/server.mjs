@@ -1416,6 +1416,10 @@ function generatePrep(challenge, exposure, state, zones, config) {
   return jobs;
 }
 function prepProgress(job, state, zones) {
+  if (job.elementId === "dredge") {
+    const current2 = state.creek?.clean ? 1 : 0;
+    return { current: current2, target: 1, done: current2 >= 1 };
+  }
   const standing = job.credited ? [...new Set(job.credited)].filter((key) => state.elements.get(key)?.elementId === job.elementId).length : standingIn(state, zones, job.elementId, job.zone, job.tiles ? new Set(job.tiles) : void 0) - job.baseline;
   const current = Math.min(Math.max(0, standing), job.count);
   return { current, target: job.count, done: current >= job.count };
@@ -1456,6 +1460,8 @@ function generatePhaseObjective(input) {
   const { state, storm } = input;
   const board = state.clone();
   const lostBefore = homesLost(board, storm, input.landfallZoneTiles).size;
+  const dredge = input.challenge.kind === "flood" && board.creek && !board.creek.clean ? dredgeRow(input, board) : null;
+  if (dredge) input = { ...input, budget: Math.max(0, input.budget - 1) };
   const homes = input.area.map((key) => {
     const [q, r] = key.split(",").map(Number);
     return { q, r };
@@ -1526,7 +1532,32 @@ function generatePhaseObjective(input) {
     pick2(input.budget);
     rows = rowsOf(input, picks, candidates);
   }
+  if (dredge) rows.push(dredge);
   return { picks, rows, lostBefore, lostAfter: lost };
+}
+var DREDGE_ROW_LABEL = "Dredge and clean St Inez creek";
+function dredgeRow(input, board) {
+  const before = homesLost(board, input.storm, input.landfallZoneTiles).size;
+  board.creek.clean = true;
+  const homes = before - homesLost(board, input.storm, input.landfallZoneTiles).size;
+  const tiles = [...board.creek.order];
+  return {
+    id: `${input.challenge.id}:dredge`,
+    challengeId: input.challenge.id,
+    templateId: "dredge",
+    elementId: "dredge",
+    zone: "",
+    count: 1,
+    baseline: 0,
+    reward: 0,
+    label: DREDGE_ROW_LABEL,
+    done: false,
+    tiles,
+    pins: [],
+    homes,
+    placeTiles: tiles,
+    place: board.creek.name
+  };
 }
 var WIND_ROW_PANDANUS = 2;
 function windRow(input, board, lostNow, room) {
@@ -2639,7 +2670,7 @@ var ActionRun = class {
       const challenge = this.schedule.find((c) => c.id === job.challengeId);
       return challenge ? shelterOf(challenge) : void 0;
     };
-    const savedRowsFit = !!copy.prep && (!this.prepConfig?.model || copy.prep.every((job) => job.templateId.startsWith("model:") && NATURE_BASED.includes(job.elementId))) && copy.prep.every((job) => !(job.tiles ?? []).some((key) => shelterOfJob(job)?.has(key)));
+    const savedRowsFit = !!copy.prep && (!this.prepConfig?.model || copy.prep.every((job) => job.elementId === "dredge" || job.templateId.startsWith("model:") && NATURE_BASED.includes(job.elementId))) && copy.prep.every((job) => !(job.tiles ?? []).some((key) => shelterOfJob(job)?.has(key)));
     if (savedRowsFit) {
       this.prep = JSON.parse(JSON.stringify(copy.prep));
       this.objective = null;
@@ -3104,6 +3135,31 @@ var ActionRun = class {
     const after = this.schedule.map((c) => this.stormPoints.get(c.id)?.standing ?? []);
     this.endPoints = endPoints(this.state.biodiversity - this.bioStart, after, config.values);
   }
+  /**
+   * Section 48.4: what St Inez creek did in each storm that brought a flood, for its result card: the homes a clean
+   * creek kept dry (the choked creek would have flooded them), or the homes the choked creek flooded (a clean one would
+   * have kept them dry). Worked out as the storm comes, on the board as it stands, with the same exposure it resolves with.
+   */
+  creekEffects = /* @__PURE__ */ new Map();
+  noteCreek(challenge) {
+    const creek = this.state.creek;
+    if (!creek || challenge.kind === "cyclone" || !this.climate || !this.zones) return;
+    const atRisk = (clean) => {
+      const board = this.state.clone();
+      board.creek.clean = clean;
+      const site = this.landfallOf(challenge);
+      return computeExposure(board, this.zones, challenge.kind, this.intensityOf(challenge), this.climate.intensityPerStrength, {
+        combos: this.combos,
+        houseRule: this.houseRule,
+        houseStars: this.houseStarsFor(challenge),
+        landfallSites: site === null ? null : [site],
+        sheltered: shelterOf(challenge),
+        wind: challenge.wind,
+        turn: this.state.turn
+      }).housesAtRisk.length;
+    };
+    this.creekEffects.set(challenge.id, { clean: creek.clean, homes: Math.max(0, atRisk(false) - atRisk(true)) });
+  }
   /** A storm resolves against the board. */
   land(challenge) {
     const events = [];
@@ -3124,6 +3180,7 @@ var ActionRun = class {
         wind: challenge.wind
       };
       const before = this.pointsConfig ? this.state.clone() : null;
+      this.noteCreek(challenge);
       const record = resolveStorm(this.state, args);
       this.outcomes.set(challenge.id, record.outcome);
       this.stormRecords.set(challenge.id, record);

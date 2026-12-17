@@ -94,8 +94,19 @@ export interface ChallengeFx {
   end: () => void;
 }
 
+/** Section 48.4: Maya's two creek lines (the locked screens' words). */
+export const CREEK_LINES = {
+  choked: "St Inez creek is full of plastic and mud. When the flood comes, the water has nowhere to go.",
+  clean: "The creek can breathe again! Now the flood has a way out to the Mandovi."
+} as const;
+
 export interface PanjimHost {
   container: HTMLElement;
+  /**
+   * Section 48.4: the Dredge and clean moment (5 s, skippable; screen 14). Resolves when it ends or is skipped. Absent
+   * on a board without a creek.
+   */
+  playDredge?: () => Promise<void>;
   /** Section 35.3: the name the player gave for the board, this run only (memory only); null without one. */
   playerName?: () => string | null;
   /** Section 35.5: a name added or changed on the feedback form (kept for Play again, memory only). */
@@ -781,6 +792,8 @@ export class PanjimController {
   private pulseKeys(job: PrepObjective): string[] {
     const zones = this.run.zones;
     if (zones && prepProgress(job, this.host.state, zones).done) return [];
+    // Section 48.4: the creek's row pulses the whole creek until it is dredged.
+    if (job.elementId === "dredge") return [...(job.tiles ?? [])];
     const tiles = new Set(job.tiles ?? []);
     const picks = [...(this.run.objective?.picks ?? []), ...this.aheadPicks].filter((pick) => pick.elementId === job.elementId && tiles.has(pick.key)).map((pick) => pick.key);
     const fits = (key: string): boolean => this.host.state.elements.get(key)?.elementId !== job.elementId && this.host.state.canBuild({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, job.elementId);
@@ -1239,7 +1252,7 @@ export class PanjimController {
     const cards: CardSpec[] = [
       // Section 28.1 (owner decision): back to the start of this storm's build years, no confirm.
       // Section 34b.12 (owner decision 8): the button says where it goes ("Try again from 2026").
-      { body: resultCard(result, points), button: plan.resultButton, alt: retryLabel(this.run.phaseStartYear(challenge)), detail: { link: plan.detailLink, body: defences } }
+      { body: resultCard(result, points, this.run.creekEffects.get(challenge.id)), button: plan.resultButton, alt: retryLabel(this.run.phaseStartYear(challenge)), detail: { link: plan.detailLink, body: defences } }
     ];
     if (next && plan.outlookButton) {
       cards.push({
@@ -2018,7 +2031,58 @@ export class PanjimController {
       else await this.finale();
     } else {
       this.coachYear();
+      this.creekNudge();
     }
+  }
+
+  /** Section 48.4: Maya's warning while St Inez creek is choked and the 2040 flood is the next storm. Once a session. */
+  private creekNudge(): void {
+    const creek = this.run.state.creek;
+    const next = this.run.nextChallenge();
+    if (this.tutorial || !creek || creek.clean || !next || next.kind !== "flood") return;
+    this.maya.say({ id: "creek:choked", text: CREEK_LINES.choked, state: "warning" });
+  }
+
+  /**
+   * Section 48.4: Dredge and clean the creek, the year's action. The moment plays (5 s, Skip), Maya cheers, then the
+   * year moves on as after a build (a storm due this year comes after it).
+   */
+  async dredge(): Promise<boolean> {
+    this.host.cancelRiskIntro("build");
+    if (this.busy || !this.run.canDredge()) return false;
+    this.noteBoard();
+    const turn = this.run.turnNumber;
+    const outcome = this.run.dredge();
+    if (!outcome.ok) return false;
+    this.maya.dismiss();
+    this.lastTurnEnded = turn;
+    this.host.telemetry.action("dredge", 0);
+    this.busy = true;
+    this.syncControls();
+    try {
+      await this.host.playDredge?.();
+    } finally {
+      this.busy = false;
+    }
+    if (this.disposed) return true;
+    this.maya.say({ id: "creek:clean", text: CREEK_LINES.clean, state: "celebrates", urgent: true, hint: true });
+    void this.endTurn(outcome);
+    return true;
+  }
+
+  /** Section 48.4: the homes Dredge and clean keeps dry in the next flood (its card's number); null when no flood is to come. */
+  dredgeKeeps(): number | null {
+    const storm = this.run.nextFloodStorm();
+    if (!storm || !this.run.canDredge()) return null;
+    return this.run.dredgeChange(storm)?.saved.length ?? 0;
+  }
+
+  /** Section 48.4: the Dredge and clean button hovered: the homes it keeps dry glow green (as a build card's do). */
+  dredgeHover(on: boolean): void {
+    const storm = this.run.nextFloodStorm();
+    const change = on && storm ? this.run.dredgeChange(storm) : null;
+    this.host.dimCone(change !== null);
+    this.host.tintTiles(change ? change.saved.map((key) => ({ key, color: "#59d47e", blend: 0.62 })) : null);
   }
 
   private handleEvent(event: RunEvent): void {

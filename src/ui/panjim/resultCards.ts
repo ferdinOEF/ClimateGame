@@ -146,7 +146,18 @@ export function stormPointsHtml(points: StormPoints, chips = true): string {
 }
 
 /** Card 1: the storm's result. Section 35.2: with its points in Play Panjim. */
-export function resultCard(result: PhaseResult, points?: StormPoints | null): HTMLElement {
+/**
+ * Section 48.4: what St Inez creek did in this storm (ActionRun.creekEffects). Nothing when it changed no home. A
+ * choked creek also says what to try next time.
+ */
+export function creekHtml(creek: { clean: boolean; homes: number } | null | undefined): string {
+  if (!creek || creek.homes <= 0) return "";
+  const homes = `${creek.homes} ${creek.homes === 1 ? "home" : "homes"}`;
+  if (creek.clean) return `<p class="result-creek clean" role="note">Your clean creek carried the water away: ${homes}</p>`;
+  return `<p class="result-creek choked" role="note">St Inez creek was choked: ${homes} flooded</p><p class="result-try" role="note"><strong>Try this next time:</strong> Dredge and clean St Inez creek before the flood.</p>`;
+}
+
+export function resultCard(result: PhaseResult, points?: StormPoints | null, creek?: { clean: boolean; homes: number } | null): HTMLElement {
   const { shown, more: moreText } = cardPlaces(result.places);
   const more = moreText ? `<li class="result-places-more">${esc(moreText)}</li>` : "";
   const places = result.places.length
@@ -162,6 +173,7 @@ export function resultCard(result: PhaseResult, points?: StormPoints | null): HT
     ${points ? stormPointsHtml(points) : ""}
     ${homesHtml(result.homesSaved, result.homesTotal, result.homesLostBefore)}
     ${windHtml(result.windLost)}
+    ${creekHtml(creek)}
     ${result.nature ? natureHtml(result.nature) : ""}
     ${places}
     ${result.pushNote ? `<p class="result-short result-push">${esc(result.pushNote)}</p>` : ""}

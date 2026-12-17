@@ -53,7 +53,8 @@ describe("17.2 objectives suggest nature-based defences only", () => {
         while (!r.finished && r.turnNumber < r.phaseStart(storm)) passYear(r);
         const rows = r.prep.filter((job) => job.challengeId === storm.id);
         expect(rows.length, `${level.id} ${storm.id}`).toBeGreaterThan(0);
-        for (const row of rows) expect(NATURE_BASED as readonly string[], `${level.id} ${storm.id}: ${row.label}`).toContain(row.elementId);
+        // Section 48.4: the creek's row (Dredge and clean) is an action, not a build.
+        for (const row of rows) if (row.elementId !== "dredge") expect(NATURE_BASED as readonly string[], `${level.id} ${storm.id}: ${row.label}`).toContain(row.elementId);
         for (const pick of r.objective?.picks ?? []) expect(NATURE_BASED as readonly string[], pick.key).toContain(pick.elementId);
         while (!r.finished && !r.landed.has(storm.id)) passYear(r);
       }

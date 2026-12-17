@@ -55,6 +55,8 @@ export interface KhazanScene {
   focusPoint: () => { x: number; z: number };
   /** How far back the camera is sitting, in world units. Lets view-dependent UI — the place labels — know how zoomed in the player is. */
   cameraDistance: () => number;
+  /** Section 48.4: glide to a view (target x, z and distance). */
+  glideTo: (x: number, z: number, distance: number) => void;
   /** Section 22.3: zooms by notches (about 15% each, positive away), toward the ground under a client point if given. */
   zoomBy: (notches: number, clientX?: number, clientY?: number) => void;
   /** What Home (or 0) does: the session returns the camera to the opening view. */
@@ -705,6 +707,12 @@ export function createScene(container: HTMLElement): KhazanScene {
     return distance;
   }
 
+  /** Section 48.4: glide back to a view kept earlier (the dredging moment returns the camera where the player had it). */
+  function glideTo(x: number, z: number, toDistance: number): void {
+    desiredTarget = { x, z };
+    desiredDistance = toDistance;
+  }
+
   return {
     scene,
     camera,
@@ -723,6 +731,7 @@ export function createScene(container: HTMLElement): KhazanScene {
     setShake,
     focusPoint,
     cameraDistance,
+    glideTo,
     zoomBy,
     setHome: (fn: (() => void) | null) => {
       onHome = fn;

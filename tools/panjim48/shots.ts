@@ -40,7 +40,7 @@ await letsPlay(page);
 await page.waitForTimeout(3000);
 for (const s of steps) {
   if (s.do === "wait") await page.waitForTimeout(s.ms ?? 1000);
-  else if (s.do === "js") console.log("js:", JSON.stringify(await page.evaluate(s.code!)).slice(0, 600));
+  else if (s.do === "js") console.log("js:", String(JSON.stringify(await page.evaluate(s.code!))).slice(0, 600));
   else if (s.do === "click") await page.locator(s.sel!).first().click();
   else if (s.do === "shot") {
     await page.screenshot({ path: path.join(out, `${s.name}.png`) });
