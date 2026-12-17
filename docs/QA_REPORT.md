@@ -3404,3 +3404,87 @@ through the Vercel connector. Production was loaded from this laptop by plain re
 all"; `GET /api/board` answers 10 rows, each with `season` "", and no top level label. Nothing was posted. Not done:
 a play through on the live site, Firefox, Safari by hand. No schema change, so no migration. `BOARD_SEASON` is still
 set on Vercel and may be removed (docs/DEPLOY.md). Undo with `git revert -m 1 02bb185`.
+
+## Section 48 — Riptide Rising Panjim: the rework (branch `section-48-panjim-rework`, not merged)
+
+From master `846d3dd`; safety copy `backup/pre-section-48` on GitHub (the tag `pre-section-48` is local only: pushing
+tags is refused here). One commit a step, each pushed: `1c73ba5` 48.0 bundle, `eef993a` 48.1 golden hour, `52c22e8`
+48.2 buildable tiles, `44db6aa` and `b044ec7` 48.4 creek, `8037619` 48.5 storm 1 and points, `f1aa2b7` 48.6 teach by
+playing, `0d62938` 48.7 storm, result and forecast, `c5597be` 48.3 landmarks and life, `a62da18` 48.8 best plan, bots
+and review fixes, then 48.9 (these records and CLAUDE.md). Master is untouched. Screenshots beside the mockups:
+docs/qa/section48/README.md.
+
+**Owner decisions of 17 December 2026** (written into CLAUDE.md): the OSM street map is off by default (was 21%);
+map geography and elevation stay fixed except St Inez creek's bed, changed in the generator; How to play is one
+screen (was three).
+
+### The default gate
+
+- `npx tsc --noEmit` clean; `npm run test` 120 files, 1064 passed, 6 skipped; `npm run build` and `npm run build:api`
+  clean. The preview-equals-resolution tests pass (they are in the suite), and every new preview has its own test:
+  `homesAtRisk` behind the HUD, the ghost water and Coming up; `riskChangeBy` behind the build tags
+  (tests/buildMoment.test.ts); `dredgeChange` (tests/creek.test.ts); `nothingBuiltAtRisk` behind "With nothing built"
+  (tests/creek.test.ts, tests/section35.test.ts).
+- Bots over 20 seeds: docs/qa/section48/bots48.md (homes lost per storm) and points_shares.md (points by source).
+- Screenshots at 1366x768 and 1920x1080 of each changed screen, looked at and fixed (the Coming up card moved off the
+  HUD to the top left; the forecast camera now frames every home at risk). Zero console errors in every run.
+- Independent reviewer subagent on the whole diff: no BLOCKER; 2 MAJOR, both fixed in `a62da18` ("Held by your" over the
+  standing nature; a dredged creek's homes falling out of the storm's path, so earning no points); 5 MINOR, 3 fixed
+  (ghost water over a playing storm, Skip in the lead in, "Before the next storm" after the last one), 2 left (below).
+
+### St Inez creek (48.4)
+
+Its bed is 12 tiles from 7,9 to -1,19, elevation 0.5 m at the mouth to 2.5 m inland, terrain river, in the generator
+(tools/mapgen). `CREEK_CHOKED_M` 3 and `CREEK_CLEAN_M` 0.5 (src/data/hazardModel.json). The best plan with and
+without its dredge (the dredge year passing with nothing done): 2030 0 and 0 homes lost, 2040 0 and 13, 2050 0 and 3.
+The smart bot's medians over 20 seeds: 2040 1.5 dredging, 13 never dredging; 2050 5 and 9.
+
+### Storm 1 and points (48.5)
+
+The cyclone stays 1.15 at its landfall (-5,18): a sweep of the alternatives broke the guided tiles. Homes at risk are
+8 before the guided start (Miramar 2, Caranzalem 2, Taleigao 3, Santa Inez 1) and 2 after it (both Caranzalem).
+`POINT_VALUES`: home 30, place 50, objective 100 (living coast 20 and 30, biodiversity 5, veteran 50 unchanged). Homes
+are the biggest share of every bot's median run: random 51%, nature 56%, seawalls 85%, smart 63%, guided 56%, best
+66%, the best plan 59% of 6,015.
+
+### Best plan and bots (48.8)
+
+`npm run bestplan -- beam=20 keep=16 jobs=4 out=docs/qa/section48/bestplan seed=tools/bestPlan/seed48.json`, Dredge
+and clean among the actions: it dredges in 2033 and loses no home: 8 of 8, 55 of 55, 56 of 56, 9 of 9 stars.
+
+| Strategy (20 seeds, median homes lost) | 2030 | 2040 | 2050 | Stars |
+| --- | --- | --- | --- | --- |
+| Nothing built | 8 | 50 | 21 | 0 |
+| Smart, never dredging | 0 | 13 | 9 | 6 |
+| Smart, dredging | 0 | 1.5 | 5 | 7 |
+| Random | 8 | 30.5 | 19 | 2 |
+| Nature only | 0 | 4 | 10 | 8 |
+| Seawalls only | 2 | 42 | 5 | 2 |
+| Best plan | 0 | 0 | 0 | 9 |
+
+No number was tuned in 48.8.
+
+### Frame times (1920x1080, headless Chromium with software GL, 6 s on the board after the guided start)
+
+| Quality | Branch mean (p95) | Master `846d3dd` mean (p95) |
+| --- | --- | --- |
+| Low | 214 ms (250) | 237 ms (267) |
+| Medium | 464 ms (533) | 241 ms (267) |
+| High | 467 ms (533) | 229 ms (250) |
+
+Software GL makes the absolute numbers meaningless; the relative ones say medium and high cost about twice master's
+on the CPU renderer (the golden hour light, the water surface and the shadows). It needs a check on a real GPU.
+
+### Not run, not done
+
+- The Vercel preview at 1366x768 and 1920x1080 (best plan and a never dredge run): Vercel builds every push (all
+  READY), but this container's network does not reach the preview host. The same runs were played headless on the dev
+  build instead (bestPlan.test.ts, the bots).
+- The full browser check (walkthrough, labels, layout, Maya, four sizes, axe) was not asked for and not run.
+- 48.7: the storm's cooler, darker light and the foam pouring over an undefended beach were not done.
+- 48.3: Altinho's houses up the slope, new bridge models, Miramar's beach front, the Dona Paula jetty, canoes and a
+  ferry were not added (the map's bridges, the existing landmarks, the boats, egrets, kingfishers, otters and dolphins
+  stand as before; birds already flush when a storm comes). Done: the church 1.5 times with lit windows, Fontainhas'
+  colours from the Festa scene, two casino boats on the Mandovi, egrets and kingfishers on a clean creek.
+- Review MINORs left: "Skip the help" leaves focus on the page body; the buildable overlay re-checks every tile every
+  400 ms.

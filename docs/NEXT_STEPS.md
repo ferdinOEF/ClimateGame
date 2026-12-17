@@ -12,6 +12,16 @@ play before adding or expanding content.
 Don't start the next item until the current one's "Verify" step is
 actually done and noted in the Log (date + one line), not just assumed.
 
+## After Section 48 (from docs/QA_REPORT.md, "Section 48")
+
+- Waiting for the owner: branch `section-48-panjim-rework` is pushed and not merged (master stays `846d3dd`). To ship:
+  play the Vercel preview of its last commit at 1366x768 and 1920x1080 (the best plan and a never dredge run; this
+  container could not reach the preview host), then `git merge --no-ff` and push.
+- Check frame times on a real GPU: under software GL, medium and high cost about twice master's.
+- Not done: the storm's cooler light and the foam pouring over an undefended beach (48.7); Altinho's houses, bridge
+  models, Miramar's beach front, the Dona Paula jetty, canoes and a ferry (48.3).
+- Review MINORs: focus after "Skip the help"; the buildable overlay's 400 ms re-check.
+
 ## After Section 41.6 (from docs/QA_REPORT.md)
 
 - Done: merged as `02bb185` on the owner's word (`git merge --no-ff`); Vercel's production deployment of it is Ready
