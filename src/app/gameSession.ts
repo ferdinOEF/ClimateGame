@@ -11,6 +11,8 @@ import { HazardOverlayManager, FLOOD_OVERLAY_COLORS, CYCLONE_OVERLAY_COLORS, typ
 import { CloudLayerManager } from "@render/cloudLayerManager";
 import { BoardSkirtManager } from "@render/boardSkirtManager";
 import { WaterSurface } from "@render/waterSurface";
+import { BuildableOverlay } from "@render/buildableOverlay";
+import { buildFamilies, type CreekMarks } from "@core/buildableTiles";
 import { WaveFrontManager } from "@render/waveFrontManager";
 import { StormManager } from "@render/stormManager";
 import { StormWater } from "@render/storm/stormWater";
@@ -425,6 +427,12 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   coneOverlay.reducedMotion = prefersReducedMotionNow();
   scene.add(coneOverlay.group);
   scene.add(coneOverlay.trail);
+  /** Section 48.2: the tiles where a build fits, in the colour of what fits (Panjim). */
+  const buildableOverlay = goldenHour ? new BuildableOverlay((q, r) => terrain.heightAt({ q, r })) : null;
+  if (buildableOverlay) scene.add(buildableOverlay.group);
+  let buildableAt = -Infinity;
+  /** The creek's marks for the overlay (Section 48.4 sets them). */
+  let creekMarks: CreekMarks | undefined;
   /** Section 30.9: the objective's tiles still to build pulse until built. */
   const objectivePulse = new ObjectivePulse();
   scene.add(objectivePulse.mesh);
@@ -2836,6 +2844,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       const coord = hit && hit.instanceId !== undefined && !name ? terrain.coordForHit(hit.object, hit.instanceId) : null;
       const buildable = coord && !panjim?.isBusy && !overlayOpen() && state.buildableAt(coord).length > 0;
       tileHover.show(buildable ? coord : null, coord ? terrain.heightAt(coord) : 0);
+      buildableOverlay?.setHovered(coord && !panjim?.isBusy && !overlayOpen() ? `${coord.q},${coord.r}` : null);
       // Section 16 B6: a pointer over a tile that can be built on (never the north bank or the east edge: they are scenery).
       renderer.domElement.style.cursor = buildable ? "pointer" : "";
     }
@@ -3147,6 +3156,14 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
     panjim?.frame();
     waterSurface?.tick(nowMs);
+    if (buildableOverlay) {
+      const show = !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])");
+      buildableOverlay.setVisible(show);
+      if (show && nowMs - buildableAt > 400) {
+        buildableAt = nowMs;
+        buildableOverlay.update(buildFamilies(state, creekMarks));
+      }
+    }
     if (goldenHour && nowMs - shadowCastersAt > 500) {
       shadowCastersAt = nowMs;
       markShadowCasters();
@@ -3605,6 +3622,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     coneOverlay.dispose();
     townDecor?.dispose();
     waterSurface?.dispose();
+    buildableOverlay?.dispose();
     ambientLife?.dispose();
     tooltips.dispose();
     // Section 34: before the renderer goes, so it drops the listeners it put on the materials shared across sessions.
