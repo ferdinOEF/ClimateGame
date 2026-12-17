@@ -336,3 +336,39 @@
 .result-cards .result-try {
   color: var(--ink-2);
 }
+
+/* ---- Section 48.7: card 1's points bar and legend, "Try this next time", and the compact Coming up card ---- */
+.result-cards .result48-pbar span[data-source="homes"],
+.result-cards .result48-legend li[data-source="homes"] i { background: var(--teal); }
+.result-cards .result48-pbar span[data-source="places"],
+.result-cards .result48-legend li[data-source="places"] i { background: var(--button-border); }
+.result-cards .result48-pbar span[data-source="objective"],
+.result-cards .result48-legend li[data-source="objective"] i { background: var(--strip); }
+.result-cards .result48-pbar span[data-source="coast"],
+.result-cards .result48-legend li[data-source="coast"] i { background: var(--gold); }
+
+.result-cards .result48-legend {
+  color: var(--ink);
+}
+
+.result-cards .result48-bare {
+  color: var(--ink-2);
+}
+
+.result-cards .result48-try {
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+
+.result-cards .result48-ghost i {
+  background: var(--icon-flood);
+}
+
+.result-cards .result48-rule {
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+
+.result-cards .result48-path b {
+  color: var(--warn-ink);
+}

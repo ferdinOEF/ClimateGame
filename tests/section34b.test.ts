@@ -211,9 +211,9 @@ describe("34b.3: the camera moves only at its set moments", () => {
     expect(controller).toContain("const framing = warning && !this.heatFramed.has(next.id) && !this.tutorial;");
     expect(controller).toContain("focus: (coord, tiles) => this.host.moveCamera(tiles ?? [coord], coord),");
     expect(controller).toContain("this.host.moveCamera((keys.length ? keys : [key]).map(coordOf), coordOf(key), true);");
-    // focusCamera is left to the storms' replay and the test scenarios.
+    // focusCamera is left to the storms' replay, the test scenarios and (Section 48.7) the forecast framing the homes at risk.
     const uses = controller.split("\n").filter((l) => l.includes("this.host.focusCamera(")).length;
-    expect(uses).toBe(5);
+    expect(uses).toBe(6);
     const session = readFileSync("src/app/gameSession.ts", "utf8");
     // Held while a build menu or tile card is open, made as it closes.
     // Section 37.5: and while the pointer is moving on the board (the player is choosing).

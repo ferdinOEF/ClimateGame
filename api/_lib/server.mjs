@@ -3141,6 +3141,33 @@ var ActionRun = class {
    * have kept them dry). Worked out as the storm comes, on the board as it stands, with the same exposure it resolves with.
    */
   creekEffects = /* @__PURE__ */ new Map();
+  /**
+   * Section 48.7: the homes each storm would have hit with nothing built: the board as the storm came, with every
+   * defense the player built taken away and the creek left choked (the standing nature stays: it is not the
+   * player's, Section 41.6). For the result card's "With nothing built, all M would have been hit".
+   */
+  nothingBuilt = /* @__PURE__ */ new Map();
+  /** The homes `challenge` would hit now with nothing of the player's built (see `nothingBuilt`). */
+  nothingBuiltAtRisk(challenge) {
+    if (!this.climate || !this.zones) return 0;
+    const board = this.state.clone();
+    for (const [key, inst] of [...board.elements]) if (!inst.fromStart && (ELEMENT_BY_ID.get(inst.elementId)?.effects.resilience ?? 0) > 0) board.elements.delete(key);
+    if (board.creek) board.creek.clean = false;
+    return this.exposureOn(board, challenge).housesAtRisk.length;
+  }
+  /** The exposure of `challenge` on `board`, with the run's own rules (the same call the creek's and the card's use). */
+  exposureOn(board, challenge) {
+    const site = this.landfallOf(challenge);
+    return computeExposure(board, this.zones, challenge.kind, this.intensityOf(challenge), this.climate.intensityPerStrength, {
+      combos: this.combos,
+      houseRule: this.houseRule,
+      houseStars: this.houseStarsFor(challenge),
+      landfallSites: site === null ? null : [site],
+      sheltered: shelterOf(challenge),
+      wind: challenge.wind,
+      turn: board.turn
+    });
+  }
   noteCreek(challenge) {
     const creek = this.state.creek;
     if (!creek || challenge.kind === "cyclone" || !this.climate || !this.zones) return;
@@ -3181,6 +3208,7 @@ var ActionRun = class {
       };
       const before = this.pointsConfig ? this.state.clone() : null;
       this.noteCreek(challenge);
+      this.nothingBuilt.set(challenge.id, this.nothingBuiltAtRisk(challenge));
       const record = resolveStorm(this.state, args);
       this.outcomes.set(challenge.id, record.outcome);
       this.stormRecords.set(challenge.id, record);

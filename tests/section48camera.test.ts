@@ -40,3 +40,23 @@ describe("Section 48.6: the still camera", () => {
     expect(controller).toContain("this.edgeArrow = new EdgeArrow(host.container, (coord) => this.host.moveCamera([coord], coord, true));");
   });
 });
+
+describe("Section 48.7: the storm's banner", async () => {
+  const { bannerTitle, stageOf, STAGE_WORDS, SKIP_TO_RESULT } = await import("../src/ui/panjim/stormBanner");
+  const { STORM_PLAY_SECONDS } = await import("../src/app/stormDirector");
+  it("names the storm, fills Wind, Surge, After, and offers Skip to result", () => {
+    expect(bannerTitle("cyclone", 2030)).toBe("Cyclone, 2030");
+    expect(STAGE_WORDS.cyclone).toEqual(["Wind", "Surge", "After"]);
+    expect(stageOf("Approach", 0)).toBe(0);
+    expect(stageOf("Landfall", 1)).toBe(1);
+    expect(stageOf("Recede", 2)).toBe(2);
+    expect(SKIP_TO_RESULT).toBe("Skip to result");
+    expect(STORM_PLAY_SECONDS).toBe(8);
+  });
+
+  it("counts homes hit from the storm's own houses lost, held as the rest of its path (the card's homes kept safe at the end)", () => {
+    const controller = readFileSync("src/app/panjimController.ts", "utf8");
+    expect(controller).toContain("this.stormBanner.setCounts(lost, outcome.housesTotal - lost);");
+    expect(controller).toContain("if (!this.tutorial && !this.skippedToResult) await this.replay(challenge, record);");
+  });
+});

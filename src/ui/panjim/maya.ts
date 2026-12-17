@@ -168,7 +168,10 @@ export const HUD_OBSTACLES = [
   // Section 30.10: Speed up, bottom centre while a storm or its replay plays (its Tutorial hint just above it).
   ".speed-up:not([hidden])",
   // Section 48.6: the arrow at the edge of the screen toward a place she named.
-  ".edge-arrow:not([hidden])"
+  ".edge-arrow:not([hidden])",
+  // Section 48.7: the storm's banner and Skip to result.
+  ".storm-banner:not([hidden])",
+  ".storm-skip:not([hidden])"
 ];
 
 export class Maya {

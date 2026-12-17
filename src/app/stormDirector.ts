@@ -4,6 +4,7 @@ import { STORM_TIMING, combinedDepth, type DepthField } from "@core/hazard";
 import { FRONTS, type ZoneIndex } from "@core/zones";
 import { buildStormScript, stormStartTime, testedDefences, type StormEvent, type StormScript } from "@core/stormScript";
 import type { StormRecord } from "@core/stormRecord";
+import { PLURAL } from "@core/phaseResult";
 import type { StormWater, WaterTile } from "@render/storm/stormWater";
 import type { StormSky } from "@render/storm/stormSky";
 import type { StormManager } from "@render/stormManager";
@@ -68,11 +69,19 @@ export interface StormPlayHooks {
   hurry: () => boolean;
   /** The storm moves into a new phase; `line` is what Maya says about it. */
   onPhase?: (phase: string, line: string) => void;
+  /** Section 48.7: every phase as it comes, hurried or not (the banner's steps): its name and its index. */
+  onStage?: (phase: string, index: number) => void;
 }
 
 const SLOW_SCALE = 0.4;
 const SLOW_SECONDS = 1.5;
 const HURRY_SCALE = 4;
+/**
+ * Section 48.7 (owner decision of 17 December 2026): a storm plays in about 8 s, then the result. The clock runs at
+ * the pace that fits the storm's script (from its start to its end) into this many seconds; the slow beat and the
+ * hurry are relative to it.
+ */
+export const STORM_PLAY_SECONDS = 8;
 /** Section 37.1: seconds (storm time) over which the sky, the wind, the rain and the water come in from the start. */
 const LEAD_RAMP = 1.5;
 const WET_SAND = new THREE.Color("#c9b98f");
@@ -168,6 +177,7 @@ export class StormDirector {
     this.hooks = hooks;
     this.start = stormStartTime(record.field);
     this.t = this.start;
+    this.pace = Math.max(1, (this.script.duration - this.start) / STORM_PLAY_SECONDS);
     this.nextEvent = 0;
     this.lastMs = null;
     this.slowUntilMs = 0;
@@ -297,15 +307,24 @@ export class StormDirector {
     }
   }
 
+  /** Section 48.7: storm seconds per second, so the storm plays in about STORM_PLAY_SECONDS. */
+  private pace = 1;
+
+  /** Section 48.7: "Skip to result": the clock jumps to the storm's end (every moment it passes still fires). */
+  skipToEnd(): void {
+    if (!this.script || this.frozenAt !== null) return;
+    this.t = Math.max(this.t, this.script.duration);
+  }
+
   /** Called every frame. */
   tick(nowMs: number): void {
     if (!this.record || !this.field || !this.script || !this.hooks) return;
     const dt = this.lastMs === null ? 0 : Math.min(0.1, (nowMs - this.lastMs) / 1000);
     this.lastMs = nowMs;
     const reduced = this.deps.reducedMotion();
-    let scale = 1;
-    if (nowMs < this.slowUntilMs && !reduced) scale = SLOW_SCALE;
-    if (this.hooks.hurry()) scale = HURRY_SCALE;
+    let scale = this.pace;
+    if (nowMs < this.slowUntilMs && !reduced) scale = this.pace * SLOW_SCALE;
+    if (this.hooks.hurry()) scale = this.pace * HURRY_SCALE;
     if (this.frozenAt !== null) {
       this.t = this.frozenAt;
     } else {
@@ -332,7 +351,9 @@ export class StormDirector {
       this.pulses.set(key, wet ? Math.max(beat, was - dt * 2) : Math.max(0, was - dt * 0.8));
     }
     while (this.nextPhase < this.phases.length && this.phases[this.nextPhase].t <= t) {
+      const index = this.nextPhase;
       const phase = this.phases[this.nextPhase++];
+      this.hooks.onStage?.(phase.name, index);
       if (!this.hooks.hurry()) this.hooks.onPhase?.(phase.name, phase.line);
     }
     // Khazans fill as the flood reaches them, and hold it.
@@ -460,7 +481,9 @@ export class StormDirector {
         } else if (event.first || this.labelled < 4) {
           // A word over the first few, so the screen does not fill with them.
           this.labelled++;
-          this.deps.label(coord, event.result === "held" ? "Absorbed" : event.result === "overwhelmed" ? "Overwhelmed" : "Failed", event.result === "held" ? "good" : event.result === "overwhelmed" ? "warn" : "bad");
+          // Section 48.7: the foam stops at a defense that holds: "Held by your dunes".
+          const held = `Held by your ${(PLURAL[event.elementId] ?? "defenses").toLowerCase()}`;
+          this.deps.label(coord, event.result === "held" ? held : event.result === "overwhelmed" ? "Overwhelmed" : "Failed", event.result === "held" ? "good" : event.result === "overwhelmed" ? "warn" : "bad");
         }
         if (event.first && !reduced && !this.hooks?.hurry()) {
           this.slowUntilMs = nowMs + SLOW_SECONDS * 1000;

@@ -178,3 +178,15 @@ describe("St Inez creek (Section 48.4)", () => {
     expect(prepProgress(row!, run.state, run.zones!).done).toBe(true);
   });
 });
+
+describe("Section 48.7: with nothing built", () => {
+  it("each storm's count is the board as it came with the player's defenses taken away, and never less than what it hit", () => {
+    const run = newPanjimRun();
+    const c1 = run.nextChallenge()!;
+    const bare = run.nothingBuiltAtRisk(c1);
+    expect(bare).toBe(run.homesAtRisk(c1));
+    run.build({ q: -4, r: 18 }, "dune");
+    expect(run.nothingBuiltAtRisk(c1)).toBe(bare);
+    expect(run.homesAtRisk(c1)).toBeLessThan(bare);
+  });
+});

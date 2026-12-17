@@ -82,6 +82,7 @@ import { PanjimController } from "./panjimController";
 import { panjimHelpHtml } from "@ui/panjim/panjimHelp";
 import { howToPlayModel } from "@ui/panjim/howToPlay";
 import { BUILD_TAGS_MS } from "@ui/panjim/buildMoment";
+import { GhostWater } from "@render/ghostWater";
 
 /** Section 48.6: the build moment's flash on the tile. */
 const BUILD_FLASH = new THREE.Color("#fff6d8");
@@ -431,6 +432,14 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
    */
   const heatOverlay = new HeatOverlay(levelTiles.length, prefersReducedMotionNow());
   scene.add(heatOverlay.mesh);
+  // Section 48.7: the forecast's ghost water over the next storm's homes at risk.
+  const ghostWater = new GhostWater(levelTiles.length, (coord) => terrain.heightAt(coord), prefersReducedMotionNow());
+  scene.add(ghostWater.mesh);
+  // Section 48.7: a home the storm floods keeps its water and a red outline until the result.
+  const floodMarks = new GhostWater(levelTiles.length, (coord) => terrain.heightAt(coord), true, { color: "#6fa8cf", outline: "#d8453a", breathe: false });
+  scene.add(floodMarks.mesh);
+  if (floodMarks.outline) scene.add(floodMarks.outline);
+  const flooded: string[] = [];
   /** Panjim 2050: the forecast cone at the start of each storm's phase (Section 6). Empty on every other level. */
   const coneOverlay = new ForecastConeOverlay(levelTiles.length);
   coneOverlay.reducedMotion = prefersReducedMotionNow();
@@ -1043,6 +1052,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             const at = areaOutline.centre;
             if (at) mapPins.say("Area protected", { name: "", x: at.x, y: 0.6, z: at.z });
           },
+          ghostWater: (keys) => ghostWater.show(keys),
+          clearFlooded: () => {
+            flooded.length = 0;
+            floodMarks.show(null);
+          },
           buildTags: (coord, tags) => {
             const { x, z } = axialToWorld(coord, 1.0);
             const at = worldToScreen(x, terrain.heightAt(coord) + 0.6, z);
@@ -1190,6 +1204,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             play: (record, defences, hooks) => stormDirectorFor().play(record, defences, hooks),
             freeze: (seconds) => stormDirectorFor().freezeAt(seconds),
             isPlaying: () => stormDirector?.playing ?? false,
+            skip: () => stormDirector?.skipToEnd(),
             begin: (challenge) => panjimFxBegin(challenge.kind),
             zone: (zone, outcome, slow, durationMs, onHouseLost) => panjimFxZone(zone, outcome, slow, durationMs, onHouseLost),
             end: () => panjimFxEnd()
@@ -2420,7 +2435,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       setTint: (coord, tint, blend) => terrain.setTint(coord, tint, blend),
       // Section 21.3: a home the storm takes drops into its ruin as the water or the wind reaches it; a landmark
       // the water reaches past the line shows its damage then.
-      houseLost: (coord) => elements.setBuildingRuinedVisual(coord),
+      houseLost: (coord) => {
+        elements.setBuildingRuinedVisual(coord);
+        flooded.push(`${coord.q},${coord.r}`);
+        floodMarks.show(flooded);
+      },
       landmarks: levelMap.monuments.map((m) => `${m.q},${m.r}`),
       landmarkDamaged: (coord, level) => monuments.setDamage(coord, level),
       defenceFailed: (coord) => {
@@ -3262,6 +3281,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     placeStormWords();
     forecastOutline.tick(nowMs);
     heatOverlay.tick(nowMs);
+    ghostWater.tick(nowMs);
     coneOverlay.tick(nowMs);
     // Section 30.7: the faint storm track stays all phase, but not while a storm plays.
     if (stormDirector?.playing) coneOverlay.trail.visible = false;
@@ -3720,6 +3740,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     waterSurface?.dispose();
     creekVisual?.dispose();
     creekChip?.dispose();
+    ghostWater.dispose();
+    floodMarks.dispose();
     buildableOverlay?.dispose();
     ambientLife?.dispose();
     tooltips.dispose();

@@ -1,4 +1,4 @@
-import type { StormPoints } from "@core/resiliencePoints";
+import { POINT_VALUES, type StormPoints } from "@core/resiliencePoints";
 import type { BoardRowView, RankView } from "@services/board";
 import type { PhaseResult } from "@core/phaseResult";
 import { resultHeadline } from "@core/phaseResult";
@@ -42,6 +42,11 @@ export interface CardSpec {
    * button does nothing, and it closes only through `host()`'s handle.
    */
   bare?: boolean;
+  /** Section 48.7: a small card at the top right over the board, which shows through (the forecast's "Coming up"). */
+  compact?: boolean;
+  /** Section 48.7: called as the card opens and as it goes (the ghost water shows while it is up). */
+  onOpen?: () => void;
+  onLeave?: () => void;
 }
 
 /** Section 38.2: a hosted card's handle. */
@@ -157,6 +162,76 @@ export function creekHtml(creek: { clean: boolean; homes: number } | null | unde
   return `<p class="result-creek choked" role="note">St Inez creek was choked: ${homes} flooded</p><p class="result-try" role="note"><strong>Try this next time:</strong> Dredge and clean St Inez creek before the flood.</p>`;
 }
 
+/**
+ * Section 48.7: the line under the homes kept safe: what this storm would have hit with nothing of the player's built
+ * (ActionRun.nothingBuilt, the same exposure as the storm). Nothing when it would have hit none.
+ */
+export function nothingBuiltLine(nothingBuilt: number | undefined, total: number): string {
+  if (nothingBuilt === undefined || nothingBuilt <= 0) return "";
+  return nothingBuilt >= total && total > 0 ? `With nothing built, all ${total} would have been hit` : `With nothing built, ${nothingBuilt} of them would have been hit`;
+}
+
+/** Section 48.7: card 1's "Try this next time": the one thing most worth trying, or nothing when every home stood. */
+export function tryNextTime(result: PhaseResult, creek?: { clean: boolean; homes: number } | null): string | null {
+  if (creek && !creek.clean && creek.homes > 0) return "Dredge and clean St Inez creek before the flood.";
+  if (result.homesSaved >= result.homesTotal) return null;
+  // The homes the wind alone took (windLost): pandanus is the answer, as a game rule.
+  if (result.windLost > 0) return "Plant pandanus near the homes that were lost. In this game pandanus shields the homes within 2 tiles of it.";
+  return "Before the next storm, build where its ghost water still reaches homes.";
+}
+
+/** Section 48.7: the storm's points as one bar by source, with a legend row per source that earned any. */
+export function stormPointsBarHtml(points: StormPoints): string {
+  const sources: [string, string, number, string][] = [
+    ["homes", "Homes", points.homes.points, `${points.homes.saved} x ${POINT_VALUES.home}`],
+    ["places", "Places", points.places.points, `${points.places.names.length} x ${POINT_VALUES.place}`],
+    ["objective", "Objective done", points.objective.points, ""],
+    ["coast", "Living coast", points.livingCoast.points, ""]
+  ];
+  const shown = sources.filter(([, , n]) => n > 0);
+  const total = Math.max(1, points.total);
+  return `<div class="result-points result48-points" role="group" aria-label="Points this storm: ${points.total}">
+    <div class="result-points-head"><span>Points this storm</span><b>${points.total}</b></div>
+    <div class="result48-pbar" aria-hidden="true">${shown.map(([source, , n]) => `<span data-source="${source}" style="width:${((n / total) * 100).toFixed(1)}%"></span>`).join("")}</div>
+    ${shown.length ? `<ul class="result48-legend">${shown.map(([source, label, n, times]) => `<li data-source="${source}"><i aria-hidden="true"></i><span>${label}${times ? ` <small>${times}</small>` : ""}</span><b>${n}</b></li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+/**
+ * Section 48.7 (mockup 06): Play Panjim's card 1, which fits 1366x768 with no scroll: the headline and stars, the homes
+ * kept safe and what nothing built would have meant, the points bar by source, and "Try this next time". The rest
+ * (the objective, the wind, the creek, biodiversity and places) is on card 2, behind "What protected your homes".
+ */
+export function stormResultCard(result: PhaseResult, points: StormPoints | null, nothingBuilt?: number, creek?: { clean: boolean; homes: number } | null): HTMLElement {
+  const pct = result.homesTotal > 0 ? Math.round((result.homesSaved / result.homesTotal) * 100) : 100;
+  const bare = nothingBuiltLine(nothingBuilt, result.homesTotal);
+  const tryLine = tryNextTime(result, creek);
+  const homes = result.homesTotal === 0 && result.homesLostBefore > 0 ? "No home in its path was still standing" : `<b>${result.homesSaved}</b> of ${result.homesTotal} homes kept safe`;
+  return el(`<div class="result-card-body result48">
+    <div class="result-eyebrow">${esc(result.eyebrow)}</div>
+    <div class="result48-head"><h2 class="result-title">${esc(resultHeadline(result.stars, result.homesStars))}</h2>${starsHtml(result.stars)}</div>
+    <div class="result-homes">
+      <div class="result-homes-text">${homes}</div>
+      <div class="result-bar" role="img" aria-label="${pct}% of homes kept safe"><span style="width:${pct}%"></span></div>
+      ${bare ? `<p class="result48-bare">${bare}</p>` : ""}
+    </div>
+    ${points ? stormPointsBarHtml(points) : ""}
+    ${tryLine ? `<div class="result48-try" role="note"><b>Try this next time</b><p>${esc(tryLine)}</p></div>` : ""}
+  </div>`);
+}
+
+/** Section 48.7: card 1's other lines (the objective, the wind, the creek, biodiversity and places), now on card 2. */
+export function resultDetailsHtml(result: PhaseResult, creek?: { clean: boolean; homes: number } | null): string {
+  const { shown, more: moreText } = cardPlaces(result.places);
+  const more = moreText ? `<li class="result-places-more">${esc(moreText)}</li>` : "";
+  const places = result.places.length
+    ? `<ul class="result-places">${shown
+        .map((p) => `<li><span class="result-place-name">${esc(p.name)}</span><span class="result-chip ${p.stood ? "stood" : "damaged"}">${placeWord(p)}</span></li>`)
+        .join("")}${more}</ul>`
+    : "";
+  return `${objectiveHtml(result)}${windHtml(result.windLost)}${creekHtml(creek)}${result.nature ? natureHtml(result.nature) : ""}${places}${result.pushNote ? `<p class="result-short result-push">${esc(result.pushNote)}</p>` : ""}`;
+}
+
 export function resultCard(result: PhaseResult, points?: StormPoints | null, creek?: { clean: boolean; homes: number } | null): HTMLElement {
   const { shown, more: moreText } = cardPlaces(result.places);
   const more = moreText ? `<li class="result-places-more">${esc(moreText)}</li>` : "";
@@ -239,6 +314,31 @@ export function defencesCard(result: PhaseResult, mayaLine: CardLine, targets: (
     ${rows}
     ${wind}
     ${result.defences.length ? mayaHtml(mayaLine) : ""}
+  </div>`);
+}
+
+/** Section 48.7: the ghost water's legend line on the compact Coming up card. */
+export function ghostLine(kind: string): string {
+  const storm = kind === "flood" ? "flood" : kind === "cyclone" ? "cyclone" : "storm";
+  return `Ghost water shows where the ${storm} would reach as Panjim stands now.`;
+}
+
+/**
+ * Section 48.7 (mockup 07): the compact Coming up card, at the top right over the board (the flat map is gone: the
+ * camera frames the next storm and the ghost water lies on the board). `homes` is the HUD's homes at risk for it.
+ */
+export function comingUpCompact(title: string, kind: string, homes: number, line: CardLine): HTMLElement {
+  const rule = line
+    ? line.rule && /^In this game,\s*/.test(line.text)
+      ? `<p class="result48-rule"><b>In this game,</b> ${esc(line.text.replace(/^In this game,\s*/, ""))}</p>`
+      : `<p class="result48-rule">${esc(line.text)}</p>`
+    : "";
+  return el(`<div class="result-card-body result48-coming">
+    <div class="result-eyebrow">Coming up</div>
+    <h2 class="result-title">${esc(title)}</h2>
+    <p class="result48-ghost"><i aria-hidden="true"></i><span>${ghostLine(kind)}</span></p>
+    ${rule}
+    <p class="result48-path"><b>${homes}</b> ${homes === 1 ? "home" : "homes"} in its path</p>
   </div>`);
 }
 
@@ -434,7 +534,14 @@ export class ResultCards {
       let index = 0;
       const abort = new AbortController();
       this.abort = abort;
+      let shown: CardSpec | null = null;
+      const leave = (): void => {
+        shown?.onLeave?.();
+        shown = null;
+      };
       const close = (choice: CardsChoice): void => {
+        leave();
+        this.el.classList.remove("compact");
         abort.abort();
         this.closeHosted = null;
         this.open = false;
@@ -469,6 +576,12 @@ export class ResultCards {
       const render = (): void => {
         const spec = cards[index];
         detailOpen = false;
+        if (shown !== spec) {
+          leave();
+          shown = spec;
+          spec.onOpen?.();
+        }
+        this.el.classList.toggle("compact", spec.compact === true);
         this.cardEl.replaceChildren(spec.body);
         this.cardEl.classList.toggle("wide", spec.wide === true);
         // Section 38.2: the last card's own width (a class, so no :has() is needed).
