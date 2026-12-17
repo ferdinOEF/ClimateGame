@@ -12,6 +12,7 @@ export function sessionRun(level: LevelDef): ActionRun {
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
   for (const m of map.monuments) state.reserved.add(`${m.q},${m.r}`);
   return new ActionRun(state, level.timeline!, {
     climate: level.climate,

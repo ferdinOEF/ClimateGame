@@ -68,5 +68,10 @@
     "minKeep": 0.4,
     "_sandReachComment": "Section 34b (owner decision, 28 October 2026), a game rule: a cyclone's wind reaches only the tiles within sandReachHex of a beach tile that can take pandanus; every other tile takes no wind damage (the water is unchanged). So every home the wind can take is one pandanus can shelter.",
     "sandReachHex": 2
+  },
+  "creek": {
+    "_comment": "Section 48.4, a game rule (owner decision of 17 December 2026), not a measurement. St Inez creek starts choked: in a storm that brings a flood (the 2040 flood, the 2050 storm) the water along the creek stands chokedM higher than the flood alone would bring it, because a creek full of silt and plastic cannot carry it to the Mandovi, and it overflows into the creek side homes. After Dredge and clean (once a game, for the whole creek) the creek carries the water away: the water on its tiles stands cleanM lower than the flood alone would bring it.",
+    "chokedM": 3,
+    "cleanM": 0.5
   }
 }

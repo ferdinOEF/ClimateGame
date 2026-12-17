@@ -544,6 +544,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
 

@@ -3,6 +3,7 @@ import { axialDistance, axialKey, axialToWorld, neighbor } from "./hex";
 import { ELEMENT_BY_ID, type ElementDef } from "./elements";
 import type { GameState } from "./gameState";
 import type { ChallengeKind, WindOverride } from "./climate";
+import { CREEK_CHOKED_M, CREEK_CLEAN_M } from "./creek";
 
 /**
  * The hazard model: where the water goes, tile by tile. Section 4.
@@ -592,12 +593,15 @@ class LevelHeap {
  * highest level any path brings it; water moves on only from tiles where it
  * stands above the ground. Returns the level on every wet tile.
  */
-function spread(board: WaterBoard, sources: Map<string, number>, loss: (tile: BoardTile) => number, shield: Map<string, number>): Map<string, number> {
+function spread(board: WaterBoard, sources: Map<string, number>, loss: (tile: BoardTile) => number, shield: Map<string, number>, cap?: ReadonlyMap<string, number>): Map<string, number> {
   const level = new Map<string, number>();
   const heap = new LevelHeap();
   for (const [key, l] of sources) heap.push(l, key);
   while (heap.size > 0) {
-    const { level: l, key } = heap.pop();
+    const popped = heap.pop();
+    const key = popped.key;
+    // Section 48.4: a clean creek carries water away; no tile of it stands above its cap.
+    const l = cap?.has(key) ? Math.min(popped.level, cap.get(key)!) : popped.level;
     if (level.has(key)) continue;
     const tile = board.tiles.get(key)!;
     if (l <= tile.ground) continue;
@@ -718,7 +722,25 @@ function pass(state: GameState, board: WaterBoard, storm: StormInput, combos: Re
     // Section 41.2: in the storm that brings both, every standing seawall counts here too (`answersHazard`), with the
     // metres it has against the cyclone; in a flood on its own (`storm.kind` "flood") it does not.
     const own = ownMetres(state, "flood", skip, weaken, combos, config, storm.kind);
-    flood = protect(spread(board, sources, floodLoss(config), pathDrag(board, own, config, kindOf)), areaProtection(board, own, config, kindOf));
+    const drag = pathDrag(board, own, config, kindOf);
+    let reached = spread(board, sources, floodLoss(config), drag);
+    // Section 48.4 (core/creek.ts), a game rule: a choked creek cannot carry the water to the Mandovi, so the water
+    // along it stands CREEK_CHOKED_M higher (on a dry creek tile, that much above its bed: the rain it holds) and
+    // spreads from there; a clean creek carries it away, so no tile of it stands more than CREEK_CLEAN_M above what the
+    // flood alone brings. Nothing built changes this: it is the creek's own water, before any defence's protection.
+    const creek = state.creek;
+    if (creek) {
+      const cap = new Map<string, number>();
+      for (const key of creek.order) {
+        const tile = board.tiles.get(key);
+        if (!tile) continue;
+        const here = reached.get(key) ?? tile.ground;
+        if (creek.clean) cap.set(key, Math.max(tile.ground, here - CREEK_CLEAN_M));
+        else if (CREEK_CHOKED_M > 0) sources.set(key, Math.max(sources.get(key) ?? -Infinity, here + CREEK_CHOKED_M));
+      }
+      if (creek.clean ? CREEK_CLEAN_M > 0 : CREEK_CHOKED_M > 0) reached = spread(board, sources, floodLoss(config), drag, cap);
+    }
+    flood = protect(reached, areaProtection(board, own, config, kindOf));
   }
   const surgeDepth = depthOf(board, surge);
   const floodDepth = depthOf(board, flood);

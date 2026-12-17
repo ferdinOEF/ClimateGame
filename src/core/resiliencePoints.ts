@@ -7,6 +7,7 @@ import { placesInArea, type Place } from "./phaseResult";
 import type { StormArgs, StormRecord } from "./stormRecord";
 import type { ScheduledChallenge } from "./climate";
 import type { ActionRun } from "./actionRun";
+import { DREDGE } from "./creek";
 
 /**
  * Section 35.1: Play Panjim's points (a game rule: "In this game, points…"). Counted only when a storm resolves, from
@@ -230,7 +231,7 @@ export function replayBuilds(builds: readonly BuildEntry[], model: PointsModel):
     const match = /^(-?\d{1,3}),(-?\d{1,3})$/.exec(entry.tile);
     if (!match) return done(`action ${i + 1}: bad tile`);
     const coord = { q: Number(match[1]), r: Number(match[2]) };
-    const outcome = entry.element === SKIP ? run.skipYear() : entry.element === REPAIR ? run.repair(coord) : entry.element === DEMOLISH ? run.demolish(coord) : run.build(coord, entry.element);
+    const outcome = entry.element === DREDGE ? run.dredge() : entry.element === SKIP ? run.skipYear() : entry.element === REPAIR ? run.repair(coord) : entry.element === DEMOLISH ? run.demolish(coord) : run.build(coord, entry.element);
     if (!outcome.ok) return done(`action ${i + 1}: ${outcome.reason ?? "refused"}`);
   }
   return done(null);

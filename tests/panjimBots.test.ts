@@ -37,9 +37,11 @@ describe("Panjim bots, 25 builds", () => {
   // by eye beside the red homes saves a little more: one seed of twenty reaches 81%. The ceiling is 85%.
   // Section 41 (owner decisions: a milder first cyclone, seawalls that hold the river in 2050, nature standing at the
   // start, so that a perfect plan saves every home): Casual saves 68-85% (mean 74%). The band is 60-92%.
-  it("building by eye on what the forecast shows saves more than half the homes (Casual 60-92%)", () => {
+  // Section 48.4: St Inez creek starts choked. Casual dredges when the card says it keeps homes dry; one seed of
+  // twenty falls to 51% (its 2050 storm goes badly). The band is 50-92%.
+  it("building by eye on what the forecast shows saves more than half the homes (Casual 50-92%)", () => {
     for (const run of casual) {
-      expect(savedShare(run), run.seed).toBeGreaterThanOrEqual(0.6);
+      expect(savedShare(run), run.seed).toBeGreaterThanOrEqual(0.5);
       expect(savedShare(run), run.seed).toBeLessThanOrEqual(0.92);
     }
   });
