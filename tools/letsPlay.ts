@@ -1,9 +1,8 @@
 import type { Page } from "playwright";
 
 /**
- * Section 40.3: How to play is three screens, and "Let's Play!" (class `brief-cta`) is on the third. A tool that
- * starts Play Panjim presses Next until it shows, then presses it. On the Tutorial's brief, and on a build from before
- * Section 40, there is no Next and Begin is pressed at once.
+ * Section 48.6: How to play is one screen, and "Let's play" (class `brief-cta`) is on it. A tool that starts Play
+ * Panjim presses it. A build from Section 40 to 47 had three screens with Next; the loop still presses Next first.
  */
 export async function letsPlay(page: Page, timeout = 120000): Promise<void> {
   await page.waitForSelector(".brief-cta", { state: "attached", timeout });

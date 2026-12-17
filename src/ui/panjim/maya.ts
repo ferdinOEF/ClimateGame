@@ -22,10 +22,11 @@
  *
  * HOW SHE TALKS. Lines queue and never overlap. The controller decides when
  * she may speak (at most one line per moment, never mid-build, never over a
- * modal) and calls `next()`; Maya shows the next line, which stays until the
- * player presses "Got it", builds, or a storm or an urgent line takes its place
- * (Section 34b.2); only a passing line (`hint`) has no Got it and closes by
- * itself once read, leaving a short shield where it was. Each line is
+ * modal) and calls `next()`; Maya shows the next line, which fades by itself
+ * after about 6 s, a bar running out under it, paused while the pointer is on
+ * it (Section 48.6: no Got it), or closes when the player builds or a storm or
+ * an urgent line takes its place, leaving a short shield where it was. Only
+ * a guided step (`sticky`) waits for its click. Each line is
  * spoken once per session unless the player reopens it from the Field Guide.
  * The bubble is real text in an `aria-live="polite"` region.
  *
@@ -38,7 +39,7 @@
  */
 import { openSources } from "../sourcesScreen";
 import { BADGE_PX, HOME_MARGIN, MAYA_SCALE, MINIMISE_PX, figureSize, homeRect, placeBubble, screenTier, type Rect } from "./mayaLayout";
-import { HUD_UNIT_PX, HUD_VIEWBOX, headUrl, hudFigureSvg } from "./mayaArt";
+import { TORSO_PX, headUrl, torsoUrl, type MayaExpression } from "./mayaArt";
 
 export type MayaState = "idle" | "greeting" | "tip" | "explains" | "warning" | "worried" | "celebrates";
 
@@ -76,11 +77,22 @@ export interface MayaLine {
 }
 
 /** Her HUD figure: head to boots, filling her box (whose size, in whole pixels, is set from MAYA_SCALE and the screen's tier). */
-const SVG = hudFigureSvg("100%", "100%");
+/** Section 48.6: her torso's picture for each state (the full figure's four expressions, cropped). */
+const STATE_EXPRESSION: Record<MayaState, MayaExpression> = {
+  idle: "greet",
+  greeting: "greet",
+  tip: "greet",
+  explains: "greet",
+  warning: "warn",
+  worried: "alarm",
+  celebrates: "happy"
+};
 
 /** Her figure's box on a screen of this size, in whole pixels. */
 function figureFor(viewport: { w: number; h: number }): { w: number; h: number } {
-  return figureSize(HUD_VIEWBOX, HUD_UNIT_PX, screenTier(viewport));
+  // Section 48.6: 140 x 176 px on a desktop screen; smaller only in a phone sized window.
+  const tier = viewport.w <= 700 ? 0.68 : 1;
+  return { w: Math.round(TORSO_PX.w * tier), h: Math.round(TORSO_PX.h * tier) };
 }
 
 /** How often, while a line is up, the HUD is checked for anything that moved without a change the observer sees (a card sliding into place). */
@@ -113,9 +125,15 @@ export function insertLine(queue: MayaLine[], line: MayaLine): void {
   queue.push(line);
 }
 
-/** How long a line stays up if the player does not dismiss it: long enough to read twice. */
-function readingMs(text: string): number {
-  return Math.min(16000, Math.max(7000, 2600 + text.length * 70));
+/**
+ * Section 48.6 (owner decision of 17 December 2026): every line fades by itself, with a bar that runs out, after
+ * about 6 s, longer for a long line; it pauses while the pointer or the keyboard is on her bubble. No Got it. Only a
+ * line that waits for a click (the guided start's steps, `sticky`) stays.
+ */
+export const FADE_MIN_MS = 6000;
+export const FADE_MAX_MS = 15000;
+export function fadeMs(text: string): number {
+  return Math.min(FADE_MAX_MS, Math.max(FADE_MIN_MS, 1500 + text.length * 55));
 }
 
 /**
@@ -148,7 +166,9 @@ export const HUD_OBSTACLES = [
   // Section 16 B6: a note beside a tile (Section 30.11: broken or cracked with age).
   ".map-note.beside",
   // Section 30.10: Speed up, bottom centre while a storm or its replay plays (its Tutorial hint just above it).
-  ".speed-up:not([hidden])"
+  ".speed-up:not([hidden])",
+  // Section 48.6: the arrow at the edge of the screen toward a place she named.
+  ".edge-arrow:not([hidden])"
 ];
 
 export class Maya {
@@ -160,7 +180,11 @@ export class Maya {
   private readonly countEl: HTMLElement;
   private readonly ruleEl: HTMLElement;
   private readonly sourceEl: HTMLButtonElement;
-  private readonly dismissEl: HTMLButtonElement;
+  /** Section 48.6: the bar that runs out as her line fades. */
+  private readonly fadeEl: HTMLElement;
+  /** Section 48.6: the time left on the current line's fade, and when its timer last started. */
+  private fadeLeft = 0;
+  private fadeFrom = 0;
   private readonly boldEl: HTMLElement;
   private readonly stepsEl: HTMLElement;
   private readonly badge: HTMLButtonElement;
@@ -212,7 +236,7 @@ export class Maya {
     this.el.style.setProperty("--maya-minimise", `${MINIMISE_PX}px`);
     if (options.reducedMotion) this.el.classList.add("reduced-motion");
     this.el.innerHTML = `
-      <div class="maya-figure-wrap">${SVG}<button type="button" class="maya-minimise" aria-label="Minimise Maya">&minus;</button></div>
+      <div class="maya-figure-wrap"><img class="maya-figure maya-torso-crop" src="${torsoUrl()}" width="${TORSO_PX.w}" height="${TORSO_PX.h}" alt="" draggable="false"><button type="button" class="maya-minimise" aria-label="Minimise Maya">&minus;</button></div>
       <div class="maya-bubble side-right" role="status" aria-live="polite" hidden>
         <span class="maya-name">Maya</span>
         <p class="maya-text"></p>
@@ -222,7 +246,7 @@ export class Maya {
           <span class="maya-rule" hidden>Game rule</span>
           <button type="button" class="maya-source" hidden>Source</button>
         </div>
-        <button type="button" class="maya-dismiss">Got it</button>
+        <span class="maya-timer" aria-hidden="true"><i></i></span>
         <div class="maya-steps" hidden>
           <span class="maya-dots" aria-hidden="true"></span>
           <span class="maya-step"></span>
@@ -254,8 +278,8 @@ export class Maya {
     // A line waits while the pointer or keyboard focus is in the bubble, so its Source can be reached and read.
     const hold = (on: boolean): void => {
       this.holding = on;
-      if (on) window.clearTimeout(this.hideTimer);
-      else if (this.current?.hint && !this.holdLines) this.armHide(this.current, 4000);
+      if (on) this.pauseFade();
+      else this.resumeFade(4000);
     };
     this.bubble.addEventListener("pointerenter", () => hold(true));
     this.bubble.addEventListener("pointerleave", () => hold(false));
@@ -270,11 +294,7 @@ export class Maya {
     this.bubble.addEventListener("focusin", () => hold(true));
     this.bubble.addEventListener("focusout", () => hold(false));
     this.badge = this.el.querySelector(".maya-badge")!;
-    this.dismissEl = this.el.querySelector(".maya-dismiss")!;
-    this.dismissEl.addEventListener("click", (event) => {
-      event.stopPropagation();
-      this.dismiss();
-    });
+    this.fadeEl = this.el.querySelector(".maya-timer")!;
     this.el.querySelector(".maya-minimise")!.addEventListener("click", (event) => {
       event.stopPropagation();
       this.setMinimised(true);
@@ -413,12 +433,12 @@ export class Maya {
     if (!this.current) return;
     this.bubble.hidden = on;
     if (on) {
-      window.clearTimeout(this.hideTimer);
+      this.pauseFade();
       // A hidden bubble never hears the pointer leave it: it starts afresh when it comes back.
       this.holding = false;
       this.pointerOver = false;
     } else {
-      if (this.current.hint && !this.holdLines) this.armHide(this.current, 4000);
+      this.resumeFade(4000);
       this.bubbleAt = "";
       this.layoutDirty = true;
     }
@@ -446,12 +466,11 @@ export class Maya {
     this.setState(line.state);
     line.onShow?.();
     this.renderFact(line);
-    // Section 34b.2: Got it on every line but a passing one; only a passing line closes on a timer. Section 39.4: a
-    // guided step (sticky) has no Got it either, and no timer.
-    this.dismissEl.hidden = !!line.hint || !!line.sticky;
+    // Section 48.6: every line fades by itself but a guided step (sticky), which waits for its click.
+    this.fadeEl.hidden = !!line.sticky;
     window.clearTimeout(this.hideTimer);
     this.holding = false;
-    if (line.hint && !this.holdLines) this.armHide(line);
+    if (!this.holdLines) this.armHide(line);
     this.onSpoken?.(line);
     this.layout();
   }
@@ -480,11 +499,47 @@ export class Maya {
     this.factEl.hidden = !fact && !line.rule;
   }
 
-  /** A passing line's timer (Section 34b.2: never for a line with Got it). */
-  private armHide(line: MayaLine, minMs = 0): void {
+  /** Section 48.6: a line's fade, from the start (never for a guided step). */
+  private armHide(line: MayaLine): void {
     window.clearTimeout(this.hideTimer);
-    if (!line.hint) return;
-    this.hideTimer = window.setTimeout(() => this.dismiss(true), Math.max(minMs, readingMs(line.text)));
+    if (line.sticky) return;
+    this.fadeLeft = fadeMs(line.text);
+    this.fadeEl.style.setProperty("--maya-timer-ms", `${this.fadeLeft}ms`);
+    // The bar starts again from full: its animation is restarted.
+    this.fadeEl.classList.remove("running");
+    void this.fadeEl.offsetWidth;
+    this.fadeEl.classList.add("running");
+    this.startFade();
+  }
+
+  private startFade(): void {
+    window.clearTimeout(this.hideTimer);
+    this.fadeFrom = performance.now();
+    this.bubble.classList.remove("paused");
+    this.hideTimer = window.setTimeout(() => this.dismiss(true), this.fadeLeft);
+  }
+
+  /** Section 48.6: the pointer or the keyboard is on her bubble, or a menu tucked it: the fade waits, its bar too. */
+  private pauseFade(): void {
+    if (!this.hideTimer) return;
+    window.clearTimeout(this.hideTimer);
+    this.hideTimer = 0;
+    this.fadeLeft = Math.max(0, this.fadeLeft - (performance.now() - this.fadeFrom));
+    this.bubble.classList.add("paused");
+  }
+
+  /** The fade goes on, with at least `minMs` left so a line the player just let go of can still be read. */
+  private resumeFade(minMs: number): void {
+    const line = this.current;
+    if (!line || line.sticky || this.holdLines || this.holding || this.tucked || this.hideTimer) return;
+    if (this.fadeLeft < minMs) {
+      this.fadeLeft = minMs;
+      this.fadeEl.style.setProperty("--maya-timer-ms", `${minMs}ms`);
+      this.fadeEl.classList.remove("running");
+      void this.fadeEl.offsetWidth;
+      this.fadeEl.classList.add("running");
+    }
+    this.startFade();
   }
 
   /**
@@ -510,6 +565,9 @@ export class Maya {
   /** Closes the current line (`byItself`: its own timer closed it, Section 34b.2). */
   dismiss(byItself = false): void {
     window.clearTimeout(this.hideTimer);
+    this.hideTimer = 0;
+    this.bubble.classList.remove("paused");
+    this.fadeEl.classList.remove("running");
     if (!this.current) return;
     if (byItself) this.shield();
     const closed = this.current;
@@ -557,6 +615,9 @@ export class Maya {
     this.el.classList.remove(`state-${this.state}`);
     this.state = state;
     this.el.classList.add(`state-${state}`);
+    const img = this.figure.querySelector<HTMLImageElement>(".maya-torso-crop");
+    const src = torsoUrl(STATE_EXPRESSION[state]);
+    if (img && img.getAttribute("src") !== src) img.src = src;
   }
 
   /** The rectangles of every other HUD element, in container pixels. */
@@ -619,7 +680,7 @@ export class Maya {
       this.bubble.classList.toggle("compact", keptCompact);
     };
     // Heights by width for this line (and look), so a re-layout does not force a reflow per candidate.
-    const cacheKey = `${this.textEl.textContent ?? ""}|${this.boldEl.textContent ?? ""}|${this.stepsEl.hidden}|${this.dismissEl.hidden}|${this.factEl.hidden}|${this.sourceEl.hidden}|${this.ruleEl.hidden}`;
+    const cacheKey = `${this.textEl.textContent ?? ""}|${this.boldEl.textContent ?? ""}|${this.stepsEl.hidden}|${this.fadeEl.hidden}|${this.factEl.hidden}|${this.sourceEl.hidden}|${this.ruleEl.hidden}`;
     if (this.heightCacheKey !== cacheKey) {
       this.heightCache.clear();
       this.heightCacheKey = cacheKey;

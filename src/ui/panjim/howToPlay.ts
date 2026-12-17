@@ -1,7 +1,9 @@
 import type { LevelDef } from "@levels/levels";
 import type { ChallengeKind } from "@core/climate";
 import { POINT_VALUES } from "@core/resiliencePoints";
+import { SHOW_MAYA } from "@services/features";
 import { CARD_ICON, CARD_LINES, CARD_NAME, cardBiodiversity, DEFENCE_ORDER } from "./defenceCards";
+import { headUrl } from "./mayaArt";
 
 /**
  * Section 39.3 (owner decision): How to play, in place of Play Panjim's start popup. The flow is main screen, Play
@@ -82,28 +84,29 @@ export function howToPlayModel(level: LevelDef): HowToPlayModel {
   };
 }
 
-/** Section 40.3: the card's screens. */
-export const HOWTO_SCREENS = 3;
-export const HOWTO_HEADINGS = ["Three disasters are coming", "Each year", "Know these icons"] as const;
-export const HOWTO_NEXT = "Next";
-export const HOWTO_BACK = "Back";
-export const HOWTO_PLAY = "Let's Play!";
+/**
+ * Section 48.6 (owner decision of 17 December 2026): How to play is one screen, not three. The builds and the icons
+ * (Section 40.3's screens 2 and 3) moved into the ? help (`howToHelpHtml`).
+ */
+export const HOWTO_HEADING = "Three storms are coming";
+export const HOWTO_PLAY = "Let's play";
+/** Maya's line on the card: the builds are taught in play, the first two at Miramar. */
+export const HOWTO_MAYA = "You learn the builds as you play. Maya shows you the first two at Miramar.";
 
-/** The screen Next or Back goes to from `screen` (1 to 3; it stops at the ends). */
-export function howToStep(screen: number, move: "next" | "back"): number {
-  return Math.max(1, Math.min(HOWTO_SCREENS, Math.round(screen) + (move === "next" ? 1 : -1)));
+/** The lead: one build a year, and the end year. */
+export const howToLead = (m: HowToPlayModel): string => `Each build is one year. Build where Panjim is at risk, and keep its homes standing till ${m.endYear}.`;
+
+/** A storm card's top line: "2030, after 5 builds", then "2040, 10 builds later". */
+export function stormWhen(s: HowToPlayStorm, first: boolean): string {
+  const builds = `${s.turns} ${s.turns === 1 ? "build" : "builds"}`;
+  return first ? `${s.year}, after ${builds}` : `${s.year}, ${builds} later`;
 }
 
-/** A screen's foot row: Back on every screen but the first; Next, and "Let's Play!" on the last. */
-export function howToFoot(screen: number): { back: boolean; main: typeof HOWTO_NEXT | typeof HOWTO_PLAY } {
-  return { back: screen > 1, main: screen >= HOWTO_SCREENS ? HOWTO_PLAY : HOWTO_NEXT };
-}
-
-/** Each storm card's title and line (the model's label, but "Both together!" for the two at once). */
-const STORM_TEXT: Record<ChallengeKind, { title: (label: string) => string; line: string }> = {
-  cyclone: { title: (label) => label, line: "Waves and surge from the sea, with wind" },
-  flood: { title: (label) => label, line: "Monsoon water down the Mandovi" },
-  compound: { title: () => "Both together!", line: "A cyclone and a flood at the same time" }
+/** Section 48.6: each storm card's title and line, copied from mockup 02 (Panjim's three storms). */
+export const STORM_CARD: Record<ChallengeKind, { title: string; line: string }> = {
+  cyclone: { title: "Cyclone", line: "Waves and surge from the sea, at Miramar and Caranzalem." },
+  flood: { title: "Flood", line: "Monsoon water down the Mandovi, from Ribandar to Taleigao." },
+  compound: { title: "Both together", line: "A cyclone and a flood at once, around Campal." }
 };
 
 const svg = (body: string, size = 34): string => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false">${body}</svg>`;
@@ -131,9 +134,6 @@ const TILE_PICTURE =
 
 const CHEVRON = '<svg class="howto-chevron" viewBox="0 0 12 20" width="14" height="24" aria-hidden="true" focusable="false"><path d="M2 2 L10 10 L2 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** The arrow from one storm card to the next, under its "{n} turns". */
-const ARROW = '<svg class="howto-arrow" viewBox="0 0 84 16" width="84" height="16" aria-hidden="true" focusable="false"><path d="M2 8 H78 M70 2 L80 8 L70 14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
@@ -147,37 +147,23 @@ function bioChip(change: number): string {
 
 const RULES_CHIP = '<span class="howto-rules">Game rules</span>';
 
-/** Screen 1: the three storms, from the start year to each, with the turns between them. */
-function screenOne(m: HowToPlayModel): string {
-  const storms = m.storms
+/** The storm cards, in calendar order. */
+function stormCards(m: HowToPlayModel): string {
+  return m.storms
     .map((s, i) => {
-      const text = STORM_TEXT[s.kind];
-      const title = text.title(s.label);
-      const turns = `${s.turns} ${s.turns === 1 ? "turn" : "turns"}`;
-      return `<div class="howto-gap"><span>${turns}</span>${ARROW}</div>
-        <div class="howto-storm howto-storm-${s.kind}" role="group" aria-label="${esc(`Storm ${i + 1}, ${s.year}: ${title}, ${s.where}, after ${turns}`)}">
-          <div class="howto-storm-top"><b class="howto-storm-year">${s.year}</b><span class="howto-storm-n">Storm ${i + 1}</span></div>
-          <div class="howto-storm-body">
-            <span class="howto-storm-icon">${svg(KIND_ICON[s.kind], 54)}</span>
-            <b class="howto-storm-title">${esc(title)}</b>
-            <span class="howto-storm-line">${esc(text.line)}</span>
-            <span class="howto-storm-where">${esc(s.where)}</span>
-          </div>
+      const card = STORM_CARD[s.kind];
+      const when = stormWhen(s, i === 0);
+      return `<div class="howto-storm howto-storm-${s.kind}" role="group" aria-label="${esc(`${when}: ${card.title}. ${card.line}`)}">
+          <span class="howto-storm-icon">${svg(KIND_ICON[s.kind], 26)}</span>
+          <div class="howto-storm-text"><span class="howto-storm-when">${esc(when)}</span><b class="howto-storm-title">${esc(card.title)}</b></div>
+          <p class="howto-storm-line">${esc(card.line)}</p>
         </div>`;
     })
     .join("");
-  return `<section class="howto-screen howto-screen-1" data-screen="1" aria-labelledby="howto-heading-1">
-      <div class="howto-head"><h2 class="howto-title" id="howto-heading-1">${HOWTO_HEADINGS[0]}</h2>${RULES_CHIP}</div>
-      <p class="howto-lead">It's ${m.startYear}. A cyclone, a flood, then both together! Keep Panjim standing till ${m.endYear}.</p>
-      <div class="howto-road">
-        <div class="howto-road-start"><span class="howto-start-dot" aria-hidden="true"></span><b>${m.startYear}</b><span>You start</span></div>
-        ${storms}
-      </div>
-    </section>`;
 }
 
-/** Screen 2: a year's three steps, and the seven defenses with their leaf chips. */
-function screenTwo(m: HowToPlayModel): string {
+/** Section 48.6: the builds (How to play's old screen 2), now in the ? help. */
+function buildsSection(m: HowToPlayModel): string {
   const builds = m.defences
     .map(
       (d) => `<li class="howto-build" data-defence="${esc(d.id)}">
@@ -186,8 +172,8 @@ function screenTwo(m: HowToPlayModel): string {
         </li>`
     )
     .join("");
-  return `<section class="howto-screen howto-screen-2" data-screen="2" aria-labelledby="howto-heading-2" hidden>
-      <div class="howto-head"><h2 class="howto-title" id="howto-heading-2">${HOWTO_HEADINGS[1]}</h2>${RULES_CHIP}<span class="howto-head-note">${m.builds} turns or builds in ${m.builds} years</span></div>
+  return `<section class="howto-screen howto-screen-2" aria-labelledby="howto-heading-2">
+      <div class="howto-head"><h2 class="howto-title" id="howto-heading-2">Each year</h2>${RULES_CHIP}<span class="howto-head-note">${m.builds} turns or builds in ${m.builds} years</span></div>
       <div class="howto-box howto-steps">
         <figure class="howto-step"><div class="howto-step-art">${TILE_PICTURE}</div><figcaption>Click a Tile</figcaption></figure>
         ${CHEVRON}
@@ -203,10 +189,10 @@ function screenTwo(m: HowToPlayModel): string {
     </section>`;
 }
 
-/** Screen 3: the three icons, and the two ways to get points (the numbers from the points config). */
-function screenThree(m: HowToPlayModel): string {
-  return `<section class="howto-screen howto-screen-3" data-screen="3" aria-labelledby="howto-heading-3" hidden>
-      <div class="howto-head"><h2 class="howto-title" id="howto-heading-3">${HOWTO_HEADINGS[2]}</h2>${RULES_CHIP}</div>
+/** Section 48.6: the icons and the points (How to play's old screen 3), now in the ? help. */
+function iconsSection(m: HowToPlayModel): string {
+  return `<section class="howto-screen howto-screen-3" aria-labelledby="howto-heading-3">
+      <div class="howto-head"><h2 class="howto-title" id="howto-heading-3">Know these icons</h2>${RULES_CHIP}</div>
       <div class="howto-tiles">
         <div class="howto-tile howto-tile-cyclone" role="group" aria-label="Cyclone: waves and surge from the sea"><span class="howto-icon howto-icon-cyclone">${svg(CYCLONE, 54)}</span><b>Cyclone</b><span>Waves and surge from the sea</span></div>
         <div class="howto-tile howto-tile-flood" role="group" aria-label="River flood: monsoon water down the Mandovi"><span class="howto-icon howto-icon-flood">${svg(FLOOD, 54)}</span><b>River flood</b><span>Monsoon water down the Mandovi</span></div>
@@ -226,67 +212,50 @@ function screenThree(m: HowToPlayModel): string {
     </section>`;
 }
 
-/** The card's inside: the band, the three screens (the first showing) and the foot row. Pure, so the tests read it in Node. */
+/** The builds and the icons, for the ? help (Play Panjim): How to play's old screens 2 and 3. */
+export function howToHelpHtml(m: HowToPlayModel): string {
+  return `<div class="howto-help">${buildsSection(m)}${iconsSection(m)}</div>`;
+}
+
+/** The card's inside: the band, the heading and lead, the three storm cards, Maya's line and "Let's play". */
 export function howToPlayHtml(m: HowToPlayModel): string {
-  const marks = Array.from({ length: HOWTO_SCREENS }, (_, i) => `<i${i === 0 ? ' class="on"' : ""}></i>`).join("");
   return `
-    <div class="howto-band"><span>How to play</span><span class="howto-progress"><span class="howto-count">1 of ${HOWTO_SCREENS}</span><span class="howto-said" aria-live="polite"></span><span class="howto-marks" aria-hidden="true">${marks}</span></span></div>
-    ${screenOne(m)}
-    ${screenTwo(m)}
-    ${screenThree(m)}
-    <div class="howto-foot">
-      <button type="button" class="howto-back" hidden>${HOWTO_BACK}</button>
-      <button type="button" class="howto-next btn-primary">${HOWTO_NEXT}</button>
-      <button type="button" class="brief-cta howto-cta" hidden>${HOWTO_PLAY}</button>
-    </div>`;
+    <div class="howto-band"><span>How to play</span><span class="howto-span">Panjim, ${m.startYear} to ${m.endYear}</span></div>
+    <section class="howto-screen" aria-labelledby="howto-heading">
+      <h2 class="howto-title" id="howto-heading">${HOWTO_HEADING}</h2>
+      <p class="howto-lead">${esc(howToLead(m))}</p>
+      <div class="howto-storms">${stormCards(m)}</div>
+      <div class="howto-foot">
+        <p class="howto-maya">${SHOW_MAYA ? `<img class="howto-maya-face" src="${headUrl()}" width="56" height="56" alt="" draggable="false">` : ""}<span>${esc(HOWTO_MAYA)}</span></p>
+        <button type="button" class="brief-cta howto-cta">${HOWTO_PLAY}</button>
+      </div>
+    </section>`;
 }
 
-/** Shows screen `screen` (1 to 3) of `card`: its marks, its foot row, and focus on its main button. */
-export function showHowToScreen(card: HTMLElement, screen: number, focus = true): void {
-  const n = Math.max(1, Math.min(HOWTO_SCREENS, Math.round(screen)));
-  card.dataset.screen = String(n);
-  for (const el of card.querySelectorAll<HTMLElement>(".howto-screen")) el.hidden = el.dataset.screen !== String(n);
-  card.querySelector(".howto-count")!.textContent = `${n} of ${HOWTO_SCREENS}`;
-  // Read out (the focus stays on the same Next button from screen 1 to 2, so nothing else would say the screen changed).
-  card.querySelector(".howto-said")!.textContent = `${n} of ${HOWTO_SCREENS}, ${HOWTO_HEADINGS[n - 1]}`;
-  card.querySelectorAll(".howto-marks i").forEach((mark, i) => mark.classList.toggle("on", i === n - 1));
-  const foot = howToFoot(n);
-  const next = card.querySelector<HTMLButtonElement>(".howto-next")!;
-  const play = card.querySelector<HTMLButtonElement>(".howto-cta")!;
-  card.querySelector<HTMLButtonElement>(".howto-back")!.hidden = !foot.back;
-  next.hidden = foot.main !== HOWTO_NEXT;
-  play.hidden = foot.main !== HOWTO_PLAY;
-  if (focus) (next.hidden ? play : next).focus({ preventScroll: true });
-}
-
-/** Each open of How to play starts at screen 1, its main button focused. */
+/** Each open of How to play focuses "Let's play". */
 export function openHowToPlay(card: HTMLElement): void {
-  showHowToScreen(card, 1);
+  card.querySelector<HTMLButtonElement>(".howto-cta")?.focus({ preventScroll: true });
 }
 
-/** The How to play card: one card, 1286 x 708 at 1366x768 (mock 2), scaled to the window by `fitHowToPlay`. */
+/** The How to play card: one screen, drawn at 1040 x 490 (mockup 02 at 1440x900), scaled to the window by `fitHowToPlay`. */
 export function howToPlayCard(level: LevelDef): HTMLElement {
   const card = document.createElement("div");
   card.className = "howto-card";
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-label", "How to play");
   card.innerHTML = howToPlayHtml(howToPlayModel(level));
-  const move = (to: "next" | "back"): void => showHowToScreen(card, howToStep(Number(card.dataset.screen ?? 1), to));
-  card.querySelector(".howto-next")!.addEventListener("click", () => move("next"));
-  card.querySelector(".howto-back")!.addEventListener("click", () => move("back"));
-  // A held Enter (from the name field, say) presses one button, not Next, Next and "Let's Play!" in a row.
+  // A held Enter (from the name field, say) does not press "Let's play" at once.
   card.addEventListener("keydown", (event) => {
     if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
   });
-  showHowToScreen(card, 1, false);
   return card;
 }
 
-/** The card is drawn at 1286 x 708 (mock 2 at 1366x768); it is scaled to fit the window with a 40 x 30 px margin. */
-export const HOWTO_SIZE = { width: 1286, height: 708 } as const;
+/** Section 48.6: the card is drawn at 1040 x 490 (mockup 02 at 1440x900); it scales with the window's width, within a 40 x 30 px margin. */
+export const HOWTO_SIZE = { width: 1040, height: 490 } as const;
 
 export function howToPlayScale(width: number, height: number): number {
-  return Math.min((width - 80) / HOWTO_SIZE.width, (height - 60) / HOWTO_SIZE.height, 1.5);
+  return Math.min((width - 80) / HOWTO_SIZE.width, (height - 60) / HOWTO_SIZE.height, width / 1440);
 }
 
 /** Keeps `card` scaled to the window. Returns the way to stop. */

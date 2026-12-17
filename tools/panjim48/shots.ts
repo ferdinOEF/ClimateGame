@@ -36,7 +36,9 @@ page.on("console", (m) => {
 if (process.env.QUALITY) await page.addInitScript((q) => localStorage.setItem("riptide-rising:quality", q), process.env.QUALITY);
 const url = qaUrl(`${base}${extra ? (base.includes("?") ? "&" : "?") + extra : ""}#/play/l01-first-rains`);
 await page.goto(url, { waitUntil: "domcontentloaded" });
-await letsPlay(page);
+// NOPLAY=1 stays on How to play (its shots), else "Let's play" is pressed.
+if (process.env.NOPLAY) await page.waitForSelector(".brief-cta", { state: "visible", timeout: 120000 });
+else await letsPlay(page);
 await page.waitForTimeout(3000);
 for (const s of steps) {
   if (s.do === "wait") await page.waitForTimeout(s.ms ?? 1000);

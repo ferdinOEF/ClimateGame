@@ -80,6 +80,11 @@ import { hashSeed, Rng } from "@core/rng";
 import { Telemetry } from "@core/telemetry";
 import { PanjimController } from "./panjimController";
 import { panjimHelpHtml } from "@ui/panjim/panjimHelp";
+import { howToPlayModel } from "@ui/panjim/howToPlay";
+import { BUILD_TAGS_MS } from "@ui/panjim/buildMoment";
+
+/** Section 48.6: the build moment's flash on the tile. */
+const BUILD_FLASH = new THREE.Color("#fff6d8");
 import { ModalStack, STORM_WAITS_FOR } from "@ui/panjim/modalStack";
 import type { LevelDef } from "@levels/levels";
 import { mapForLevel, tilesForLevel } from "@levels/levelMap";
@@ -1038,6 +1043,30 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             const at = areaOutline.centre;
             if (at) mapPins.say("Area protected", { name: "", x: at.x, y: 0.6, z: at.z });
           },
+          buildTags: (coord, tags) => {
+            const { x, z } = axialToWorld(coord, 1.0);
+            const at = worldToScreen(x, terrain.heightAt(coord) + 0.6, z);
+            const el = document.createElement("div");
+            el.className = "build-tags";
+            el.setAttribute("aria-hidden", "true");
+            el.style.left = `${Math.round(at.x)}px`;
+            el.style.top = `${Math.round(at.y)}px`;
+            // Sparkles round the tile, then the tags rise.
+            for (let i = 0; i < 6; i++) {
+              const spark = document.createElement("i");
+              spark.className = "build-spark";
+              spark.style.setProperty("--a", `${i * 60 + 15}deg`);
+              el.appendChild(spark);
+            }
+            for (const tag of tags) {
+              const t = document.createElement("span");
+              t.className = `build-tag ${tag.tone}`;
+              t.textContent = tag.text;
+              el.appendChild(t);
+            }
+            container.appendChild(el);
+            later(() => el.remove(), BUILD_TAGS_MS);
+          },
           noteAt: (coord, text, ms) => {
             const { x, z } = axialToWorld(coord, 1.0);
             mapPins.say(text, { name: "", x, y: terrain.heightAt(coord) + 0.2, z }, ms, true);
@@ -1214,7 +1243,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   if (panjim)
     hud.useYearClock(
       panjim.run.economyEnabled,
-      panjimHelpHtml({ startYear: panjim.run.config.startYear, endYear: panjim.run.config.endYear, storms: panjim.run.schedule, heatLeadYears: panjim.heatLeadYears, houseStars: panjim.run.houseStars, tutorial: level.tutorial === true })
+      panjimHelpHtml({ startYear: panjim.run.config.startYear, endYear: panjim.run.config.endYear, storms: panjim.run.schedule, heatLeadYears: panjim.heatLeadYears, houseStars: panjim.run.houseStars, tutorial: level.tutorial === true, howTo: level.tutorial ? undefined : howToPlayModel(level) })
     );
   /**
    * The step-by-step coach, on the tutorial level only.
@@ -3214,7 +3243,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
         creekChip?.set(state.creek.clean ? "clean" : "choked");
       }
       creekVisual.tick(nowMs);
-      creekChip?.setVisible(!stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])"));
+      creekChip?.setVisible(!stormDirector?.playing && !objectivesPanel.briefOpen && !document.querySelector(".result-cards:not([hidden])"));
       creekMarks = { keys: state.creek.keys, clean: state.creek.clean };
     }
     if (buildableOverlay) {
@@ -3337,8 +3366,14 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       const world = axialToWorld(coord, 1.0);
       buildFlourish.play(world.x, topY, world.z, performance.now());
       buildPuff?.play(elementId, world.x, topY, world.z, performance.now());
-      // Section 30.5: a planted mangrove sends its bird up once the year has passed.
-      if (elementId === "mangrove") wildlife?.birdFrom({ x: world.x, y: topY + 0.02, z: world.z });
+      // Section 48.6: the tile flashes as the defense goes down (the build moment, about 1 s).
+      if (panjim) {
+        terrain.setTint(coord, BUILD_FLASH, 0.6);
+        later(() => terrain.setTint(coord, null), 260);
+      }
+      // Section 30.5: a planted mangrove sends its bird up once the year has passed. Section 48.6: every nature based
+      // defense does (the ones that add to biodiversity).
+      if ((def?.effects.biodiversity ?? 0) > 0) wildlife?.birdFrom({ x: world.x, y: topY + 0.02, z: world.z });
       // The tile is taken now: no build outline on it until the pointer moves again.
       tileHover?.show(null);
     }

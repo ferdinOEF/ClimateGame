@@ -61,6 +61,7 @@ const FIVE_ROOTS = [
   ".brief-backdrop.howto-backdrop",
   ".name-card",
   ".howto-card",
+  ".howto-help",
   ".result-cards",
   ".leave-confirm-backdrop",
   ".replay-card",
@@ -161,7 +162,7 @@ describe("Section 40: the five colours on the static screens", () => {
     expect(at).toBeGreaterThan(THEME.indexOf(":root.storm {"));
     expect(at).toBeLessThan(THEME.indexOf("@property --panel "));
     // The same calm and storm: nothing sets these roots' variables under `.storm`.
-    expect(THEME).not.toMatch(/\.storm[^{};]*\.(five-colours|menu-screen|menu-quote|sources-backdrop|howto-backdrop|name-card|howto-card|result-cards|leave-confirm-backdrop|replay-card|idle-warning)/);
+    expect(THEME).not.toMatch(/\.storm[^{};]*\.(five-colours|menu-screen|menu-quote|sources-backdrop|howto-backdrop|name-card|howto-card|howto-help|result-cards|leave-confirm-backdrop|replay-card|idle-warning)/);
     // No fixed variable and no font is set on them.
     for (const key of Object.keys(FIVE)) expect(key, key).not.toMatch(/^fixed-|^font-/);
   });

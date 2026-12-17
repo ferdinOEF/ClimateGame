@@ -54,6 +54,8 @@ import { HudPanels } from "@ui/panjim/hudPanels";
 import type { ConeShow } from "@render/forecastConeOverlay";
 import { factNote } from "@core/mayaLines";
 import { NuggetPopup } from "@ui/nuggetPopup";
+import { EdgeArrow } from "@ui/panjim/edgeArrow";
+import { buildMomentTags } from "@ui/panjim/buildMoment";
 import { isPhaseLine, MAYA, noteIdsFor, stormWord, TUTORIAL_LINES } from "@core/mayaLines";
 import type { RunThen } from "@core/levelScore";
 import { PANAJI_LEVEL_ID } from "@ui/screens/runWords";
@@ -128,6 +130,8 @@ export interface PanjimHost {
   showBanner: (text: string, ms?: number) => void;
   /** A short note beside a tile for `ms` (Section 16 B6; Section 30.11: a defence broken or cracked with age). */
   noteAt: (coord: AxialCoord, text: string, ms: number) => void;
+  /** Section 48.6: the build moment's tags over a tile ("+3 biodiversity", "Homes at risk 8 → 5"). */
+  buildTags?: (coord: AxialCoord, tags: { text: string; tone: "good" | "bad" | "plain" }[]) => void;
   /**
    * The landmarks whose labels show at the usual zoom (Section 16 B6): those in the current storm's area, and the
    * ones its objective pins (`pinned`: the pin carries the name, so the label stands aside).
@@ -462,12 +466,17 @@ export class PanjimController {
     // Section 17c: hidden, she is muted for good and never drawn (`no-maya`, panjim.css).
     this.maya = new Maya(host.container, { muted: !SHOW_MAYA || !this.mayaToggle.value, reducedMotion: prefersReducedMotion() });
     host.container.classList.toggle("no-maya", !SHOW_MAYA);
+    this.edgeArrow = new EdgeArrow(host.container, (coord) => this.host.moveCamera([coord], coord, true));
     this.mayaDirector = new MayaDirector(this.maya, {
       run: this.run,
       exposure: () => this.exposure,
       blocked: () => this.busy || this.host.uiBlocked() || this.resultCards.isOpen || this.fieldGuide.isOpen,
       project: (coord) => this.host.project(coord),
       focus: (coord, tiles) => this.host.moveCamera(tiles ?? [coord], coord),
+      pointTo: (coord, name) => {
+        this.edgeArrow.show(coord, name);
+        this.edgeArrowMoment = this.run.moment;
+      },
       landmarks: host.landmarks,
       quiet: this.tutorial
     });
@@ -1751,8 +1760,19 @@ export class PanjimController {
     this.panels.status?.setDanger(false);
   }
 
+  /** Section 48.6: the arrow at the edge of the screen toward a place Maya named, and the moment it was set (it goes with the next build). */
+  private readonly edgeArrow: EdgeArrow;
+  private edgeArrowMoment = -1;
+
   frame(): void {
     const now = performance.now();
+    if (this.edgeArrow.showing && this.run.moment !== this.edgeArrowMoment) this.edgeArrow.hide();
+    this.edgeArrow.frame(
+      (coord) => this.host.project(coord),
+      this.host.container.clientWidth,
+      this.host.container.clientHeight,
+      this.busy || this.host.uiBlocked() || this.resultCards.isOpen
+    );
     if (now >= this.nextDangerMs) {
       this.nextDangerMs = now + 300;
       this.updateDanger();
@@ -1887,10 +1907,16 @@ export class PanjimController {
     const credit = this.tutorial && buildable
       ? this.run.schedule.filter((c) => !this.run.landed.has(c.id)).map((c) => ({ id: c.id, saves: this.run.riskChangeBy(c, coord, elementId)?.saved ?? [], net: Math.max(0, this.run.homesSavedBy(c, coord, elementId) ?? 0), atRisk: this.run.homesAtRisk(c) }))
       : [];
+    // Section 48.6: the build moment's tags: the next storm's homes at risk (the HUD's count) before and after.
+    const riskFor = this.run.nextChallenge();
+    const riskBefore = riskFor && !this.run.landed.has(riskFor.id) ? this.run.homesAtRisk(riskFor) : null;
+    const bioBefore = this.host.state.biodiversity;
     // No pop-up over the tile after a build (Section 23.2, owner decision), and no note beside it when it is off the
     // objective's tiles (Section 32, owner decision): it just goes down.
     const outcome = this.run.build(coord, elementId);
     if (!outcome.ok) return false;
+    const risk = riskFor && riskBefore !== null && !this.run.landed.has(riskFor.id) ? { before: riskBefore, after: this.run.homesAtRisk(riskFor) } : null;
+    this.host.buildTags?.(coord, buildMomentTags(this.host.state.biodiversity - bioBefore, risk));
     // Section 34b.2: a build closes her line (lines with Got it no longer close on a timer).
     this.maya.dismiss();
     // Section 34b.4: a build of a row's defence in its place that took no home out of the storm's risk says so.
@@ -2778,6 +2804,7 @@ export class PanjimController {
   }
 
   dispose(): void {
+    this.edgeArrow.dispose();
     // Section 38.4: the idle reset (or Leave) with the last card up still counts the form opened.
     if (this.cardOpenedAt > 0) this.sendFeedback({});
     this.reportEarlyStop();
