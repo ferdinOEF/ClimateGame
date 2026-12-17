@@ -46,13 +46,14 @@ export interface PointValues {
 }
 
 /**
- * Section 35.6: tuned on the bots (docs/qa/section35/points.md): from the brief's starting values only Iconic places
- * moved, 250 to 150, so no single source passes 40% of a best play run's total (it was 46%, Places).
+ * Section 35.6: tuned on the bots (docs/qa/section35/points.md). Section 48.5 (owner decision of 17 December 2026):
+ * homes count most: a home 10 to 30, an iconic place 150 to 50, an objective 300 to 100, so homes are the biggest
+ * share of a median run's points.
  */
 export const POINT_VALUES: Readonly<PointValues> = {
-  home: 10,
-  place: 150,
-  objective: 300,
+  home: 30,
+  place: 50,
+  objective: 100,
   coastStanding: 20,
   coastProtecting: 30,
   biodiversity: 5,

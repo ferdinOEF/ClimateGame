@@ -2230,9 +2230,9 @@ function placesInArea(places, area) {
 
 // src/core/resiliencePoints.ts
 var POINT_VALUES = {
-  home: 10,
-  place: 150,
-  objective: 300,
+  home: 30,
+  place: 50,
+  objective: 100,
   coastStanding: 20,
   coastProtecting: 30,
   biodiversity: 5,

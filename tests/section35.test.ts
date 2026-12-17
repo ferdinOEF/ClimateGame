@@ -36,9 +36,9 @@ describe("result card 1: Points this storm", () => {
     const html = stormPointsHtml(storm2030);
     expect(text(html)).toContain(`Points this storm ${storm2030.total}`);
     expect(html.match(/class="result-points-chip"/g)?.length).toBe(4);
-    expect(text(html)).toContain("Homes +420");
+    expect(text(html)).toContain(`Homes +${42 * POINT_VALUES.home}`);
     expect(text(html)).toContain(`Places +${POINT_VALUES.place}`);
-    expect(text(html)).toContain("Objective +300");
+    expect(text(html)).toContain(`Objective +${POINT_VALUES.objective}`);
     expect(text(html)).toContain(`Living coast +${3 * 20 + 2 * 30}`);
     expect(html).not.toMatch(/·|•/);
     // A storm that earned only homes shows one chip.

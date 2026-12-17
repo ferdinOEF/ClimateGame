@@ -54,7 +54,7 @@ describe("How to play's numbers", () => {
   it("Section 40.3: the two point numbers come from the points config", () => {
     expect(m.homePoints).toBe(POINT_VALUES.home);
     expect(m.bioPoints).toBe(POINT_VALUES.biodiversity);
-    expect([m.homePoints, m.bioPoints]).toEqual([10, 5]);
+    expect([m.homePoints, m.bioPoints]).toEqual([30, 5]);
   });
 });
 
@@ -212,7 +212,7 @@ describe("Section 40.3: How to play in three screens", () => {
     expect(three).toContain(
       `<b>Increase biodiversity</b><p>Nature based defenses like mangroves and khazans add Biodiversity Points. Dams and seawalls (concrete and metal) reduce them.</p><span class="howto-point-chip">${POINT_VALUES.biodiversity} points for each Biodiversity Point you add, counted in ${panjim.timeline!.endYear}</span>`
     );
-    expect(three).toContain("10 points a home");
+    expect(three).toContain("30 points a home");
     expect(three).toContain("5 points for each Biodiversity Point you add, counted in 2050");
     expect(three).not.toContain("Every home still standing after a storm scores.");
     // Another level's end year would show: the year comes from the model.
