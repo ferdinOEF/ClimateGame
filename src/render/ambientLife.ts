@@ -64,6 +64,37 @@ function boatGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Section 48.3: a casino boat moored on the Mandovi off Panjim's waterfront: a long white hull, three decks with
+ * lit window bands, a coloured top deck.
+ */
+function casinoGeometry(): THREE.BufferGeometry {
+  const hull = plan(
+    [
+      [-0.42, -0.1],
+      [0.36, -0.1],
+      [0.46, 0],
+      [0.36, 0.1],
+      [-0.42, 0.1]
+    ],
+    0.07,
+    "#f4f1ea",
+    0
+  );
+  const parts = [hull];
+  for (let deck = 0; deck < 3; deck++) {
+    const w = 0.7 - deck * 0.14;
+    const y = 0.07 + deck * 0.06;
+    parts.push(move(box(w, 0.045, 0.18, "#fbf8f0", y), -0.04, 0, 0));
+    parts.push(move(box(w + 0.004, 0.016, 0.184, "#ffc36e", y + 0.016), -0.04, 0, 0));
+  }
+  parts.push(move(box(0.3, 0.02, 0.16, "#b5452f", 0.25), -0.06, 0, 0));
+  const g = mergeGeometries(parts);
+  g.scale(1.2, 1.2, 1.2);
+  return g;
+}
+const CASINO_COUNT = 2;
+
 interface Walker {
   from: AxialCoord;
   to: AxialCoord;
@@ -88,6 +119,8 @@ export class AmbientLife {
   readonly group = new THREE.Group();
   private readonly people: THREE.InstancedMesh;
   private readonly boats: THREE.InstancedMesh;
+  private readonly casinos: THREE.InstancedMesh;
+  private readonly casinoList: { x: number; z: number; y: number; heading: number }[] = [];
   private readonly walkers: Walker[] = [];
   private readonly boatList: Boat[] = [];
   private readonly graph = new Map<string, string[]>();
@@ -178,6 +211,23 @@ export class AmbientLife {
     this.boats.count = this.boatList.length;
     if (this.boats.instanceColor) this.boats.instanceColor.needsUpdate = true;
     this.group.add(this.boats);
+    // Section 48.3: the casino boats, moored on the river (not the sea) nearest the city, away from the other boats.
+    this.casinos = new THREE.InstancedMesh(casinoGeometry(), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.7, vertexColors: true }), CASINO_COUNT);
+    this.casinos.name = "ambient-casinos";
+    const river = (key: string): boolean => ["river", "estuary"].includes(terrain.get(key) ?? "") && !town.bridges.has(key);
+    // The Mandovi runs north of the old city: moorings lie north of its centre (`centreOfTown`).
+    const moorings = tiles.filter((t) => t.coord.r < centreOfTown.r - 2 && river(axialKey(t.coord)) && neighbors(t.coord).every((n) => wet(axialKey(n)) || river(axialKey(n))));
+    const mandovi = axialToWorld(centreOfTown, 1);
+    moorings.sort((a, b) => dist(axialToWorld(a.coord, 1), mandovi) - dist(axialToWorld(b.coord, 1), mandovi));
+    for (const tile of moorings) {
+      if (this.casinoList.length >= CASINO_COUNT) break;
+      if (chosen.some((c) => dist(axialToWorld(c, 1), axialToWorld(tile.coord, 1)) < 2)) continue;
+      const { x, z } = axialToWorld(tile.coord, 1);
+      if (this.casinoList.some((c) => Math.hypot(c.x - x, c.z - z) < 2.5)) continue;
+      this.casinoList.push({ x, z, y: heightAt(tile.coord) + 0.01, heading: 0.3 + this.casinoList.length * 0.2 });
+    }
+    this.casinos.count = this.casinoList.length;
+    this.group.add(this.casinos);
     this.tick(0);
   }
 
@@ -260,10 +310,18 @@ export class AmbientLife {
       this.boats.setMatrixAt(i, this.matrix);
     });
     this.boats.instanceMatrix.needsUpdate = true;
+    // The casino boats ride at anchor: a slow bob, a heel in the wind.
+    this.casinoList.forEach((c, i) => {
+      this.euler.set(moving ? Math.sin(nowMs / 1700 + i) * 0.015 + this.wind * 0.12 : this.wind * 0.1, c.heading, 0);
+      this.position.set(c.x, c.y + (moving ? Math.sin(nowMs / 1100 + i) * 0.006 : 0), c.z);
+      this.matrix.compose(this.position, this.quaternion.setFromEuler(this.euler), this.scaleVec.set(1, 1, 1));
+      this.casinos.setMatrixAt(i, this.matrix);
+    });
+    this.casinos.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
-    for (const mesh of [this.people, this.boats]) {
+    for (const mesh of [this.people, this.boats, this.casinos]) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }

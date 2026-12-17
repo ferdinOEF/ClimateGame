@@ -93,7 +93,10 @@ export interface TownLayout {
 export const WALL_COLOURS = [
   "#f3eee2", "#d9a441", "#b5523b", "#cf7a4f", "#4f7fb8", "#3f9a96", "#e59ab0", "#d8b13a", "#9fd3b0", "#b9b9b2",
   // Calmer walls for the rest of the city: cream, sand, pale sage, pale rose, pale ochre.
-  "#ece4d2", "#ddd2ba", "#cfd6c8", "#e8d6cc", "#e6d3a8"
+  "#ece4d2", "#ddd2ba", "#cfd6c8", "#e8d6cc", "#e6d3a8",
+  // Section 48.3: Fontainhas' walls, copied (not imported) from the Festa scene (branch section-42-festa,
+  // src/festa/scene.ts, HOUSE_WALLS): yellow, sky blue, coral, sage, lilac, cornflower.
+  "#e9c46a", "#6fa3c7", "#e07a5f", "#9cc5a1", "#c9b7e0", "#5b8fc9"
 ];
 
 /**
@@ -102,7 +105,7 @@ export const WALL_COLOURS = [
  * neighbourhood is known for; the rest of the city is calmer, mostly
  * whitewash and pale tints with the occasional colour.
  */
-export const FONTAINHAS_WALLS = [1, 2, 3, 4, 5, 7, 8, 6];
+export const FONTAINHAS_WALLS = [15, 16, 17, 18, 1, 19, 20, 4];
 export const CALM_WALLS = [0, 0, 10, 11, 12, 13, 14, 9, 1, 4];
 /** How far from the Fontainhas name (in tiles) the saturated palette reaches. */
 const FONTAINHAS_REACH = 2;

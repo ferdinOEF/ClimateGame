@@ -3664,7 +3664,7 @@ function hashSeed(text) {
 }
 
 // src/levels/townLayout.ts
-var FONTAINHAS_WALLS = [1, 2, 3, 4, 5, 7, 8, 6];
+var FONTAINHAS_WALLS = [15, 16, 17, 18, 1, 19, 20, 4];
 var CALM_WALLS = [0, 0, 10, 11, 12, 13, 14, 9, 1, 4];
 var FONTAINHAS_REACH = 2;
 var EMPTY_SHARE = 0.16;

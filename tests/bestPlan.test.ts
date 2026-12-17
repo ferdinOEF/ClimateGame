@@ -23,7 +23,7 @@ interface PlanFile {
 }
 const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section41-6/best_plan.json"), "utf8")) as PlanFile;
 const actionsOf = (rows: PlanFile["goal1"]["actions"]): PlanAction[] =>
-  rows.map((r) => (r.action === "repair" ? { type: "repair", q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
+  rows.map((r) => (r.action === "repair" || r.action === "dredge" ? { type: r.action, q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
 
 describe("the best plan, replayed headless", () => {
   for (const goal of ["goal1", "goal2"] as const) {

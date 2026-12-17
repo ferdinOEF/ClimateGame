@@ -241,14 +241,14 @@ function rowsOf(p: Played): { year: number; action: string; elementId: string; q
   return p.actions.map((a, i) => ({
     year: startYear + i,
     action: a.type,
-    elementId: a.type === "build" ? a.elementId : "repair",
+    elementId: a.type === "build" ? a.elementId : a.type,
     q: a.q,
     r: a.r,
     place: placeName({ q: a.q, r: a.r }),
     spare: spare[i]
   }));
 }
-const nameOf = (id: string): string => (id === "repair" ? "Repair" : (ELEMENT_BY_ID.get(id)?.name ?? id));
+const nameOf = (id: string): string => (id === "repair" ? "Repair" : id === "dredge" ? "Dredge and clean St Inez creek" : (ELEMENT_BY_ID.get(id)?.name ?? id));
 const same = canonical(byGoal1.actions, phaseEnds) === canonical(byGoal2.actions, phaseEnds);
 const json = {
   level: BOT_LEVEL.id,
