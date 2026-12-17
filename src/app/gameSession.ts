@@ -10,6 +10,7 @@ import { ElementReactions, releaseSharedReactionMaterials } from "@render/elemen
 import { HazardOverlayManager, FLOOD_OVERLAY_COLORS, CYCLONE_OVERLAY_COLORS, type HazardKind } from "@render/floodOverlayManager";
 import { CloudLayerManager } from "@render/cloudLayerManager";
 import { BoardSkirtManager } from "@render/boardSkirtManager";
+import { WaterSurface } from "@render/waterSurface";
 import { WaveFrontManager } from "@render/waveFrontManager";
 import { StormManager } from "@render/stormManager";
 import { StormWater } from "@render/storm/stormWater";
@@ -172,7 +173,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     setZoomKeysBlocked,
     zoomLimits,
     zoomTargetDistance,
-    dispose: disposeScene
+    dispose: disposeScene,
+    setShadowQuality
   } = createScene(container);
 
   // Severity rolls come from here, never Math.random() — seeded on the
@@ -259,7 +261,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // already holds itself to (see devAutoBuild's own comment further down).
   const params = new URLSearchParams(location.search);
 
-  const terrain = new TerrainMeshManager();
+  /** Section 48.1: Panjim's golden hour board: one water surface, one ground, the sun's shadows. */
+  const goldenHour = level.timeModel === "years" && Boolean(level.timeline);
+  const terrain = new TerrainMeshManager({ goldenHour });
   // Panaji (Section 14): the estuary a dark slate tidal water, clearly apart from the sea's bright turquoise and from the fields.
   if (level.timeModel === "years" && level.timeline) terrain.colorOverrides.set("estuary", new THREE.Color("#2c5560"));
   // Panaji (Section 14): the redrawn defences with their rings and shader motion; the Tutorial keeps its own.
@@ -274,7 +278,13 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // Purely cosmetic and never fed into GameState: the ground past the edge of
   // play, so the board dissolves into sea and hills instead of ending in a
   // cut. Replaces the old four-column Ghats backdrop — see the manager.
-  const boardSkirt = new BoardSkirtManager(levelTiles, terrain.overlayUniforms, levelMap.skirtOpenSeaWestFromRow, { clean: redrawnDefences, colors: terrain.colorOverrides });
+  const boardSkirt = new BoardSkirtManager(levelTiles, terrain.overlayUniforms, levelMap.skirtOpenSeaWestFromRow, { clean: redrawnDefences, colors: terrain.colorOverrides, goldenHour });
+  /** Section 48.1: the sea, the Mandovi, the estuary and the creek as one surface. */
+  const waterSurface = goldenHour ? new WaterSurface(levelTiles, 1.0, levelMap.skirtOpenSeaWestFromRow) : null;
+  if (waterSurface) {
+    waterSurface.setReducedMotion(prefersReducedMotionNow());
+    scene.add(waterSurface.mesh);
+  }
   // STEP_PROMPT_ghats_wave_demo.md Section 2/3: the wave-front spectacle —
   // layered on top of hazardOverlay's own per-tile reveals, not a
   // replacement for them (see WaveFrontManager's own comment).
@@ -1122,6 +1132,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           },
           calmEnding: (ms) => calmEnding(ms),
           setQuality: (quality) => {
+            if (goldenHour) setShadowQuality(quality);
             stormWater.setQuality(quality);
             stormSky.setQuality(quality);
             storm.setQuality(quality);
@@ -1136,6 +1147,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             wildlife?.setLite(puffMotion.low);
           },
           setReducedMotion: (reduced) => {
+            waterSurface?.setReducedMotion(reduced);
             storm.setReducedMotion(reduced);
             stormWater.setReducedMotion(reduced);
             elements.setSwayEnabled(!reduced);
@@ -3069,6 +3081,26 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     };
   }
 
+  /**
+   * Section 48.1: what throws a shadow. Every opaque mesh of the buildings, defenses, landmarks, the town's trees and
+   * gardens, and the land itself (so Altinho's terraces shade the ground below). Overlays and see through layers never
+   * do. Checked twice a second, so builds, storms and resets need no wiring of their own.
+   */
+  let shadowCastersAt = -Infinity;
+  const shadowCasterGroups = (): THREE.Object3D[] => [elements.group, monuments.group, terrain.group, boardSkirt.group, ...(townDecor ? [townDecor.group] : [])];
+  function markShadowCasters(): void {
+    for (const group of shadowCasterGroups()) {
+      group.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const material = mesh.material as THREE.Material | THREE.Material[];
+        const opaque = Array.isArray(material) ? material.every((m) => !m.transparent) : !material.transparent;
+        mesh.castShadow = opaque && mesh.visible;
+        mesh.receiveShadow = true;
+      });
+    }
+  }
+
   start((nowMs) => {
     // Before the element tick, so the sway this frame uses this frame's wind
     // rather than the previous one's.
@@ -3114,6 +3146,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       khazanPeople.tick(nowMs);
     }
     panjim?.frame();
+    waterSurface?.tick(nowMs);
+    if (goldenHour && nowMs - shadowCastersAt > 500) {
+      shadowCastersAt = nowMs;
+      markShadowCasters();
+    }
     stormDirector?.tick(nowMs);
     placeStormWords();
     forecastOutline.tick(nowMs);
@@ -3400,6 +3437,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       elements.place({ q, r }, elementId, terrain.heightAt({ q, r }), { animate });
     },
     __heatForTest: heatOverlay,
+    /** Section 48: the scene, for the golden hour checks (what draws where, frame times by quality). */
+    __sceneForTest: () => ({ scene, renderer, sun, camera }),
     __ambientLifeForTest: () => ambientLife,
     // The town plan as drawn: how many road tiles, and whether any holds a building.
     __townForTest: () =>
@@ -3565,6 +3604,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     heatOverlay.dispose();
     coneOverlay.dispose();
     townDecor?.dispose();
+    waterSurface?.dispose();
     ambientLife?.dispose();
     tooltips.dispose();
     // Section 34: before the renderer goes, so it drops the listeners it put on the materials shared across sessions.

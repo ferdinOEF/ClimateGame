@@ -8,5 +8,8 @@
   "contourLift": 0.006,
   "sideShade": 0.48,
   "contourWidth": 0.045,
-  "highGroundBlend": 0.55
+  "highGroundBlend": 0.55,
+  "terraceM": 15,
+  "terraceLiftWorld": 0.35,
+  "_terraceComment": "Section 48.1, gameRule (a drawing choice): land is drawn in a few clear steps, one step for every terraceM metres of ground, each terraceLiftWorld high, so flat ground is flat and Altinho rises in terraces."
 }

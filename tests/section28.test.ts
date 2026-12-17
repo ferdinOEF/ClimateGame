@@ -190,7 +190,7 @@ describe("no saved progress (Section 28.2)", () => {
       for (const m of text.matchAll(/"((?:riptide-rising|root-and-ruin):[a-z0-9:-]+)"/g)) keys.add(m[1]);
     }
     for (const key of keys) {
-      const listed = key in KEYS_STILL_USED || OLD_PROGRESS_KEYS.includes(key) || key.startsWith("riptide-rising:panjim2050:") || /map-layer:v[23]$/.test(key) || key === "riptide-rising:show-risk:v1";
+      const listed = key in KEYS_STILL_USED || OLD_PROGRESS_KEYS.includes(key) || key.startsWith("riptide-rising:panjim2050:") || /map-layer:v[234]$/.test(key) || key === "riptide-rising:show-risk:v1";
       expect(listed, key).toBe(true);
     }
     // No run is saved: the save module and the controller's saving are gone.

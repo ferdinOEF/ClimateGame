@@ -7,6 +7,8 @@ export interface KhazanScene {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   sun: THREE.DirectionalLight;
+  /** Section 48.1: shadows on at Medium and High, off at Low. */
+  setShadowQuality: (quality: "low" | "medium" | "high") => void;
   start: (onFrame?: (nowMs: number) => void) => void;
   onResize: () => void;
   /**
@@ -83,6 +85,8 @@ export interface KhazanScene {
 }
 
 const CAM_DISTANCE_DEFAULT = 18;
+/** Section 48.1: where the sun stands from what the camera looks at: west, low, a little south. */
+const SUN_OFFSET = new THREE.Vector3(-30, 12, 9);
 const CAM_DISTANCE_MIN = 8;
 /**
  * How far the player can pull back. Raised from 40 for the real-world maps,
@@ -355,12 +359,71 @@ export function createScene(container: HTMLElement): KhazanScene {
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.appendChild(renderer.domElement);
 
-  const sun = new THREE.DirectionalLight(0xfff3d6, 2.2);
-  sun.position.set(-8, 14, 6);
+  // Section 48.1, golden hour: a low warm sun from over the sea (the west, -x, and a little south), so every house
+  // and tree throws a long shadow inland; a warm sky above and a cool bounce below; ACES tone mapping.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = false;
+  const sun = new THREE.DirectionalLight(0xffc98f, 3.1);
+  sun.position.copy(SUN_OFFSET);
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
+  scene.add(sun.target);
 
-  const ambient = new THREE.HemisphereLight(PALETTE.sky.getHex(), 0x3a3a2a, 0.65);
+  const ambient = new THREE.HemisphereLight(0xffe2c4, 0x3b4a6b, 0.85);
   scene.add(ambient);
+
+  /**
+   * Section 48.1: shadows on at Medium and High quality, off at Low. The shadow camera follows where the view looks
+   * and covers what is on screen, so its resolution goes where the player is looking.
+   */
+  function setShadowQuality(quality: "low" | "medium" | "high"): void {
+    const on = quality !== "low";
+    const size = quality === "high" ? 2048 : 1024;
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    sun.castShadow = on;
+    if (renderer.shadowMap.enabled !== on) {
+      renderer.shadowMap.enabled = on;
+      // Materials compiled without shadows need recompiling.
+      scene.traverse((object) => {
+        const material = (object as THREE.Mesh).material;
+        if (Array.isArray(material)) material.forEach((m) => (m.needsUpdate = true));
+        else if (material) material.needsUpdate = true;
+      });
+    }
+  }
+
+  function followShadow(): void {
+    if (!sun.castShadow) {
+      sun.position.set(target.x + SUN_OFFSET.x, SUN_OFFSET.y, target.z + SUN_OFFSET.z);
+      sun.target.position.set(target.x, 0, target.z);
+      return;
+    }
+    // Half the width of what the camera sees at its distance, a little more.
+    const half = Math.max(10, distance * 0.62);
+    const cam = sun.shadow.camera;
+    if (cam.right !== half) {
+      cam.left = -half;
+      cam.right = half;
+      cam.top = half;
+      cam.bottom = -half;
+      cam.near = 0.5;
+      cam.far = SUN_OFFSET.length() + half * 2;
+      cam.updateProjectionMatrix();
+    }
+    // Snap to shadow texels, so the shadows do not shimmer as the camera glides.
+    const texel = (half * 2) / sun.shadow.mapSize.x;
+    const tx = Math.round(target.x / texel) * texel;
+    const tz = Math.round(target.z / texel) * texel;
+    sun.target.position.set(tx, 0, tz);
+    sun.position.set(tx + SUN_OFFSET.x, SUN_OFFSET.y, tz + SUN_OFFSET.z);
+  }
 
   // --- Pan (pointer drag) + zoom (wheel, or pinch on touch) -------------------
 
@@ -598,6 +661,7 @@ export function createScene(container: HTMLElement): KhazanScene {
       settleCamera(deltaMs);
       const cpuStart = performance.now();
       onFrame?.(nowMs);
+      followShadow();
       frameStats.updateMs += performance.now() - cpuStart;
       const renderStart = performance.now();
       renderer.render(scene, camera);
@@ -646,6 +710,7 @@ export function createScene(container: HTMLElement): KhazanScene {
     camera,
     renderer,
     sun,
+    setShadowQuality,
     start,
     onResize,
     focusOn,
