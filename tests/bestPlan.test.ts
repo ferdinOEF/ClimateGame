@@ -16,12 +16,18 @@ import { assess, replay, trialBoard, type PlanAction } from "../tools/bestPlan/p
  * docs/qa/section41-6/best_plan.json, from `npm run bestplan -- beam=20 keep=16 jobs=4 out=docs/qa/section41-6
  * seed=tools/bestPlan/seed41.json` (Section 41's width, no lever needed; saved as tools/bestPlan/seed41_6.json). It
  * loses no home in any storm: 8 of 8, 42 of 42, 54 of 54, 9 of 9 stars.
+ *
+ * Section 48.8: with St Inez creek (choked until dredged) and the new points, the plan is
+ * docs/qa/section48/bestplan/best_plan.json, from `npm run bestplan -- beam=20 keep=16 jobs=4
+ * out=docs/qa/section48/bestplan seed=tools/bestPlan/seed41_6.json`, Dredge and clean among the actions (saved as
+ * tools/bestPlan/seed48.json). The path is counted with the creek choked (a dredged creek's homes are in the path and saved). The search was run
+ * again from that seed. It loses no home in any storm: 8 of 8, 55 of 55, 56 of 56, 9 of 9.
  */
 interface PlanFile {
   goal1: { stars: number; lost: number; nineOfNine: boolean; storms: { id: string; stars: number; saved: number; total: number }[]; actions: { action: string; elementId: string; q: number; r: number }[] };
   goal2: { sameAsGoal1: boolean; stars: number; lost: number; everyHomeSaved: boolean; storms: { id: string; stars: number; saved: number; total: number }[]; actions: { action: string; elementId: string; q: number; r: number }[] };
 }
-const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section41-6/best_plan.json"), "utf8")) as PlanFile;
+const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section48/bestplan/best_plan.json"), "utf8")) as PlanFile;
 const actionsOf = (rows: PlanFile["goal1"]["actions"]): PlanAction[] =>
   rows.map((r) => (r.action === "repair" || r.action === "dredge" ? { type: r.action, q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
 
@@ -66,11 +72,12 @@ describe("the best plan, replayed headless", () => {
     });
   }
 
-  it("Section 41.6.2: the committed plan is the search's own, saved as its seed, and counts the paths with the standing nature in place", () => {
-    const seed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../tools/bestPlan/seed41_6.json"), "utf8")) as PlanAction[][];
+  it("Section 48.8: the committed plan is the search's own, saved as its seed, dredges the creek once and counts the paths with the standing nature in place", () => {
+    const seed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../tools/bestPlan/seed48.json"), "utf8")) as PlanAction[][];
+    expect(seed[0].filter((a) => a.type === "dredge")).toHaveLength(1);
     expect(seed).toHaveLength(1);
     expect(seed[0]).toEqual(actionsOf(plan.goal1.actions));
-    expect(plan.goal1.storms.map((s) => `${s.saved} of ${s.total}`)).toEqual(["8 of 8", "42 of 42", "54 of 54"]);
+    expect(plan.goal1.storms.map((s) => `${s.saved} of ${s.total}`)).toEqual(["8 of 8", "55 of 55", "56 of 56"]);
   });
 
   it("scores a board exactly as the run then goes: the solver's assessment before the last build equals the real run after it", () => {

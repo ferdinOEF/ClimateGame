@@ -102,7 +102,7 @@ describe("try this storm again (Section 28.1)", () => {
     // Section 34b.12: the button says where it goes ("Try again from 2026").
     // Section 38.1: card 1's main button is the outlook's old label; card 2 is behind its link.
     // Section 48.7: card 1 is the new storm result card (mockup 06).
-    expect(controller).toContain("body: stormResultCard(result, points, this.run.nothingBuilt.get(challenge.id), this.run.creekEffects.get(challenge.id)),");
+    expect(controller).toContain("body: stormResultCard(result, points, this.run.nothingBuilt.get(challenge.id), this.run.creekEffects.get(challenge.id), this.run.nextChallenge() !== null),");
     expect(controller).toContain("alt: retryLabel(this.run.phaseStartYear(challenge)),");
     expect(controller).toContain("detail: { link: plan.detailLink, body: defences }");
     expect(controller).toMatch(/\(await this\.resultCards\.show\(cards\)\) === "alt"\) this\.retryRequested = challenge\.id/);

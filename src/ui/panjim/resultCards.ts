@@ -172,12 +172,13 @@ export function nothingBuiltLine(nothingBuilt: number | undefined, total: number
 }
 
 /** Section 48.7: card 1's "Try this next time": the one thing most worth trying, or nothing when every home stood. */
-export function tryNextTime(result: PhaseResult, creek?: { clean: boolean; homes: number } | null): string | null {
+export function tryNextTime(result: PhaseResult, creek?: { clean: boolean; homes: number } | null, hasNext = true): string | null {
   if (creek && !creek.clean && creek.homes > 0) return "Dredge and clean St Inez creek before the flood.";
   if (result.homesSaved >= result.homesTotal) return null;
   // The homes the wind alone took (windLost): pandanus is the answer, as a game rule.
   if (result.windLost > 0) return "Plant pandanus near the homes that were lost. In this game pandanus shields the homes within 2 tiles of it.";
-  return "Before the next storm, build where its ghost water still reaches homes.";
+  // After the last storm there is no next storm and no ghost water (review).
+  return hasNext ? "Before the next storm, build where its ghost water still reaches homes." : null;
 }
 
 /** Section 48.7: the storm's points as one bar by source, with a legend row per source that earned any. */
@@ -202,10 +203,10 @@ export function stormPointsBarHtml(points: StormPoints): string {
  * kept safe and what nothing built would have meant, the points bar by source, and "Try this next time". The rest
  * (the objective, the wind, the creek, biodiversity and places) is on card 2, behind "What protected your homes".
  */
-export function stormResultCard(result: PhaseResult, points: StormPoints | null, nothingBuilt?: number, creek?: { clean: boolean; homes: number } | null): HTMLElement {
+export function stormResultCard(result: PhaseResult, points: StormPoints | null, nothingBuilt?: number, creek?: { clean: boolean; homes: number } | null, hasNext = true): HTMLElement {
   const pct = result.homesTotal > 0 ? Math.round((result.homesSaved / result.homesTotal) * 100) : 100;
   const bare = nothingBuiltLine(nothingBuilt, result.homesTotal);
-  const tryLine = tryNextTime(result, creek);
+  const tryLine = tryNextTime(result, creek, hasNext);
   const homes = result.homesTotal === 0 && result.homesLostBefore > 0 ? "No home in its path was still standing" : `<b>${result.homesSaved}</b> of ${result.homesTotal} homes kept safe`;
   return el(`<div class="result-card-body result48">
     <div class="result-eyebrow">${esc(result.eyebrow)}</div>

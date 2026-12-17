@@ -270,6 +270,9 @@ export function resolveChallenge(
     const def = ELEMENT_BY_ID.get(inst.elementId);
     if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart) bare.elements.delete(key);
   }
+  // Section 48.8: the path is counted with St Inez creek choked, so the homes a dredged creek keeps dry are in the path
+  // and saved, credited as a build's are.
+  if (bare.creek) bare.creek.clean = false;
   const field = computeWater(state, storm, options);
   // A board with no defences is its own undefended comparison: one water pass, not two.
   const undefended = bare.elements.size === state.elements.size ? field : computeWater(bare, storm, options);

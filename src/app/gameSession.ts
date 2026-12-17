@@ -2456,6 +2456,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       },
       // Section 31.4: in the Tutorial each defence says its name as the storm reaches it.
       defenceName: (elementId) => (panjim?.tutorial ? (CARD_NAME[elementId] ?? null) : null),
+      standingNature: (key) => !!state.elements.get(key)?.fromStart,
       label: (coord, text, tone, brief) => {
         const el = document.createElement("div");
         el.className = `storm-word ${tone}${brief ? " named" : ""}`;

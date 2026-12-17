@@ -13,7 +13,7 @@
  *      (Smart limited to seawalls and breakwaters) by at least 15% on every seed;
  *   3. random play and best play are far enough apart to rank people.
  *
- * Usage: npx tsx tools/panjimBots/points35.ts [jobs=4] [seeds=20] [out=docs/qa/section35/points.md] [plan=docs/qa/section41-6/best_plan.json]
+ * Usage: npx tsx tools/panjimBots/points35.ts [jobs=4] [seeds=20] [out=docs/qa/section35/points.md] [plan=docs/qa/section48/bestplan/best_plan.json]
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -124,9 +124,9 @@ const results = await Promise.all(
 const facts = results.flat();
 
 // The best plan (tools/bestPlan), as pinned for this board.
-const PLAN_PATH = args.get("plan") ?? "docs/qa/section41-6/best_plan.json";
+const PLAN_PATH = args.get("plan") ?? "docs/qa/section48/bestplan/best_plan.json";
 const planFile = JSON.parse(fs.readFileSync(PLAN_PATH, "utf8")) as { goal1: { actions: { action: string; elementId: string; q: number; r: number }[]; storms: { stars: number }[] } };
-const planActions: PlanAction[] = planFile.goal1.actions.map((r) => (r.action === "repair" ? { type: "repair", q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
+const planActions: PlanAction[] = planFile.goal1.actions.map((r) => (r.action === "repair" || r.action === "dredge" ? { type: r.action, q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
 const planRun = replayPlan(planActions);
 // Section 48.5: `strictPlan=0` reports a plan whose stars changed under a new rule (the creek) instead of failing.
 const bestPlan = factsOf("bestPlan", "plan", planRun.buildLog, args.get("strictPlan") === "0" ? undefined : planFile.goal1.storms.map((s) => s.stars));

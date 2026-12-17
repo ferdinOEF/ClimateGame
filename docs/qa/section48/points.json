@@ -79,7 +79,7 @@
     1,
     1
    ],
-   "homes": 31,
+   "homes": 33,
    "places": 3,
    "objectives": 0,
    "coastStanding": 18,
@@ -128,7 +128,7 @@
     1,
     1
    ],
-   "homes": 30,
+   "homes": 32,
    "places": 2,
    "objectives": 0,
    "coastStanding": 20,
@@ -248,7 +248,7 @@
     3,
     2
    ],
-   "homes": 78,
+   "homes": 94,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
@@ -271,19 +271,19 @@
     3,
     2
    ],
-   "homes": 79,
+   "homes": 96,
    "places": 3,
    "objectives": 0,
    "coastStanding": 43,
-   "coastProtecting": 22,
-   "bioRise": 60,
+   "coastProtecting": 25,
+   "bioRise": 61,
    "veterans": 5,
    "builds": {
-    "dune": 5,
-    "sandy_vegetation": 2,
+    "dune": 6,
+    "sandy_vegetation": 1,
     "dredge": 1,
-    "mangrove": 10,
-    "khazan": 7
+    "mangrove": 12,
+    "khazan": 5
    }
   },
   {
@@ -294,7 +294,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 97,
    "places": 3,
    "objectives": 1,
    "coastStanding": 43,
@@ -317,18 +317,18 @@
     3,
     2
    ],
-   "homes": 80,
+   "homes": 96,
    "places": 2,
    "objectives": 0,
    "coastStanding": 43,
-   "coastProtecting": 23,
-   "bioRise": 61,
+   "coastProtecting": 24,
+   "bioRise": 60,
    "veterans": 5,
    "builds": {
     "sandy_vegetation": 3,
-    "dune": 4,
+    "dune": 5,
     "dredge": 1,
-    "mangrove": 10,
+    "mangrove": 9,
     "khazan": 7
    }
   },
@@ -340,7 +340,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
@@ -363,7 +363,7 @@
     0,
     1
    ],
-   "homes": 19,
+   "homes": 34,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -384,7 +384,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -405,7 +405,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -426,7 +426,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -434,8 +434,8 @@
    "bioRise": 0,
    "veterans": 0,
    "builds": {
-    "breakwater": 2,
-    "seawall": 22,
+    "breakwater": 3,
+    "seawall": 21,
     "dredge": 1
    }
   },
@@ -447,7 +447,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -468,21 +468,21 @@
     3,
     2
    ],
-   "homes": 90,
+   "homes": 107,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 27,
-   "coastProtecting": 19,
-   "bioRise": 11,
+   "coastStanding": 28,
+   "coastProtecting": 20,
+   "bioRise": 22,
    "veterans": 2,
    "builds": {
     "sandy_vegetation": 3,
     "breakwater": 2,
-    "seawall": 5,
+    "seawall": 3,
     "dredge": 1,
-    "khazan": 3,
+    "khazan": 4,
     "mangrove": 9,
-    "small_dam": 2
+    "small_dam": 3
    }
   },
   {
@@ -493,7 +493,7 @@
     3,
     2
    ],
-   "homes": 94,
+   "homes": 110,
    "places": 6,
    "objectives": 0,
    "coastStanding": 32,
@@ -519,21 +519,22 @@
     3,
     2
    ],
-   "homes": 92,
+   "homes": 105,
    "places": 6,
    "objectives": 0,
-   "coastStanding": 27,
-   "coastProtecting": 19,
-   "bioRise": 11,
+   "coastStanding": 28,
+   "coastProtecting": 18,
+   "bioRise": 21,
    "veterans": 2,
    "builds": {
-    "breakwater": 3,
+    "breakwater": 4,
     "sandy_vegetation": 3,
-    "seawall": 4,
+    "seawall": 2,
     "dredge": 1,
     "khazan": 6,
     "mangrove": 6,
-    "small_dam": 2
+    "small_dam": 2,
+    "dune": 1
    }
   },
   {
@@ -544,22 +545,21 @@
     3,
     2
    ],
-   "homes": 98,
+   "homes": 114,
    "places": 6,
    "objectives": 0,
-   "coastStanding": 25,
-   "coastProtecting": 23,
-   "bioRise": 15,
+   "coastStanding": 24,
+   "coastProtecting": 22,
+   "bioRise": 3,
    "veterans": 1,
    "builds": {
     "breakwater": 3,
     "sandy_vegetation": 2,
-    "seawall": 3,
+    "seawall": 5,
     "dredge": 1,
-    "mangrove": 7,
-    "khazan": 5,
-    "small_dam": 3,
-    "dune": 1
+    "mangrove": 6,
+    "khazan": 6,
+    "small_dam": 2
    }
   },
   {
@@ -570,7 +570,7 @@
     3,
     2
    ],
-   "homes": 98,
+   "homes": 114,
    "places": 5,
    "objectives": 0,
    "coastStanding": 33,
@@ -596,7 +596,7 @@
     3,
     2
    ],
-   "homes": 84,
+   "homes": 100,
    "places": 3,
    "objectives": 3,
    "coastStanding": 40,
@@ -620,7 +620,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 1,
    "objectives": 3,
    "coastStanding": 35,
@@ -645,7 +645,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 3,
    "coastStanding": 31,
@@ -670,7 +670,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 1,
    "objectives": 3,
    "coastStanding": 41,
@@ -694,7 +694,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 1,
    "objectives": 3,
    "coastStanding": 35,
@@ -720,12 +720,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 27,
+   "coastStanding": 26,
    "coastProtecting": 19,
-   "bioRise": 14,
+   "bioRise": 11,
    "veterans": 2,
    "builds": {
     "breakwater": 1,
@@ -733,8 +733,8 @@
     "seawall": 4,
     "dredge": 1,
     "mangrove": 4,
-    "small_dam": 3,
-    "khazan": 9
+    "small_dam": 4,
+    "khazan": 8
    }
   },
   {
@@ -745,7 +745,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 33,
@@ -771,12 +771,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
    "coastProtecting": 18,
-   "bioRise": 21,
+   "bioRise": 20,
    "veterans": 3,
    "builds": {
     "breakwater": 1,
@@ -784,9 +784,9 @@
     "dune": 2,
     "seawall": 3,
     "dredge": 1,
-    "mangrove": 5,
+    "mangrove": 4,
     "small_dam": 3,
-    "khazan": 8
+    "khazan": 9
    }
   },
   {
@@ -797,20 +797,20 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 33,
+   "coastStanding": 32,
    "coastProtecting": 16,
-   "bioRise": 32,
+   "bioRise": 28,
    "veterans": 4,
    "builds": {
     "breakwater": 1,
     "sandy_vegetation": 4,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 7,
-    "small_dam": 3,
+    "mangrove": 6,
+    "small_dam": 4,
     "khazan": 6,
     "seawall": 2
    }
@@ -823,12 +823,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
    "coastProtecting": 17,
-   "bioRise": 23,
+   "bioRise": 22,
    "veterans": 3,
    "builds": {
     "breakwater": 1,
@@ -836,9 +836,9 @@
     "dune": 1,
     "seawall": 3,
     "dredge": 1,
-    "mangrove": 6,
+    "mangrove": 5,
     "small_dam": 3,
-    "khazan": 7
+    "khazan": 8
    }
   },
   {
@@ -846,10 +846,10 @@
    "seed": "bot-seed-2",
    "stars": [
     1,
-    0,
+    1,
     1
    ],
-   "homes": 19,
+   "homes": 30,
    "places": 0,
    "objectives": 0,
    "coastStanding": 15,
@@ -875,7 +875,7 @@
     1,
     1
    ],
-   "homes": 34,
+   "homes": 44,
    "places": 1,
    "objectives": 0,
    "coastStanding": 21,
@@ -900,7 +900,7 @@
     1,
     1
    ],
-   "homes": 30,
+   "homes": 40,
    "places": 5,
    "objectives": 0,
    "coastStanding": 11,
@@ -925,7 +925,7 @@
     1,
     1
    ],
-   "homes": 28,
+   "homes": 38,
    "places": 0,
    "objectives": 0,
    "coastStanding": 20,
@@ -949,7 +949,7 @@
     1,
     1
    ],
-   "homes": 40,
+   "homes": 50,
    "places": 0,
    "objectives": 0,
    "coastStanding": 19,
@@ -1069,7 +1069,7 @@
     3,
     2
    ],
-   "homes": 80,
+   "homes": 96,
    "places": 1,
    "objectives": 0,
    "coastStanding": 43,
@@ -1092,18 +1092,18 @@
     3,
     2
    ],
-   "homes": 80,
+   "homes": 97,
    "places": 2,
    "objectives": 0,
    "coastStanding": 43,
-   "coastProtecting": 23,
-   "bioRise": 60,
+   "coastProtecting": 24,
+   "bioRise": 62,
    "veterans": 5,
    "builds": {
-    "sandy_vegetation": 3,
-    "dune": 5,
+    "sandy_vegetation": 4,
+    "dune": 3,
     "dredge": 1,
-    "mangrove": 9,
+    "mangrove": 10,
     "khazan": 7
    }
   },
@@ -1115,7 +1115,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 98,
    "places": 3,
    "objectives": 0,
    "coastStanding": 43,
@@ -1123,11 +1123,11 @@
    "bioRise": 62,
    "veterans": 5,
    "builds": {
-    "dune": 3,
-    "sandy_vegetation": 3,
+    "dune": 2,
+    "sandy_vegetation": 4,
     "dredge": 1,
-    "mangrove": 11,
-    "khazan": 7
+    "mangrove": 10,
+    "khazan": 8
    }
   },
   {
@@ -1138,7 +1138,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
@@ -1161,7 +1161,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 97,
    "places": 0,
    "objectives": 1,
    "coastStanding": 43,
@@ -1184,7 +1184,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -1205,7 +1205,7 @@
     0,
     1
    ],
-   "homes": 16,
+   "homes": 31,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -1226,7 +1226,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -1247,7 +1247,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -1268,7 +1268,7 @@
     0,
     1
    ],
-   "homes": 19,
+   "homes": 34,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -1276,8 +1276,8 @@
    "bioRise": 0,
    "veterans": 0,
    "builds": {
-    "breakwater": 3,
-    "seawall": 21,
+    "breakwater": 4,
+    "seawall": 20,
     "dredge": 1
    }
   },
@@ -1289,7 +1289,7 @@
     3,
     2
    ],
-   "homes": 88,
+   "homes": 104,
    "places": 5,
    "objectives": 0,
    "coastStanding": 31,
@@ -1315,21 +1315,21 @@
     3,
     2
    ],
-   "homes": 93,
+   "homes": 109,
    "places": 6,
    "objectives": 0,
-   "coastStanding": 35,
-   "coastProtecting": 22,
-   "bioRise": 32,
+   "coastStanding": 34,
+   "coastProtecting": 23,
+   "bioRise": 28,
    "veterans": 4,
    "builds": {
     "seawall": 3,
     "sandy_vegetation": 4,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 7,
+    "mangrove": 6,
     "khazan": 7,
-    "small_dam": 2
+    "small_dam": 3
    }
   },
   {
@@ -1340,22 +1340,22 @@
     3,
     2
    ],
-   "homes": 96,
-   "places": 6,
+   "homes": 105,
+   "places": 5,
    "objectives": 0,
-   "coastStanding": 27,
-   "coastProtecting": 20,
-   "bioRise": 10,
+   "coastStanding": 26,
+   "coastProtecting": 21,
+   "bioRise": 9,
    "veterans": 2,
    "builds": {
-    "seawall": 5,
+    "seawall": 4,
     "dune": 1,
-    "sandy_vegetation": 2,
+    "sandy_vegetation": 1,
     "dredge": 1,
     "mangrove": 8,
     "khazan": 4,
-    "small_dam": 3,
-    "breakwater": 1
+    "small_dam": 4,
+    "breakwater": 2
    }
   },
   {
@@ -1366,7 +1366,7 @@
     3,
     2
    ],
-   "homes": 97,
+   "homes": 113,
    "places": 5,
    "objectives": 0,
    "coastStanding": 31,
@@ -1392,7 +1392,7 @@
     3,
     2
    ],
-   "homes": 94,
+   "homes": 110,
    "places": 6,
    "objectives": 0,
    "coastStanding": 33,
@@ -1418,7 +1418,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 3,
    "coastStanding": 41,
@@ -1442,7 +1442,7 @@
     3,
     2
    ],
-   "homes": 84,
+   "homes": 100,
    "places": 2,
    "objectives": 3,
    "coastStanding": 40,
@@ -1466,7 +1466,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 97,
    "places": 2,
    "objectives": 3,
    "coastStanding": 35,
@@ -1491,7 +1491,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 3,
    "coastStanding": 34,
@@ -1516,7 +1516,7 @@
     3,
     2
    ],
-   "homes": 84,
+   "homes": 100,
    "places": 3,
    "objectives": 3,
    "coastStanding": 40,
@@ -1540,12 +1540,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 29,
    "coastProtecting": 19,
-   "bioRise": 19,
+   "bioRise": 20,
    "veterans": 3,
    "builds": {
     "breakwater": 1,
@@ -1553,9 +1553,9 @@
     "seawall": 3,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 5,
+    "mangrove": 6,
     "small_dam": 4,
-    "khazan": 7
+    "khazan": 6
    }
   },
   {
@@ -1566,12 +1566,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 27,
    "coastProtecting": 19,
-   "bioRise": 15,
+   "bioRise": 14,
    "veterans": 2,
    "builds": {
     "breakwater": 1,
@@ -1579,9 +1579,9 @@
     "seawall": 4,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 6,
+    "mangrove": 5,
     "small_dam": 3,
-    "khazan": 7
+    "khazan": 8
    }
   },
   {
@@ -1592,12 +1592,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 29,
-   "coastProtecting": 20,
-   "bioRise": 18,
+   "coastProtecting": 19,
+   "bioRise": 19,
    "veterans": 3,
    "builds": {
     "breakwater": 1,
@@ -1605,9 +1605,9 @@
     "dune": 2,
     "seawall": 3,
     "dredge": 1,
-    "mangrove": 5,
+    "mangrove": 6,
     "small_dam": 4,
-    "khazan": 7
+    "khazan": 6
    }
   },
   {
@@ -1618,12 +1618,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 27,
-   "coastProtecting": 20,
-   "bioRise": 17,
+   "coastStanding": 26,
+   "coastProtecting": 19,
+   "bioRise": 15,
    "veterans": 2,
    "builds": {
     "breakwater": 2,
@@ -1631,9 +1631,9 @@
     "seawall": 3,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 4,
-    "small_dam": 3,
-    "khazan": 8
+    "mangrove": 5,
+    "small_dam": 4,
+    "khazan": 6
    }
   },
   {
@@ -1644,7 +1644,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
@@ -1667,10 +1667,10 @@
    "seed": "bot-seed-3",
    "stars": [
     0,
-    0,
+    1,
     1
    ],
-   "homes": 27,
+   "homes": 38,
    "places": 0,
    "objectives": 0,
    "coastStanding": 19,
@@ -1719,7 +1719,7 @@
     1,
     1
    ],
-   "homes": 32,
+   "homes": 34,
    "places": 3,
    "objectives": 0,
    "coastStanding": 14,
@@ -1888,19 +1888,19 @@
     3,
     2
    ],
-   "homes": 80,
+   "homes": 96,
    "places": 0,
    "objectives": 1,
    "coastStanding": 43,
-   "coastProtecting": 22,
+   "coastProtecting": 23,
    "bioRise": 63,
    "veterans": 5,
    "builds": {
-    "sandy_vegetation": 5,
-    "dune": 3,
+    "sandy_vegetation": 6,
+    "dune": 2,
     "dredge": 1,
-    "khazan": 6,
-    "mangrove": 10
+    "khazan": 7,
+    "mangrove": 9
    }
   },
   {
@@ -1911,7 +1911,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 3,
    "objectives": 1,
    "coastStanding": 43,
@@ -1934,7 +1934,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 3,
    "objectives": 1,
    "coastStanding": 43,
@@ -1957,19 +1957,19 @@
     3,
     2
    ],
-   "homes": 80,
+   "homes": 98,
    "places": 3,
    "objectives": 1,
    "coastStanding": 43,
-   "coastProtecting": 23,
-   "bioRise": 61,
+   "coastProtecting": 25,
+   "bioRise": 62,
    "veterans": 5,
    "builds": {
-    "sandy_vegetation": 4,
+    "sandy_vegetation": 3,
     "dune": 3,
     "dredge": 1,
-    "mangrove": 9,
-    "khazan": 8
+    "mangrove": 11,
+    "khazan": 7
    }
   },
   {
@@ -1980,16 +1980,16 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
    "coastProtecting": 24,
-   "bioRise": 62,
+   "bioRise": 63,
    "veterans": 5,
    "builds": {
-    "sandy_vegetation": 4,
-    "dune": 2,
+    "sandy_vegetation": 5,
+    "dune": 1,
     "dredge": 1,
     "mangrove": 10,
     "khazan": 8
@@ -2003,7 +2003,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2024,7 +2024,7 @@
     0,
     1
    ],
-   "homes": 16,
+   "homes": 31,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2045,7 +2045,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2066,7 +2066,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2074,8 +2074,8 @@
    "bioRise": 0,
    "veterans": 0,
    "builds": {
-    "breakwater": 4,
-    "seawall": 20,
+    "breakwater": 5,
+    "seawall": 19,
     "dredge": 1
    }
   },
@@ -2087,7 +2087,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2108,21 +2108,21 @@
     3,
     2
    ],
-   "homes": 89,
+   "homes": 106,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 31,
+   "coastStanding": 29,
    "coastProtecting": 15,
-   "bioRise": 21,
+   "bioRise": 9,
    "veterans": 3,
    "builds": {
     "sandy_vegetation": 4,
     "breakwater": 1,
-    "seawall": 4,
+    "seawall": 5,
     "dredge": 1,
-    "mangrove": 7,
+    "mangrove": 5,
     "khazan": 6,
-    "small_dam": 2
+    "small_dam": 3
    }
   },
   {
@@ -2133,7 +2133,7 @@
     3,
     2
    ],
-   "homes": 87,
+   "homes": 103,
    "places": 7,
    "objectives": 1,
    "coastStanding": 31,
@@ -2158,21 +2158,21 @@
     3,
     2
    ],
-   "homes": 93,
-   "places": 6,
+   "homes": 104,
+   "places": 5,
    "objectives": 0,
-   "coastStanding": 30,
-   "coastProtecting": 19,
-   "bioRise": 20,
+   "coastStanding": 32,
+   "coastProtecting": 20,
+   "bioRise": 33,
    "veterans": 3,
    "builds": {
-    "seawall": 3,
-    "sandy_vegetation": 3,
+    "seawall": 2,
+    "sandy_vegetation": 4,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 6,
-    "khazan": 6,
-    "small_dam": 4,
+    "mangrove": 8,
+    "khazan": 5,
+    "small_dam": 3,
     "breakwater": 1
    }
   },
@@ -2184,20 +2184,20 @@
     3,
     2
    ],
-   "homes": 90,
+   "homes": 106,
    "places": 5,
    "objectives": 0,
-   "coastStanding": 30,
-   "coastProtecting": 21,
-   "bioRise": 20,
+   "coastStanding": 32,
+   "coastProtecting": 20,
+   "bioRise": 34,
    "veterans": 3,
    "builds": {
-    "seawall": 3,
+    "seawall": 1,
     "sandy_vegetation": 4,
     "breakwater": 2,
     "dredge": 1,
     "mangrove": 6,
-    "khazan": 6,
+    "khazan": 8,
     "small_dam": 3
    }
   },
@@ -2209,20 +2209,20 @@
     3,
     2
    ],
-   "homes": 85,
+   "homes": 101,
    "places": 6,
    "objectives": 0,
    "coastStanding": 30,
-   "coastProtecting": 19,
-   "bioRise": 19,
+   "coastProtecting": 18,
+   "bioRise": 21,
    "veterans": 3,
    "builds": {
     "breakwater": 2,
     "sandy_vegetation": 3,
     "seawall": 3,
-    "dune": 3,
+    "dune": 1,
     "dredge": 1,
-    "mangrove": 6,
+    "mangrove": 8,
     "khazan": 4,
     "small_dam": 3
    }
@@ -2235,7 +2235,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 97,
    "places": 1,
    "objectives": 3,
    "coastStanding": 41,
@@ -2259,7 +2259,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 3,
    "coastStanding": 34,
@@ -2283,7 +2283,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 2,
    "objectives": 3,
    "coastStanding": 38,
@@ -2308,7 +2308,7 @@
     3,
     2
    ],
-   "homes": 83,
+   "homes": 99,
    "places": 5,
    "objectives": 3,
    "coastStanding": 34,
@@ -2333,7 +2333,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 3,
    "coastStanding": 34,
@@ -2357,12 +2357,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
    "coastProtecting": 19,
-   "bioRise": 21,
+   "bioRise": 22,
    "veterans": 3,
    "builds": {
     "breakwater": 1,
@@ -2370,9 +2370,9 @@
     "seawall": 3,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 4,
+    "mangrove": 5,
     "small_dam": 3,
-    "khazan": 9
+    "khazan": 8
    }
   },
   {
@@ -2383,12 +2383,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 26,
+   "coastStanding": 27,
    "coastProtecting": 19,
-   "bioRise": 14,
+   "bioRise": 18,
    "veterans": 2,
    "builds": {
     "breakwater": 2,
@@ -2396,8 +2396,8 @@
     "dune": 1,
     "seawall": 3,
     "dredge": 1,
-    "mangrove": 5,
-    "small_dam": 4,
+    "mangrove": 6,
+    "small_dam": 3,
     "khazan": 7
    }
   },
@@ -2409,7 +2409,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
@@ -2435,7 +2435,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
@@ -2461,7 +2461,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 26,
@@ -2511,7 +2511,7 @@
     2,
     1
    ],
-   "homes": 49,
+   "homes": 59,
    "places": 1,
    "objectives": 0,
    "coastStanding": 21,
@@ -2536,7 +2536,7 @@
     1,
     1
    ],
-   "homes": 40,
+   "homes": 42,
    "places": 0,
    "objectives": 0,
    "coastStanding": 20,
@@ -2559,10 +2559,10 @@
    "seed": "bot-seed-16",
    "stars": [
     0,
-    0,
+    1,
     1
    ],
-   "homes": 19,
+   "homes": 29,
    "places": 3,
    "objectives": 0,
    "coastStanding": 13,
@@ -2586,7 +2586,7 @@
     1,
     1
    ],
-   "homes": 39,
+   "homes": 41,
    "places": 1,
    "objectives": 0,
    "coastStanding": 18,
@@ -2705,19 +2705,19 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 99,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
-   "coastProtecting": 20,
-   "bioRise": 65,
+   "coastProtecting": 25,
+   "bioRise": 66,
    "veterans": 5,
    "builds": {
     "sandy_vegetation": 6,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 11,
-    "khazan": 6
+    "mangrove": 12,
+    "khazan": 5
    }
   },
   {
@@ -2728,19 +2728,19 @@
     3,
     2
    ],
-   "homes": 79,
+   "homes": 93,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
-   "coastProtecting": 21,
+   "coastProtecting": 19,
    "bioRise": 62,
    "veterans": 5,
    "builds": {
-    "sandy_vegetation": 4,
-    "dune": 4,
+    "sandy_vegetation": 6,
+    "dune": 2,
     "dredge": 1,
-    "khazan": 6,
-    "mangrove": 10
+    "khazan": 8,
+    "mangrove": 8
    }
   },
   {
@@ -2751,7 +2751,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 97,
    "places": 3,
    "objectives": 0,
    "coastStanding": 43,
@@ -2774,7 +2774,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
@@ -2797,19 +2797,19 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 1,
    "coastStanding": 43,
-   "coastProtecting": 23,
-   "bioRise": 62,
+   "coastProtecting": 22,
+   "bioRise": 63,
    "veterans": 5,
    "builds": {
     "sandy_vegetation": 5,
     "dredge": 1,
-    "mangrove": 9,
+    "mangrove": 10,
     "khazan": 8,
-    "dune": 2
+    "dune": 1
    }
   },
   {
@@ -2820,7 +2820,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2841,7 +2841,7 @@
     0,
     1
    ],
-   "homes": 19,
+   "homes": 34,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2862,7 +2862,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2870,8 +2870,8 @@
    "bioRise": 0,
    "veterans": 0,
    "builds": {
-    "seawall": 21,
-    "breakwater": 3,
+    "seawall": 20,
+    "breakwater": 4,
     "dredge": 1
    }
   },
@@ -2883,7 +2883,7 @@
     0,
     1
    ],
-   "homes": 22,
+   "homes": 37,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2904,7 +2904,7 @@
     0,
     1
    ],
-   "homes": 19,
+   "homes": 34,
    "places": 4,
    "objectives": 0,
    "coastStanding": 0,
@@ -2925,7 +2925,7 @@
     3,
     2
    ],
-   "homes": 89,
+   "homes": 104,
    "places": 5,
    "objectives": 0,
    "coastStanding": 30,
@@ -2951,7 +2951,7 @@
     3,
     2
    ],
-   "homes": 98,
+   "homes": 114,
    "places": 5,
    "objectives": 0,
    "coastStanding": 33,
@@ -2973,10 +2973,10 @@
    "seed": "bot-seed-12",
    "stars": [
     1,
-    2,
+    3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 3,
    "objectives": 0,
    "coastStanding": 29,
@@ -3001,7 +3001,7 @@
     3,
     2
    ],
-   "homes": 94,
+   "homes": 110,
    "places": 6,
    "objectives": 0,
    "coastStanding": 31,
@@ -3027,21 +3027,21 @@
     3,
     2
    ],
-   "homes": 84,
-   "places": 5,
+   "homes": 104,
+   "places": 6,
    "objectives": 0,
-   "coastStanding": 35,
-   "coastProtecting": 19,
-   "bioRise": 32,
+   "coastStanding": 33,
+   "coastProtecting": 17,
+   "bioRise": 22,
    "veterans": 4,
    "builds": {
-    "seawall": 2,
+    "seawall": 3,
     "sandy_vegetation": 2,
-    "dune": 4,
+    "dune": 3,
     "dredge": 1,
     "mangrove": 6,
-    "khazan": 7,
-    "small_dam": 2,
+    "khazan": 6,
+    "small_dam": 3,
     "breakwater": 1
    }
   },
@@ -3053,7 +3053,7 @@
     3,
     2
    ],
-   "homes": 81,
+   "homes": 97,
    "places": 1,
    "objectives": 3,
    "coastStanding": 38,
@@ -3078,7 +3078,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 1,
    "objectives": 3,
    "coastStanding": 34,
@@ -3103,7 +3103,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 2,
    "objectives": 3,
    "coastStanding": 32,
@@ -3127,7 +3127,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 1,
    "objectives": 3,
    "coastStanding": 41,
@@ -3151,7 +3151,7 @@
     3,
     2
    ],
-   "homes": 82,
+   "homes": 98,
    "places": 1,
    "objectives": 3,
    "coastStanding": 34,
@@ -3175,7 +3175,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 27,
@@ -3201,12 +3201,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 28,
+   "coastStanding": 30,
    "coastProtecting": 17,
-   "bioRise": 16,
+   "bioRise": 23,
    "veterans": 3,
    "builds": {
     "breakwater": 1,
@@ -3214,9 +3214,9 @@
     "seawall": 3,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 5,
-    "small_dam": 5,
-    "khazan": 6
+    "mangrove": 6,
+    "small_dam": 3,
+    "khazan": 7
    }
   },
   {
@@ -3227,7 +3227,7 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 30,
@@ -3253,12 +3253,12 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
    "coastStanding": 27,
    "coastProtecting": 19,
-   "bioRise": 15,
+   "bioRise": 14,
    "veterans": 2,
    "builds": {
     "breakwater": 1,
@@ -3266,9 +3266,9 @@
     "seawall": 4,
     "dune": 1,
     "dredge": 1,
-    "mangrove": 5,
+    "mangrove": 4,
     "small_dam": 3,
-    "khazan": 7
+    "khazan": 8
    }
   },
   {
@@ -3279,21 +3279,21 @@
     3,
     2
    ],
-   "homes": 100,
+   "homes": 115,
    "places": 7,
    "objectives": 0,
-   "coastStanding": 33,
-   "coastProtecting": 19,
-   "bioRise": 29,
+   "coastStanding": 31,
+   "coastProtecting": 20,
+   "bioRise": 22,
    "veterans": 4,
    "builds": {
     "breakwater": 1,
     "sandy_vegetation": 2,
     "dune": 3,
     "dredge": 1,
-    "mangrove": 6,
-    "small_dam": 3,
-    "khazan": 7,
+    "mangrove": 5,
+    "small_dam": 5,
+    "khazan": 6,
     "seawall": 2
    }
   }
@@ -3303,22 +3303,23 @@
   "seed": "plan",
   "stars": [
    3,
-   2,
+   3,
    3
   ],
-  "homes": 102,
-  "places": 3,
+  "homes": 119,
+  "places": 5,
   "objectives": 1,
-  "coastStanding": 40,
-  "coastProtecting": 25,
-  "bioRise": 43,
+  "coastStanding": 39,
+  "coastProtecting": 28,
+  "bioRise": 45,
   "veterans": 5,
   "builds": {
    "sandy_vegetation": 4,
    "mangrove": 11,
    "khazan": 5,
+   "dredge": 1,
    "seawall": 1,
-   "breakwater": 3,
+   "breakwater": 2,
    "small_dam": 1
   }
  },

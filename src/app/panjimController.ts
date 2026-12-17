@@ -358,7 +358,12 @@ export class PanjimController {
     risk.setAttribute("role", "button");
     risk.tabIndex = 0;
     risk.classList.add("ghost-toggle");
-    const ghost = (): void => (this.ghostOn ? this.hideGhost() : this.showGhost(PanjimController.GHOST_MS));
+    // Not while a storm plays (review): its ghost would be the next storm's, over this one.
+    const ghost = (): void => {
+      if (this.busy) return;
+      if (this.ghostOn) this.hideGhost();
+      else this.showGhost(PanjimController.GHOST_MS);
+    };
     risk.addEventListener("click", (event) => {
       event.stopPropagation();
       ghost();
@@ -1122,6 +1127,7 @@ export class PanjimController {
     this.outlook.renderLost(lost);
     // Section 48.7: the banner: the steps, the homes hit and held (held ends as the card's homes kept safe).
     this.skippedToResult = false;
+    this.hideGhost();
     if (!this.tutorial) this.stormBanner.show(challenge.kind, challenge.year, lost, outcome.housesTotal - lost);
 
     // Section 37.1: armed at the build's click (endTurn), so Speed up and a click on the board work through the lead in.
@@ -1329,7 +1335,7 @@ export class PanjimController {
       // Section 28.1 (owner decision): back to the start of this storm's build years, no confirm.
       // Section 34b.12 (owner decision 8): the button says where it goes ("Try again from 2026").
       {
-        body: stormResultCard(result, points, this.run.nothingBuilt.get(challenge.id), this.run.creekEffects.get(challenge.id)),
+        body: stormResultCard(result, points, this.run.nothingBuilt.get(challenge.id), this.run.creekEffects.get(challenge.id), this.run.nextChallenge() !== null),
         button: plan.resultButton,
         alt: retryLabel(this.run.phaseStartYear(challenge)),
         detail: { link: plan.detailLink, body: defences }

@@ -1129,6 +1129,7 @@ function resolveChallenge(state, zones, kind, intensity, strengthUnit, combos, h
     const def = ELEMENT_BY_ID.get(inst.elementId);
     if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart) bare2.elements.delete(key);
   }
+  if (bare2.creek) bare2.creek.clean = false;
   const field = computeWater(state, storm, options);
   const undefended = bare2.elements.size === state.elements.size ? field : computeWater(bare2, storm, options);
   const scale = houseRule?.resilience ?? strengthUnit;
@@ -1295,6 +1296,7 @@ function computeExposure(state, zones, kind, intensity, strengthUnit, options = 
       const def = ELEMENT_BY_ID.get(inst.elementId);
       if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart && def.targetsHazards?.some((hazard) => hazards.includes(hazard))) copy.elements.delete(key);
     }
+    if (copy.creek) copy.creek.clean = false;
   }
   const tileIntensity = /* @__PURE__ */ new Map();
   const sites = options.landfallSites && options.landfallSites.length > 0 ? options.landfallSites : [null];
@@ -1793,6 +1795,7 @@ function bare(state) {
     const def = ELEMENT_BY_ID.get(inst.elementId);
     if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart) copy.elements.delete(key);
   }
+  if (copy.creek) copy.creek.clean = false;
   return copy;
 }
 var world = (key) => {

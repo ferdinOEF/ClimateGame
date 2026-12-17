@@ -52,6 +52,8 @@ export interface StormDirectorDeps {
    * (beside its glow), in place of the word on the first few. Absent: the words as before.
    */
   defenceName?: (elementId: string) => string | null;
+  /** Section 48.7 (review): whether the defense on this tile stood from the first turn (not the player's own). */
+  standingNature?: (key: string) => boolean;
   /** A capped, rate-limited lightning flash on screen (alpha ≤ 0.25). */
   screenFlash: () => void;
   reducedMotion: () => boolean;
@@ -178,6 +180,8 @@ export class StormDirector {
     this.start = stormStartTime(record.field);
     this.t = this.start;
     this.pace = Math.max(1, (this.script.duration - this.start) / STORM_PLAY_SECONDS);
+    if (this.skipPending) this.t = Math.max(this.t, this.script.duration);
+    this.skipPending = false;
     this.nextEvent = 0;
     this.lastMs = null;
     this.slowUntilMs = 0;
@@ -307,11 +311,18 @@ export class StormDirector {
     }
   }
 
+  private skipPending = false;
+
   /** Section 48.7: storm seconds per second, so the storm plays in about STORM_PLAY_SECONDS. */
   private pace = 1;
 
   /** Section 48.7: "Skip to result": the clock jumps to the storm's end (every moment it passes still fires). */
   skipToEnd(): void {
+    // Pressed in the lead in, before this storm's script is set (review): play() honours it.
+    if (!this.record) {
+      this.skipPending = true;
+      return;
+    }
     if (!this.script || this.frozenAt !== null) return;
     this.t = Math.max(this.t, this.script.duration);
   }
@@ -482,7 +493,9 @@ export class StormDirector {
           // A word over the first few, so the screen does not fill with them.
           this.labelled++;
           // Section 48.7: the foam stops at a defense that holds: "Held by your dunes".
-          const held = `Held by your ${(PLURAL[event.elementId] ?? "defenses").toLowerCase()}`;
+          // "Your" only for the player's own (Section 41.6): the nature that stood from the first turn is "the".
+          const owner = this.deps.standingNature?.(event.key) ? "the" : "your";
+          const held = `Held by ${owner} ${(PLURAL[event.elementId] ?? "defenses").toLowerCase()}`;
           this.deps.label(coord, event.result === "held" ? held : event.result === "overwhelmed" ? "Overwhelmed" : "Failed", event.result === "held" ? "good" : event.result === "overwhelmed" ? "warn" : "bad");
         }
         if (event.first && !reduced && !this.hooks?.hurry()) {
