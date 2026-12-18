@@ -45,3 +45,17 @@ describe("Section 49.6: the look and the small fixes", () => {
     expect(read("src/render/scene.ts")).toContain("const SUN_OFFSET = new THREE.Vector3(-30, 8, 10);");
   });
 });
+
+describe("Section 49.8: the calm buildable tiles are drawn (the reviewer's MAJOR 1)", () => {
+  it("every buildable tile off the storm's path is a calm instance, every one on it a strong one", async () => {
+    const { BuildableOverlay } = await import("../src/render/buildableOverlay");
+    const overlay = new BuildableOverlay(() => 0);
+    const families = new Map([["0,0", "gold"], ["1,0", "jade"], ["2,0", "sky"], ["3,0", "sea"]] as [string, never][]);
+    overlay.update(families, new Set(["1,0"]));
+    const meshes = overlay as unknown as Record<"fills" | "rims" | "calmFills" | "calmRims" | "dots", { count: number }>;
+    expect([meshes.calmFills.count, meshes.calmRims.count]).toEqual([2, 2]);
+    expect([meshes.fills.count, meshes.rims.count, meshes.dots.count]).toEqual([1, 1, 1]);
+    overlay.update(families, new Set());
+    expect([meshes.calmFills.count, meshes.fills.count]).toEqual([3, 0]);
+  });
+});

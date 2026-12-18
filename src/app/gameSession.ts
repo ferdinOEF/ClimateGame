@@ -580,8 +580,6 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   if (creekVisual) {
     creekVisual.setReducedMotion(prefersReducedMotionNow());
     creekVisual.setProgress(state.creek!.clean ? 1 : 0);
-    // Section 49.5: the banks the storm's overflow fills when the creek is choked.
-    creekVisual.setBanks([...creekBankTiles(state)].map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), (coord) => terrain.heightAt(coord));
     scene.add(creekVisual.group);
   }
   let creekPlaying = false;
@@ -591,6 +589,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   const altinho = levelMap.localities?.find((l) => l.name === "Altinho");
   if (goldenHour && altinho) terrain.setTerraceArea(new Set(levelTiles.filter((t) => hexDistance(t.coord, altinho) <= ALTINHO_TERRACE_HEX).map((t) => `${t.coord.q},${t.coord.r}`)));
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
+  // Section 49.5: the banks the storm's overflow fills when the creek is choked; after loadMap, so each sits on its
+  // tile's top (heightAt reads the placed tiles).
+  creekVisual?.setBanks([...creekBankTiles(state)].map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), (coord) => terrain.heightAt(coord));
 
   /**
    * The map's historic buildings.

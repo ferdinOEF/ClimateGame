@@ -51,7 +51,12 @@ describe("Section 49.3: St Inez creek in storm 1", () => {
     expect(CREEK_LINES.choked).toBe("St Inez creek is full of plastic and mud. When the cyclone comes, its surge will push up the creek, and the water will have nowhere to go.");
     const controller = read("src/app/panjimController.ts");
     expect(controller).toContain("if (this.tutorial || !creek || creek.clean || !next || this.host.uiBlocked()) return;");
-    expect(controller).toContain('this.maya.say({ id: `creek:choked:${next.id}`, text: CREEK_LINES.choked, state: "warning" });');
+    expect(controller).toContain('this.maya.say({ id: `creek:choked:${next.id}`, text, state: "warning" });');
+    // Section 49.8: the line names the storm that is coming, and a waiting warning goes when the creek is dredged.
+    expect(CREEK_LINES.chokedFlood).toBe("St Inez creek is full of plastic and mud. When the flood comes, the Mandovi's water will push up the creek, and the water will have nowhere to go.");
+    expect(CREEK_LINES.chokedStorm).toBe("St Inez creek is full of plastic and mud. When the storm comes, its surge will push up the creek, and the water will have nowhere to go.");
+    expect(controller).toContain('next.kind === "flood" ? CREEK_LINES.chokedFlood : next.kind === "compound" ? CREEK_LINES.chokedStorm : CREEK_LINES.choked');
+    expect(controller).toContain('this.maya.withdraw((line) => line.id.startsWith("creek:choked"));');
     // Held back while the guided start runs, said as it hands over.
     expect(read("src/app/gameSession.ts")).toContain("panjim.creekNudge();");
   });

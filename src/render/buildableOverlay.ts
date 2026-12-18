@@ -150,6 +150,8 @@ export class BuildableOverlay {
     this.fills.count = filled;
     this.rims.count = filled;
     this.dots.count = dotted;
+    this.calmFills.count = calm;
+    this.calmRims.count = calm;
     for (const mesh of [this.fills, this.rims, this.calmFills, this.calmRims, this.dots]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

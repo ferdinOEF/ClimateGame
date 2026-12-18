@@ -479,7 +479,10 @@ export function createScene(container: HTMLElement): KhazanScene {
     // Wait for the driver: only where it compiles in parallel does this take any time.
     if (renderer.extensions.get("KHR_parallel_shader_compile") === null) return;
     const pending = [...materials];
-    while (pending.length > 0 && !disposed) {
+    // Section 49.8: a lost context never reports a program ready, and a stuck driver might not either: stop waiting
+    // then (after 10 s at most), so the board is never held back for good.
+    const giveUp = performance.now() + 10_000;
+    while (pending.length > 0 && !disposed && !renderer.getContext().isContextLost() && performance.now() < giveUp) {
       for (let i = pending.length - 1; i >= 0; i--) {
         const program = (renderer.properties.get(pending[i]) as { currentProgram?: { isReady: () => boolean } }).currentProgram;
         if (!program || program.isReady()) pending.splice(i, 1);

@@ -2033,6 +2033,8 @@ var STORM_TIMING = {
     backwaterExponent: 1.6
   }
 };
+var CREEK_WAVE_PER_TILE = 0.3;
+var CREEK_BANK_LAG = 0.6;
 var SEA = /* @__PURE__ */ new Set(["coast"]);
 var CHANNEL2 = /* @__PURE__ */ new Set(["river", "estuary"]);
 function hexRings(keys, sources, through) {
@@ -2133,6 +2135,25 @@ function buildDepthField(input) {
   const toDepth = (intensity) => intensity === void 0 || input.resilience <= 0 ? 0 : Math.max(0, intensity) / input.resilience;
   const seaSurge = toDepth(input.frontStrength.cyclone);
   const riverFlood = toDepth(input.frontStrength.flood);
+  const creekOrder = (input.creek?.order ?? []).filter((key) => keys.has(key));
+  const creekStart = landfall !== null ? landfall + c.surgeLead : f.rainLead + Math.min(f.maxTravel, mouthIndex * perRiverIndex);
+  const creekArrival = /* @__PURE__ */ new Map();
+  if (creekOrder.length > 0) {
+    const bed = creekOrder.map((key) => key.split(",").map(Number));
+    for (const key of input.creek.banks) {
+      const [q, r] = key.split(",").map(Number);
+      let best = 0;
+      let bestD = Infinity;
+      bed.forEach(([bq, br], i) => {
+        const d = (Math.abs(q - bq) + Math.abs(r - br) + Math.abs(q + r - bq - br)) / 2;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      });
+      creekArrival.set(key, creekStart + best * CREEK_WAVE_PER_TILE + CREEK_BANK_LAG);
+    }
+  }
   const tiles = /* @__PURE__ */ new Map();
   let duration = 0;
   for (const key of keys) {
@@ -2173,6 +2194,11 @@ function buildDepthField(input) {
       backwaterArrival = landfall + c.surgeLead + (mouthIndex - riverIndex) * STORM_TIMING.compound.backwaterPerIndex;
     }
     const windPeak = landfall !== null && !isSea ? toDepth(sample?.wind) : 0;
+    const onCreekBank = creekArrival.get(key);
+    if (onCreekBank !== void 0) {
+      if (surgePeak > 0) surgeArrival = onCreekBank;
+      if (floodPeak > 0) floodArrival = onCreekBank;
+    }
     const tile = { key, terrainId, surgePeak, floodPeak, surgeArrival, floodArrival, riverIndex, backwaterPeak, backwaterArrival, windPeak, house: input.houses.has(key), shallows: isSea && (fromLand.get(key) ?? 99) <= 2 };
     tiles.set(key, tile);
     if (surgePeak > 0) duration = Math.max(duration, surgeArrival + c.rise + c.hold + c.drain);
@@ -2180,7 +2206,9 @@ function buildDepthField(input) {
     if (backwaterPeak > 0) duration = Math.max(duration, backwaterArrival + c.rise + c.hold + c.drain);
   }
   if (landfall !== null) duration = Math.max(duration, landfall + c.rise + c.hold + c.drain + 2);
-  return { kind, tiles, mouthIndex, perRiverIndex, landfall, duration: duration + 1, floodStart: source };
+  const creek = creekOrder.length > 0 ? { order: creekOrder, banks: [...input.creek.banks], clean: input.creek.clean, start: creekStart, perTile: CREEK_WAVE_PER_TILE } : void 0;
+  if (creek) duration = Math.max(duration, creek.start + creek.order.length * creek.perTile + c.rise + c.hold + c.drain);
+  return { kind, tiles, mouthIndex, perRiverIndex, landfall, duration: duration + 1, floodStart: source, ...creek ? { creek } : {} };
 }
 
 // src/core/stormRecord.ts
@@ -2233,7 +2261,9 @@ function resolveWithField(state, args) {
     frontStrength,
     houses,
     // The level's own flood source (Section 16.5): the swell starts there.
-    floodSource: [...state.placed.entries()].filter(([, tile]) => tile.floodSource && tile.terrainId === "river").map(([key]) => key)
+    floodSource: [...state.placed.entries()].filter(([, tile]) => tile.floodSource && tile.terrainId === "river").map(([key]) => key),
+    // Section 49.5: St Inez creek's wave, from its mouth up.
+    ...state.creek ? { creek: { order: [...state.creek.order], banks: [...creekBankTiles(state).keys()], clean: state.creek.clean } } : {}
   });
   return { outcome, field, depth: levels.depth, wind: levels.wind };
 }
