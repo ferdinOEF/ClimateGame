@@ -4944,6 +4944,13 @@
   padding: 28px 40px 30px;
 }
 
+/* Section 50.3: "The year is 2026.", the card's first line, above the heading. */
+.howto-year {
+  margin: -6px 0 2px;
+  font: 600 18px/1.25 var(--font-body);
+  color: var(--ink-2);
+}
+
 .howto-card .howto-title {
   font-size: 42px;
 }
@@ -4956,7 +4963,8 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 18px;
-  margin-top: 26px;
+  /* Section 50.3: 26 px before the year line came above the heading. */
+  margin-top: 16px;
 }
 
 .howto-storm {

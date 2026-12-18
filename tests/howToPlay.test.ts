@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  howToHelpHtml, howToLead, howToPlayHtml, howToPlayModel, howToPlayScale, HOWTO_HEADING, HOWTO_MAYA, HOWTO_PLAY, HOWTO_SIZE, STORM_CARD, stormWhen
+  howToHelpHtml, howToLead, howToYear, howToPlayHtml, howToPlayModel, howToPlayScale, HOWTO_HEADING, HOWTO_MAYA, HOWTO_PLAY, HOWTO_SIZE, STORM_CARD, stormWhen
 } from "../src/ui/panjim/howToPlay";
 import { CARD_ICON, CARD_LINES, CARD_NAME, DEFENCE_ORDER } from "../src/ui/panjim/defenceCards";
 import { POINT_VALUES } from "../src/core/resiliencePoints";
@@ -106,6 +106,10 @@ describe("Section 48.6: How to play is one screen (mockup 02)", () => {
     expect(html).toContain('<div class="howto-band"><span>How to play</span><span class="howto-span">Panjim, 2026 to 2050</span></div>');
     expect(HOWTO_HEADING).toBe("Three storms are coming");
     expect(html).toContain(`<h2 class="howto-title" id="howto-heading">${HOWTO_HEADING}</h2>`);
+    // Section 50.3 (owner decision of 18 December 2026): the first line, above the heading, says the year.
+    expect(howToYear(m)).toBe("The year is 2026.");
+    expect(html).toContain(`<p class="howto-year">The year is 2026.</p>\n      <h2 class="howto-title" id="howto-heading">${HOWTO_HEADING}</h2>`);
+    expect(text.indexOf("The year is 2026.")).toBeLessThan(text.indexOf(HOWTO_HEADING));
     expect(howToLead(m)).toBe("Each build is one year. Build where Panjim is at risk, and keep its homes standing till 2050.");
     expect(text).toContain(howToLead(m));
     expect(HOWTO_MAYA).toBe("You learn the builds as you play. Maya shows you the first two at Miramar.");

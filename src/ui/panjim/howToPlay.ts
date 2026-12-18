@@ -89,6 +89,8 @@ export function howToPlayModel(level: LevelDef): HowToPlayModel {
  * (Section 40.3's screens 2 and 3) moved into the ? help (`howToHelpHtml`).
  */
 export const HOWTO_HEADING = "Three storms are coming";
+/** Section 50.3 (owner decision of 18 December 2026): the card's first line, above the heading: the game's start year. */
+export const howToYear = (m: HowToPlayModel): string => `The year is ${m.startYear}.`;
 export const HOWTO_PLAY = "Let's play";
 /** Maya's line on the card: the builds are taught in play, the first two at Miramar. */
 export const HOWTO_MAYA = "You learn the builds as you play. Maya shows you the first two at Miramar.";
@@ -222,6 +224,7 @@ export function howToPlayHtml(m: HowToPlayModel): string {
   return `
     <div class="howto-band"><span>How to play</span><span class="howto-span">Panjim, ${m.startYear} to ${m.endYear}</span></div>
     <section class="howto-screen" aria-labelledby="howto-heading">
+      <p class="howto-year">${esc(howToYear(m))}</p>
       <h2 class="howto-title" id="howto-heading">${HOWTO_HEADING}</h2>
       <p class="howto-lead">${esc(howToLead(m))}</p>
       <div class="howto-storms">${stormCards(m)}</div>
