@@ -1,0 +1,83 @@
+{
+ "base": "https://climate-game-git-section-50-launch-ferdin-5189s-projects.vercel.app/",
+ "size": "1366x768",
+ "checks": [
+  {
+   "ok": true,
+   "what": "round 1: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 1: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "the guided start by its own clicks built two things (dune@undefined,undefined sandy_vegetation@undefined,undefined)"
+  },
+  {
+   "ok": true,
+   "what": "a mangrove at 16,17 by a click on the tile and on its card"
+  },
+  {
+   "ok": true,
+   "what": "a khazan at 8,18 by a click on the tile and on its card"
+  },
+  {
+   "ok": true,
+   "what": "the pointer over the creek brightens its outline"
+  },
+  {
+   "ok": true,
+   "what": "the creek is dredged by a click on it and on the card"
+  },
+  {
+   "ok": true,
+   "what": "the 2030 cyclone played and its 2 result card(s) were pressed through"
+  },
+  {
+   "ok": true,
+   "what": "after the dredge the creek's outline is gone"
+  },
+  {
+   "ok": true,
+   "what": "round 1: ☰, Leave Panjim, Leave: back on the main screen"
+  },
+  {
+   "ok": true,
+   "what": "round 2: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 2: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "round 2: ☰, Leave Panjim, Leave: back on the main screen"
+  },
+  {
+   "ok": true,
+   "what": "round 3: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 3: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "round 3: ☰, Leave Panjim, Leave: back on the main screen"
+  },
+  {
+   "ok": true,
+   "what": "round 4: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 4: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "zero console errors (0)"
+  }
+ ],
+ "errors": []
+}
