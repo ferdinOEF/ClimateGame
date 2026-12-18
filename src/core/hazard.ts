@@ -576,7 +576,17 @@ export interface DepthField {
   duration: number;
   /** The level's flood source tiles (Section 16.5), where the swell starts; empty on a level without one. */
   floodStart: string[];
+  /**
+   * Section 49.5: St Inez creek's wave (Section 49.2): it enters at the mouth (`order[0]`) at `start` and passes one
+   * bed tile every `perTile` seconds upstream; the creek side banks fill as it passes (choked) or stay dry (clean).
+   */
+  creek?: { order: string[]; banks: string[]; clean: boolean; start: number; perTile: number };
 }
+
+/** Section 49.5: seconds per bed tile the creek's wave takes upstream from its mouth. */
+export const CREEK_WAVE_PER_TILE = 0.3;
+/** Section 49.5: seconds from the wave passing a bed tile to the overflow on the banks beside it (choked). */
+export const CREEK_BANK_LAG = 0.6;
 
 export interface DepthFieldInput {
   kind: StormKind;
@@ -592,6 +602,8 @@ export interface DepthFieldInput {
   houses: ReadonlySet<string>;
   /** The level's flood source tiles (Section 16.5): the swell starts there and passes each channel tile in order of its distance along the channels. Absent or empty: it starts at the farthest point upstream from the mouth. */
   floodSource?: readonly string[];
+  /** Section 49.5: St Inez creek, its bed from the mouth up and its creek side banks (core/creek.ts). */
+  creek?: { order: readonly string[]; banks: readonly string[]; clean: boolean };
 }
 
 const SEA = new Set(["coast"]);
@@ -724,6 +736,28 @@ export function buildDepthField(input: DepthFieldInput): DepthField {
   const seaSurge = toDepth(input.frontStrength.cyclone);
   const riverFlood = toDepth(input.frontStrength.flood);
 
+  // Section 49.5: St Inez creek's wave enters at its mouth as the surge comes ashore (a cyclone) or as the swell
+  // reaches the river's mouth (a flood), and climbs the bed tile by tile; a bank fills as the wave passes the nearest
+  // bed tile. So the creek side homes go in the order the water reaches them, not with the beaches.
+  const creekOrder = (input.creek?.order ?? []).filter((key) => keys.has(key));
+  const creekStart = landfall !== null ? landfall + c.surgeLead : f.rainLead + Math.min(f.maxTravel, mouthIndex * perRiverIndex);
+  const creekArrival = new Map<string, number>();
+  if (creekOrder.length > 0) {
+    const bed = creekOrder.map((key) => key.split(",").map(Number));
+    for (const key of input.creek!.banks) {
+      const [q, r] = key.split(",").map(Number);
+      let best = 0;
+      let bestD = Infinity;
+      bed.forEach(([bq, br], i) => {
+        const d = (Math.abs(q - bq) + Math.abs(r - br) + Math.abs(q + r - bq - br)) / 2;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      });
+      creekArrival.set(key, creekStart + best * CREEK_WAVE_PER_TILE + CREEK_BANK_LAG);
+    }
+  }
   const tiles = new Map<string, DepthTile>();
   let duration = 0;
   for (const key of keys) {
@@ -766,6 +800,11 @@ export function buildDepthField(input: DepthFieldInput): DepthField {
       backwaterArrival = landfall + c.surgeLead + (mouthIndex - riverIndex) * STORM_TIMING.compound.backwaterPerIndex;
     }
     const windPeak = landfall !== null && !isSea ? toDepth(sample?.wind) : 0;
+    const onCreekBank = creekArrival.get(key);
+    if (onCreekBank !== undefined) {
+      if (surgePeak > 0) surgeArrival = onCreekBank;
+      if (floodPeak > 0) floodArrival = onCreekBank;
+    }
     const tile: DepthTile = { key, terrainId, surgePeak, floodPeak, surgeArrival, floodArrival, riverIndex, backwaterPeak, backwaterArrival, windPeak, house: input.houses.has(key), shallows: isSea && (fromLand.get(key) ?? 99) <= 2 };
     tiles.set(key, tile);
     if (surgePeak > 0) duration = Math.max(duration, surgeArrival + c.rise + c.hold + c.drain);
@@ -773,7 +812,9 @@ export function buildDepthField(input: DepthFieldInput): DepthField {
     if (backwaterPeak > 0) duration = Math.max(duration, backwaterArrival + c.rise + c.hold + c.drain);
   }
   if (landfall !== null) duration = Math.max(duration, landfall + c.rise + c.hold + c.drain + 2);
-  return { kind, tiles, mouthIndex, perRiverIndex, landfall, duration: duration + 1, floodStart: source };
+  const creek = creekOrder.length > 0 ? { order: creekOrder, banks: [...input.creek!.banks], clean: input.creek!.clean, start: creekStart, perTile: CREEK_WAVE_PER_TILE } : undefined;
+  if (creek) duration = Math.max(duration, creek.start + creek.order.length * creek.perTile + c.rise + c.hold + c.drain);
+  return { kind, tiles, mouthIndex, perRiverIndex, landfall, duration: duration + 1, floodStart: source, ...(creek ? { creek } : {}) };
 }
 
 /** The surge's water on a tile at storm time `t`, damage units. In the shallows it dips before landfall (the draw-back). */

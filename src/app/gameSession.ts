@@ -13,6 +13,7 @@ import { CloudLayerManager } from "@render/cloudLayerManager";
 import { BoardSkirtManager } from "@render/boardSkirtManager";
 import { WaterSurface } from "@render/waterSurface";
 import { CreekVisual } from "@render/creekVisual";
+import { creekBankTiles } from "@core/creek";
 import { CreekChip } from "@ui/panjim/creekChip";
 import { playDredgeMoment } from "./dredgeMoment";
 import { BuildableOverlay } from "@render/buildableOverlay";
@@ -574,6 +575,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   if (creekVisual) {
     creekVisual.setReducedMotion(prefersReducedMotionNow());
     creekVisual.setProgress(state.creek!.clean ? 1 : 0);
+    // Section 49.5: the banks the storm's overflow fills when the creek is choked.
+    creekVisual.setBanks([...creekBankTiles(state)].map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), (coord) => terrain.heightAt(coord));
     scene.add(creekVisual.group);
   }
   let creekPlaying = false;
@@ -2431,6 +2434,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   function stormDirectorFor(): StormDirector {
     if (stormDirector) return stormDirector;
     stormDirector = new StormDirector({
+      ...(creekVisual ? { creek: { setSurge: (surge) => creekVisual.setSurge(surge), centres: creekVisual.centres } } : {}),
       tiles: levelTiles,
       heightAt: (coord) => terrain.heightAt(coord),
       zones: panjim!.run.zones!,

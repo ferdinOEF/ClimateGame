@@ -16,6 +16,10 @@ const CLEAN = new THREE.Color("#2a9d9a");
 const SILT = new THREE.Color("#7a6646");
 const TRASH = ["#e8eef2", "#5aa9e6", "#f2c14e", "#e4572e", "#7bc96f", "#f4f1de"].map((c) => new THREE.Color(c));
 const TRASH_PER_TILE = 12;
+/** Section 49.5: the overflow's colour (muddy brown) and the plastic it carries onto each bank tile. */
+const OVERFLOW = new THREE.Color("#7a5f3e");
+const CREST = new THREE.Color("#e9f2ec");
+const BANK_TRASH = 5;
 const SILT_PER_TILE = 3;
 const STREAKS_PER_TILE = 2;
 const HEX_RADIUS = 1.0;
@@ -60,6 +64,14 @@ export class CreekVisual {
   private readonly v = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private plasticTaken = 0;
+  /** Section 49.5: the storm's wave up the creek: per bed tile, how high its water stands (0 to 1); null outside a storm. */
+  private swell: number[] | null = null;
+  private front = -1;
+  private surgeClean = false;
+  /** Section 49.5: the brown overflow on the creek side banks (choked), one hex a bank tile, with plastic on it. */
+  private readonly banks: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; x: number; z: number; y: number }[] = [];
+  private bankTrash: THREE.InstancedMesh | null = null;
+  private readonly bankTrashBase: { bank: number; dx: number; dz: number; spin: number }[] = [];
 
   /** `tiles` mouth first (core/creek.ts `order`). */
   constructor(tiles: readonly { q: number; r: number }[]) {
@@ -183,6 +195,68 @@ export class CreekVisual {
   }
   private drawn = false;
 
+  /**
+   * Section 49.5: the creek side bank tiles (core/creek.ts `creekBankTiles`), for the storm's overflow: a hex of brown
+   * water a tile, at the tile's ground (`heightAt`), hidden until a storm fills it.
+   */
+  setBanks(tiles: readonly { q: number; r: number }[], heightAt: (c: { q: number; r: number }) => number): void {
+    if (this.banks.length > 0) return;
+    const hex = new THREE.CircleGeometry(HEX_RADIUS * 0.96, 6, Math.PI / 6);
+    hex.rotateX(-Math.PI / 2);
+    for (const t of tiles) {
+      const p = axialToWorld(t, HEX_RADIUS);
+      const mat = new THREE.MeshStandardMaterial({ color: OVERFLOW.clone(), roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0, depthWrite: false });
+      const mesh = new THREE.Mesh(hex, mat);
+      const y = heightAt(t);
+      mesh.position.set(p.x, y + 0.02, p.z);
+      mesh.renderOrder = 3;
+      mesh.visible = false;
+      noRaycast(mesh);
+      this.group.add(mesh);
+      this.banks.push({ mesh, mat, x: p.x, z: p.z, y });
+    }
+    const r = rng(49_5);
+    const geo = new THREE.CylinderGeometry(0.035, 0.035, 0.13, 6);
+    geo.rotateZ(Math.PI / 2);
+    const bankTrash = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05 }), Math.max(1, this.banks.length * BANK_TRASH));
+    this.bankTrash = bankTrash;
+    this.banks.forEach((_b, bank) => {
+      for (let i = 0; i < BANK_TRASH; i++) {
+        const a = r() * Math.PI * 2;
+        const d = Math.sqrt(r()) * 0.7;
+        this.bankTrashBase.push({ bank, dx: Math.cos(a) * d, dz: Math.sin(a) * d, spin: r() * Math.PI * 2 });
+        bankTrash.setColorAt(this.bankTrashBase.length - 1, TRASH[Math.floor(r() * TRASH.length)]);
+      }
+    });
+    noRaycast(this.bankTrash);
+    this.bankTrash.frustumCulled = false;
+    this.bankTrash.visible = false;
+    this.group.add(this.bankTrash);
+  }
+
+  /**
+   * Section 49.5: the storm's wave up the creek, set every frame while a storm plays. `front` is how far the wave has
+   * climbed, in bed tiles from the mouth; `swell[i]` how high bed tile i stands (0 to 1); `banks[j]` how deep bank tile
+   * j's overflow is (0 to 1, the core's depth: only a choked creek has any). Null: the storm is over, all back as was.
+   */
+  setSurge(surge: { front: number; swell: readonly number[]; banks: readonly number[]; clean: boolean } | null): void {
+    this.swell = surge ? [...surge.swell] : null;
+    this.front = surge ? surge.front : -1;
+    this.surgeClean = surge?.clean ?? false;
+    this.banks.forEach((b, j) => {
+      const level = surge ? Math.max(0, Math.min(1, surge.banks[j] ?? 0)) : 0;
+      b.mesh.visible = level > 0.01;
+      b.mat.opacity = Math.min(0.9, level * 1.4);
+      b.mesh.position.y = b.y + 0.02 + level * 0.22;
+    });
+    if (this.bankTrash) {
+      this.bankTrash.visible = !!surge && this.banks.some((b) => b.mesh.visible);
+      this.bankLevels = surge ? [...surge.banks] : [];
+    }
+    if (!surge) this.draw(performance.now());
+  }
+  private bankLevels: number[] = [];
+
   /** The moment's machines: shown while it plays. */
   setMachinesVisible(visible: boolean): void {
     this.dredger.visible = visible;
@@ -215,10 +289,19 @@ export class CreekVisual {
     const t = this.reduced ? 0 : nowMs / 1000;
     const p = this.progress;
     // Water colour, tile by tile.
-    this.water.forEach((_mesh, i) => {
+    this.water.forEach((mesh, i) => {
       const c = this.cleanAt(i);
       this.waterMat[i].color.copy(CHOKED).lerp(CLEAN, c);
       this.waterMat[i].opacity = 0.92 - 0.12 * c;
+      // Section 49.5: the storm's wave climbs from the mouth; its front is a pale crest, and the water stands higher
+      // behind it (a choked creek brims, a clean one rises a little and drains back toward the Mandovi).
+      const swell = this.swell?.[i] ?? 0;
+      mesh.position.y = WATER_Y + 0.006 + swell * (this.surgeClean ? 0.12 : 0.3);
+      if (this.swell) {
+        const crest = Math.exp(-(((this.front - i) / 0.7) ** 2));
+        this.waterMat[i].color.lerp(CREST, Math.min(0.8, crest * 0.8));
+        if (!this.surgeClean) this.waterMat[i].color.lerp(OVERFLOW, swell * 0.5);
+      }
     });
     // Silt drops away as the dredger passes (1 s to 2 s of the moment, and behind its front).
     this.siltBase.forEach((s, i) => {
@@ -250,6 +333,21 @@ export class CreekVisual {
     });
     this.trash.instanceMatrix.needsUpdate = true;
     this.plasticTaken = taken;
+    // Section 49.5: the plastic the overflow carries onto the banks, floating on the brown water.
+    if (this.bankTrash?.visible) {
+      this.bankTrashBase.forEach((b, i) => {
+        const bank = this.banks[b.bank];
+        const level = Math.max(0, Math.min(1, this.bankLevels[b.bank] ?? 0));
+        const k = level > 0.05 ? 1 : 0;
+        this.v.set(bank.x + b.dx + Math.sin(t * 0.4 + b.spin) * 0.05, bank.y + 0.04 + level * 0.22 + Math.sin(t * 1.3 + b.spin * 3) * 0.008, bank.z + b.dz);
+        this.e.set(0, b.spin + t * 0.1, 0);
+        this.q.setFromEuler(this.e);
+        this.s.set(k, k, k);
+        this.m.compose(this.v, this.q, this.s);
+        this.bankTrash!.setMatrixAt(i, this.m);
+      });
+      this.bankTrash.instanceMatrix.needsUpdate = true;
+    }
     // Flow streaks on clean water, sliding toward the mouth: slow when just cleaned, faster once flowing (3 s to 4 s).
     const speed = 0.25 + 0.45 * Math.max(0, Math.min(1, (p - 0.6) / 0.2));
     this.streakBase.forEach((b, i) => {
