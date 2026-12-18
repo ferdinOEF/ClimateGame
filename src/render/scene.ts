@@ -97,7 +97,8 @@ export interface KhazanScene {
 
 const CAM_DISTANCE_DEFAULT = 18;
 /** Section 48.1: where the sun stands from what the camera looks at: west, low, a little south. */
-const SUN_OFFSET = new THREE.Vector3(-30, 12, 9);
+// Section 49.6: lower (about 14 degrees over the sea, was 21) and warmer, so the long shadows inland show.
+const SUN_OFFSET = new THREE.Vector3(-30, 8, 10);
 const CAM_DISTANCE_MIN = 8;
 /**
  * How far the player can pull back. Raised from 40 for the real-world maps,
@@ -383,14 +384,15 @@ export function createScene(container: HTMLElement): KhazanScene {
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.enabled = false;
-  const sun = new THREE.DirectionalLight(0xffc98f, 3.1);
+  const sun = new THREE.DirectionalLight(0xffb878, 3.4);
   sun.position.copy(SUN_OFFSET);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
   scene.add(sun.target);
 
-  const ambient = new THREE.HemisphereLight(0xffe2c4, 0x3b4a6b, 0.85);
+  // Section 49.6: a little less fill, so the shadows read.
+  const ambient = new THREE.HemisphereLight(0xffe2c4, 0x3b4a6b, 0.72);
   scene.add(ambient);
 
   /**

@@ -259,6 +259,11 @@ export class TerrainMeshManager {
    * no jitter, no contour lines, its relief in a few clear steps (`terraceLift`).
    */
   private readonly goldenHour: boolean;
+  /**
+   * Section 49.6: the tiles that keep their terraces on the golden hour board (Altinho's hill, `setTerraceArea`). All
+   * other land is drawn flat: one ground, no hex steps. Drawing only; the ground's real height (elevationM) is unchanged.
+   */
+  private terraceArea: ReadonlySet<string> = new Set();
 
   constructor(options: { goldenHour?: boolean } = {}) {
     this.goldenHour = options.goldenHour === true;
@@ -331,6 +336,11 @@ export class TerrainMeshManager {
   }
 
   /** Renders the entire fixed map at once, every tile dimmed/sunken (unclaimed) except `claimedCoords`. */
+  /** Section 49.6: where the golden hour board keeps its terraces (set before `loadMap`). */
+  setTerraceArea(keys: ReadonlySet<string>): void {
+    this.terraceArea = keys;
+  }
+
   loadMap(mapTiles: { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[], claimedCoords: Iterable<AxialCoord>): void {
     const claimedKeys = new Set(Array.from(claimedCoords, (c) => `${c.q},${c.r}`));
     // A map with real ground heights draws its land as one surface (see RELIEF_LAND_RADIUS).
@@ -361,7 +371,7 @@ export class TerrainMeshManager {
       const key = `${coord.q},${coord.r}`;
       const claimed = claimedKeys.has(key);
       const seed = coord.q * 31 + coord.r * 17;
-      const lift = terrainId === "land" ? (this.goldenHour ? terraceLift(elevationM) : reliefLift(elevationM)) : 0;
+      const lift = terrainId === "land" ? (this.goldenHour ? (this.terraceArea.has(key) ? terraceLift(elevationM) : 0) : reliefLift(elevationM)) : 0;
       const fullColor = this.goldenHour
         ? (this.colorOverrides.get(terrainId) ?? paletteColor(terrain.colorKey)).clone()
         : terrainId === "land"

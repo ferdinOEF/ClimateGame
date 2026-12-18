@@ -14,6 +14,8 @@ import { BoardSkirtManager } from "@render/boardSkirtManager";
 import { WaterSurface } from "@render/waterSurface";
 import { CreekVisual } from "@render/creekVisual";
 import { creekBankTiles } from "@core/creek";
+import { axialDistance as hexDistance } from "@core/hex";
+import { FpsReadout, fpsReadoutOn } from "@ui/panjim/fpsReadout";
 import { CreekChip } from "@ui/panjim/creekChip";
 import { playDredgeMoment } from "./dredgeMoment";
 import { BuildableOverlay } from "@render/buildableOverlay";
@@ -97,6 +99,9 @@ import { AreaOutline } from "@render/areaOutline";
 import { LeaveConfirm } from "@ui/panjim/leaveConfirm";
 import { greyColor, sceneryGreyLevels } from "@render/sceneryGrey";
 import startingStateData from "@data/startingState.json";
+
+/** Section 49.6: how far round Altinho's label its terraces reach (hexes). */
+const ALTINHO_TERRACE_HEX = 3;
 
 interface StartingStateFile {
   startingCoin: number;
@@ -582,6 +587,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   let creekPlaying = false;
   const creekChip = creekVisual ? new CreekChip(container, state.creek!.name) : null;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
+  // Section 49.6: flat ground is flat; only Altinho's hill (within ALTINHO_TERRACE_HEX of its label) keeps terraces.
+  const altinho = levelMap.localities?.find((l) => l.name === "Altinho");
+  if (goldenHour && altinho) terrain.setTerraceArea(new Set(levelTiles.filter((t) => hexDistance(t.coord, altinho) <= ALTINHO_TERRACE_HEX).map((t) => `${t.coord.q},${t.coord.r}`)));
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
 
   /**
@@ -1041,7 +1049,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             forecastOutline.group.visible = !(warning && tiles.some((tile) => tile.heat > 0));
           },
           showCone: (cone) => {
-            if (cone) coneOverlay.show(cone, (coord) => terrain.heightAt(coord));
+            // Section 49.6: the far sea reads as open water. On the golden hour board the water is one surface over the
+            // sea tiles, so a band drawn on a sea tile showed through it as a dark hex: the bands are drawn on land only.
+            if (cone) coneOverlay.show(goldenHour ? { ...cone, bands: new Map([...cone.bands].filter(([key]) => state.placed.get(key)?.terrainId !== "coast")) } : cone, (coord) => terrain.heightAt(coord));
             else coneOverlay.hide();
           },
           showObjectiveTiles: (keys) => objectivePulse.show(keys.map((key) => {
@@ -3226,6 +3236,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // loop runs meanwhile, holding the canvas, so the name card and How to play stay live; the state shows only if the
   // player reaches the board first.
   if (goldenHour) markShadowCasters();
+  // Section 49.6: `?fps=1`, the frame time readout.
+  const fpsReadout = fpsReadoutOn() ? new FpsReadout(container) : null;
   const gettingReady = new GettingReady(container, panjim && !panjim.tutorial ? "Getting Panjim ready" : "Getting the board ready");
   void prepareScene().then(() => {
     gettingReady.done();
@@ -3296,10 +3308,13 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       // Section 49.1: the families are worked out again only when the board changed (a build, a removal, the dredge, a
       // storm breaking a defense), not on a timer.
       if (show) {
-        const signature = boardSignature(state, creekMarks);
+        const next = panjim?.run.nextChallenge() ?? null;
+        const signature = `${boardSignature(state, creekMarks)}|${next?.id ?? ""}`;
         if (signature !== buildableSignature) {
           buildableSignature = signature;
-          buildableOverlay.update(buildFamilies(state, creekMarks));
+          // Section 49.6: the tiles in the next storm's path keep the full colour; the rest are calmer.
+          const path = next ? new Set(panjim!.run.forecastCone(next)?.bands.keys() ?? []) : new Set<string>();
+          buildableOverlay.update(buildFamilies(state, creekMarks), path);
         }
       }
     }
@@ -3771,6 +3786,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     townDecor?.dispose();
     waterSurface?.dispose();
     creekVisual?.dispose();
+    fpsReadout?.dispose();
     creekChip?.dispose();
     ghostWater.dispose();
     floodMarks.dispose();

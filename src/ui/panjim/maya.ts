@@ -267,6 +267,14 @@ export class Maya {
     this.el.querySelector(".maya-skip")!.addEventListener("click", (event) => {
       event.stopPropagation();
       this.current?.steps?.onSkip();
+      // Section 49.6: the button goes with the steps; focus moves on to the game's next control, never the page body.
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && (active as HTMLElement).offsetParent !== null) return;
+        const next = [...document.querySelectorAll<HTMLElement>(".objectives-panel button, .objectives-panel [tabindex='0'], .panjim-hud button, .hud-corner button")].find((el) => el.offsetParent !== null && !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true");
+        if (!next) this.bubble.tabIndex = -1;
+        (next ?? this.bubble).focus({ preventScroll: true });
+      });
     });
     this.factEl = this.el.querySelector(".maya-fact")!;
     this.countEl = this.el.querySelector(".maya-count")!;

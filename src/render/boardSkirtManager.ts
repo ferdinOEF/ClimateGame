@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { AxialCoord } from "@core/hex";
 import { axialKey, axialToWorld, neighbors } from "@core/hex";
-import { reliefLift, terraceLift } from "@core/relief";
+import { reliefLift } from "@core/relief";
 import { TERRAIN_BY_ID } from "@core/terrain";
 import { createHexPrismGeometry } from "./hexGeometry";
 import { PALETTE, paletteColor } from "./palette";
@@ -161,7 +161,7 @@ export class BoardSkirtManager {
     const sea: { matrix: THREE.Matrix4; color: THREE.Color; fade: number; grey: number }[] = [];
     const land: { matrix: THREE.Matrix4; color: THREE.Color; fade: number; grey: number }[] = [];
 
-    for (const tile of skirtTiles(board, RINGS, openSeaWestFromRow, this.goldenHour ? terraceLift : reliefLift)) {
+    for (const tile of skirtTiles(board, RINGS, openSeaWestFromRow, this.goldenHour ? () => 0 : reliefLift)) {
       const t = tile.ring / (RINGS + 1);
       const { x, z } = axialToWorld(tile.coord, HEX_SIZE);
       const baseHeight = TERRAIN_BY_ID.get(tile.terrainId)?.height ?? 0.3;
@@ -198,9 +198,9 @@ export class BoardSkirtManager {
           .lerp(hillStops[Math.floor(stop) + 1], stop - Math.floor(stop))
           .lerp(sky, options.clean ? 0 : smoothstep((tile.ring - 3) / 3) * 0.5);
         if (this.goldenHour) {
-          // One ground: the board's own land colour, the rise in terrace steps, no jitter.
-          const step = 0.35;
-          const terraced = baseHeight + tile.lift + Math.round(rise / step) * step;
+          // One ground: the board's own land colour, no jitter. Section 49.6: and flat, at the board's own height (the
+          // hills round the board rose in hex steps, which read as steps across flat land).
+          const terraced = baseHeight + tile.lift;
           const ground = (options.colors?.get(tile.terrainId) ?? paletteColor(TERRAIN_BY_ID.get(tile.terrainId)?.colorKey ?? "landGreen")).clone();
           land.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, terraced, 1)), color: ground, fade: 0, grey: 0 });
           continue;

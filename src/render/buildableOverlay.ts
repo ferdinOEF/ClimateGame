@@ -6,6 +6,10 @@ import { axialToWorld } from "@core/hex";
  * Section 48.2, option C: the tiles where a build fits, coloured by what fits (core/buildableTiles.ts decides; this
  * only draws). A rim and a 16% fill per tile, in one instanced draw each; a sea tile that takes only a sea defense has
  * a faint dotted rim instead. The tile under the pointer is drawn brighter. Hidden while a storm plays.
+ *
+ * Section 49.6 (calmer): only the tiles in the next storm's path (`update`'s `strong`) keep that full colour; every
+ * other buildable tile has a thinner, lighter rim and a 10% fill, so the rims over the St Cruz and Merces waters no
+ * longer crowd the board. The hovered tile always has the full colour.
  */
 export const FAMILY_COLORS: Record<Exclude<BuildFamily, "sea">, string> = {
   gold: "#ffd166",
@@ -16,7 +20,13 @@ export const FAMILY_COLORS: Record<Exclude<BuildFamily, "sea">, string> = {
 
 const FILL_OPACITY = 0.16;
 const RIM_OPACITY = 0.85;
+/** Section 49.6: the calm tiles (not in the next storm's path). */
+const CALM_FILL_OPACITY = 0.1;
+const CALM_RIM_OPACITY = 0.5;
+/** How far a calm rim's colour is lightened toward white. */
+const CALM_LIGHTEN = 0.35;
 const MAX = 1600;
+const WHITE = new THREE.Color("#ffffff");
 
 /** A flat hex ring, pointy top, lying on y = 0. */
 function hexRing(inner: number, outer: number): THREE.BufferGeometry {
@@ -58,6 +68,8 @@ export class BuildableOverlay {
   readonly group = new THREE.Group();
   private readonly fills: THREE.InstancedMesh;
   private readonly rims: THREE.InstancedMesh;
+  private readonly calmFills: THREE.InstancedMesh;
+  private readonly calmRims: THREE.InstancedMesh;
   private readonly dots: THREE.InstancedMesh;
   private readonly hover: THREE.Mesh;
   private readonly hoverRim: THREE.Mesh;
@@ -72,9 +84,12 @@ export class BuildableOverlay {
     this.fills = new THREE.InstancedMesh(new THREE.CircleGeometry(0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), fillMaterial, MAX);
     const rimMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: RIM_OPACITY, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     this.rims = new THREE.InstancedMesh(hexRing(0.88, 0.96), rimMaterial, MAX);
+    // Section 49.6: the calm set, a thinner and lighter rim and a 10% fill.
+    this.calmFills = new THREE.InstancedMesh(new THREE.CircleGeometry(0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: CALM_FILL_OPACITY, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), MAX);
+    this.calmRims = new THREE.InstancedMesh(hexRing(0.925, 0.96), new THREE.MeshBasicMaterial({ transparent: true, opacity: CALM_RIM_OPACITY, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), MAX);
     const dotMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     this.dots = new THREE.InstancedMesh(dottedRing(0.95, 0.06), dotMaterial, MAX);
-    for (const mesh of [this.fills, this.rims, this.dots]) {
+    for (const mesh of [this.fills, this.rims, this.calmFills, this.calmRims, this.dots]) {
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.raycast = () => {};
@@ -82,6 +97,8 @@ export class BuildableOverlay {
     }
     this.fills.renderOrder = 3;
     this.rims.renderOrder = 3.1;
+    this.calmFills.renderOrder = 3;
+    this.calmRims.renderOrder = 3.1;
     this.dots.renderOrder = 3.1;
     this.hover = new THREE.Mesh(new THREE.CircleGeometry(0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     this.hoverRim = new THREE.Mesh(hexRing(0.86, 0.97), new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
@@ -95,13 +112,14 @@ export class BuildableOverlay {
   }
 
   /** Redraws when the families changed. */
-  update(families: Map<string, BuildFamily>): void {
+  update(families: Map<string, BuildFamily>, strong: ReadonlySet<string> = new Set()): void {
     let signature = "";
-    for (const [key, family] of families) signature += `${key}${family[0]};`;
+    for (const [key, family] of families) signature += `${key}${family[0]}${strong.has(key) ? "!" : ""};`;
     if (signature === this.signature) return;
     this.signature = signature;
     this.families = families;
     let filled = 0;
+    let calm = 0;
     let dotted = 0;
     for (const [key, family] of families) {
       const [q, r] = key.split(",").map(Number);
@@ -109,6 +127,16 @@ export class BuildableOverlay {
       this.matrix.makeTranslation(x, this.heightAt(q, r) + 0.012, z);
       if (family === "sea") {
         if (dotted < MAX) this.dots.setMatrixAt(dotted++, this.matrix);
+        continue;
+      }
+      if (!strong.has(key)) {
+        if (calm >= MAX) continue;
+        this.color.set(FAMILY_COLORS[family]).lerp(WHITE, CALM_LIGHTEN);
+        this.calmFills.setMatrixAt(calm, this.matrix);
+        this.calmFills.setColorAt(calm, this.color);
+        this.calmRims.setMatrixAt(calm, this.matrix);
+        this.calmRims.setColorAt(calm, this.color);
+        calm++;
         continue;
       }
       if (filled >= MAX) continue;
@@ -122,7 +150,7 @@ export class BuildableOverlay {
     this.fills.count = filled;
     this.rims.count = filled;
     this.dots.count = dotted;
-    for (const mesh of [this.fills, this.rims, this.dots]) {
+    for (const mesh of [this.fills, this.rims, this.calmFills, this.calmRims, this.dots]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
