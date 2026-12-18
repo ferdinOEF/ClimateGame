@@ -576,7 +576,24 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   for (const key of setup.unbuildable) state.unbuildable.add(key);
   state.creek = setup.creek;
   // Section 48.4: St Inez creek's look (choked, clean, the moment between) and its HUD chip, on Panjim's board.
-  const creekVisual = goldenHour && state.creek ? new CreekVisual(state.creek.order.map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; })) : null;
+  /** Section 50.1: the middle of the Mandovi water beside the creek's mouth tile (null: none beside it). */
+  function creekMouthOut(mouthKey: string, creekKeys: ReadonlySet<string>): { x: number; z: number } | undefined {
+    const [q, r] = mouthKey.split(",").map(Number);
+    const wet: { x: number; z: number }[] = [];
+    for (let dir = 0; dir < 6; dir++) {
+      const n = neighbor({ q, r }, dir);
+      const key = `${n.q},${n.r}`;
+      const terrainId = state.placed.get(key)?.terrainId;
+      if (creekKeys.has(key) || (terrainId !== "river" && terrainId !== "coast" && terrainId !== "estuary")) continue;
+      wet.push(axialToWorld(n, 1.0));
+    }
+    if (wet.length === 0) return undefined;
+    return { x: wet.reduce((a, p) => a + p.x, 0) / wet.length, z: wet.reduce((a, p) => a + p.z, 0) / wet.length };
+  }
+  // Section 50.1: one channel at the level of its banks (the bed tiles drawn as ground), led out at the mouth toward the
+  // Mandovi water beside it.
+  const creekVisual = goldenHour && state.creek ? new CreekVisual(state.creek.order.map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), { bankY: terrain.channelGroundY, mouthOut: creekMouthOut(state.creek.order[0], state.creek.keys) }) : null;
+  if (creekVisual) terrain.setChannelTiles(state.creek!.keys);
   if (creekVisual) {
     creekVisual.setReducedMotion(prefersReducedMotionNow());
     creekVisual.setProgress(state.creek!.clean ? 1 : 0);
@@ -1055,10 +1072,15 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             if (cone) coneOverlay.show(goldenHour ? { ...cone, bands: new Map([...cone.bands].filter(([key]) => state.placed.get(key)?.terrainId !== "coast")) } : cone, (coord) => terrain.heightAt(coord));
             else coneOverlay.hide();
           },
-          showObjectiveTiles: (keys) => objectivePulse.show(keys.map((key) => {
-            const [q, r] = key.split(",").map(Number);
-            return { q, r };
-          }), (coord) => terrain.heightAt(coord)),
+          showObjectiveTiles: (keys) => {
+            // Section 50.1: the creek's row pulses the creek's one outline, not its tiles.
+            const creekKeys = creekVisual ? state.creek?.keys : undefined;
+            creekVisual?.setPulse(keys.some((key) => creekKeys?.has(key)));
+            objectivePulse.show(keys.filter((key) => !creekKeys?.has(key)).map((key) => {
+              const [q, r] = key.split(",").map(Number);
+              return { q, r };
+            }), (coord) => terrain.heightAt(coord));
+          },
           dimCone: (dimmed) => coneOverlay.setDimmed(dimmed),
           showStormTrail: (trail) => {
             if (trail) coneOverlay.showTrail(trail.key, trail.tracks, (coord) => terrain.heightAt(coord));
@@ -1172,7 +1194,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             }
           },
           moveCamera: (tiles, centre, asked) => moveCameraClear(tiles, centre, asked),
-          flashTiles: (tiles) => objectivePulse.flash([...tiles], (coord) => terrain.heightAt(coord), performance.now()),
+          flashTiles: (tiles) => objectivePulse.flash([...tiles].filter((c) => !(creekVisual && state.creek?.keys.has(`${c.q},${c.r}`))), (coord) => terrain.heightAt(coord), performance.now()),
           landmarks: levelMap.landmarks,
           localities: levelMap.localities,
           monuments: levelMap.monuments.map((m) => ({ name: m.name, q: m.q, r: m.r, kind: m.kind })),
@@ -2925,6 +2947,20 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+  /**
+   * Section 50.1: the creek's click area is its channel (render/creekVisual.ts `contains`), on the plane of its water.
+   * Returns the bed tile nearest the point under the ray, or null when the ray is not over the channel.
+   */
+  const creekPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const creekPoint = new THREE.Vector3();
+  function creekOpenAt(ray: THREE.Raycaster): AxialCoord | null {
+    if (!creekVisual || !state.creek) return null;
+    creekPlane.constant = -creekVisual.waterY;
+    if (!ray.ray.intersectPlane(creekPlane, creekPoint)) return null;
+    if (!creekVisual.contains(creekPoint.x, creekPoint.z)) return null;
+    const [q, r] = state.creek.order[creekVisual.nearestTile(creekPoint.x, creekPoint.z)].split(",").map(Number);
+    return { q, r };
+  }
 
   /*
    * Monument name cards (Section 3): a mouse resting on a monument's tile
@@ -2963,12 +2999,16 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     hoveredMonument = name;
     mapLabels.setFocus(hoveredMonument ?? selectedMonument);
     if (tileHover && !keyboardCursor) {
-      const coord = hit && hit.instanceId !== undefined && !name ? terrain.coordForHit(hit.object, hit.instanceId) : null;
+      // Section 50.1: the pointer anywhere over the creek's channel brightens its whole outline, and no tile.
+      const overCreek = !name && !!panjim?.run.canDredge() && creekOpenAt(raycaster) !== null;
+      creekVisual?.setHovered(overCreek && !panjim?.isBusy && !overlayOpen());
+      const raw = hit && hit.instanceId !== undefined && !name && !overCreek ? terrain.coordForHit(hit.object, hit.instanceId) : null;
+      const coord = raw && creekVisual && state.creek?.keys.has(`${raw.q},${raw.r}`) ? null : raw;
       const buildable = coord && !panjim?.isBusy && !overlayOpen() && state.buildableAt(coord).length > 0;
       tileHover.show(buildable ? coord : null, coord ? terrain.heightAt(coord) : 0);
       buildableOverlay?.setHovered(coord && !panjim?.isBusy && !overlayOpen() ? `${coord.q},${coord.r}` : null);
       // Section 16 B6: a pointer over a tile that can be built on (never the north bank or the east edge: they are scenery).
-      renderer.domElement.style.cursor = buildable ? "pointer" : "";
+      renderer.domElement.style.cursor = buildable || (overCreek && !panjim?.isBusy && !overlayOpen()) ? "pointer" : "";
     }
   };
   renderer.domElement.addEventListener("pointermove", (event: PointerEvent) => {
@@ -3127,10 +3167,19 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
     // A monument building counts as its tile: a tall one hides the tile it stands on.
     const hits = raycaster.intersectObjects(hoverTargets);
+    const monumentHit = hits.length > 0 && hits[0].instanceId !== undefined ? monuments.atHit(hits[0].object, hits[0].instanceId) : null;
+    // Section 50.1: a click anywhere on the creek's channel is a click on the creek (its card opens at the bed tile
+    // nearest the click); a creek bed tile clicked outside the channel is its bank, and opens nothing.
+    const creekTile = monumentHit ? null : creekOpenAt(raycaster);
+    if (creekTile) {
+      openTilePopover(creekTile);
+      return;
+    }
     if (hits.length === 0 || hits[0].instanceId === undefined) return;
 
-    const coord = monuments.atHit(hits[0].object, hits[0].instanceId)?.coord ?? terrain.coordForHit(hits[0].object, hits[0].instanceId);
+    const coord = monumentHit?.coord ?? terrain.coordForHit(hits[0].object, hits[0].instanceId);
     if (!coord) return;
+    if (creekVisual && state.creek?.keys.has(`${coord.q},${coord.r}`)) return;
 
     // Section 34b.2: a click on the map with her bubble open still opens the tile, as if the bubble were not there (the
     // menu's cards ignore clicks for their first moment, so it never builds). Section 34b (owner, 28 October): her
@@ -3302,6 +3351,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       creekVisual.tick(nowMs);
       creekChip?.setVisible(!stormDirector?.playing && !objectivesPanel.briefOpen && !document.querySelector(".result-cards:not([hidden])"));
       creekMarks = { keys: state.creek.keys, clean: state.creek.clean };
+      // Section 50.1: the creek's one outline, while it can be dredged and nothing covers the board (as the buildable
+      // tiles); it goes after the dredge.
+      creekVisual.setOutlineVisible(!creekPlaying && !!panjim?.run.canDredge() && !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])"));
     }
     if (buildableOverlay) {
       const show = !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])");
@@ -3315,7 +3367,10 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           buildableSignature = signature;
           // Section 49.6: the tiles in the next storm's path keep the full colour; the rest are calmer.
           const path = next ? new Set(panjim!.run.forecastCone(next)?.bands.keys() ?? []) : new Set<string>();
-          buildableOverlay.update(buildFamilies(state, creekMarks), path);
+          // Section 50.1: the creek is marked by its own one outline (render/creekVisual.ts), never tile by tile.
+          const families = buildFamilies(state, creekMarks);
+          if (creekVisual && state.creek) for (const key of state.creek.keys) families.delete(key);
+          buildableOverlay.update(families, path);
         }
       }
     }
@@ -3474,6 +3529,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     __areaOutlineForTest: areaOutline,
     // Panjim 2050 only: the live controller and its screenshot scenarios.
     __panjimForTest: panjim,
+    // Section 50.1: the creek's one outline (visible, hovered, opacity), for tools/section50/creekShots.ts.
+    __creekForTest: creekVisual ? { get outlineState() { return creekVisual.outlineState; } } : null,
     // Section 39.4: the guided start's step ("none" when it is not running) and its Skip.
     __guideForTest: { step: () => (guide?.active ? guide.step : "none"), skip: () => guide?.skip() },
     __audioForTest: audioStateForTest,

@@ -31,7 +31,7 @@ describe("Section 49.6: the look and the small fixes", () => {
     expect(overlay).toContain("const CALM_FILL_OPACITY = 0.1;");
     expect(overlay).toContain("hexRing(0.925, 0.96)");
     expect(overlay).toContain("if (!strong.has(key)) {");
-    expect(read("src/app/gameSession.ts")).toContain("buildableOverlay.update(buildFamilies(state, creekMarks), path);");
+    expect(read("src/app/gameSession.ts")).toContain("buildableOverlay.update(families, path);");
   });
 
   it("Maya is the torso in the start brief too, and Skip the help moves focus on", () => {

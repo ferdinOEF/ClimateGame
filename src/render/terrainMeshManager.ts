@@ -264,6 +264,12 @@ export class TerrainMeshManager {
    * other land is drawn flat: one ground, no hex steps. Drawing only; the ground's real height (elevationM) is unchanged.
    */
   private terraceArea: ReadonlySet<string> = new Set();
+  /**
+   * Section 50.1: St Inez creek's bed tiles, drawn as ground at the level of their banks (the golden hour board), so
+   * the creek shows no hex steps: its water is one channel drawn over them (render/creekVisual.ts). Drawing only: the
+   * tiles stay river tiles in the game, and their hidden prisms still answer heights and clicks.
+   */
+  private channelTiles: ReadonlySet<string> = new Set();
 
   constructor(options: { goldenHour?: boolean } = {}) {
     this.goldenHour = options.goldenHour === true;
@@ -339,6 +345,16 @@ export class TerrainMeshManager {
   /** Section 49.6: where the golden hour board keeps its terraces (set before `loadMap`). */
   setTerraceArea(keys: ReadonlySet<string>): void {
     this.terraceArea = keys;
+  }
+
+  /** Section 50.1: the creek's bed tiles, drawn as ground (set before `loadMap`). */
+  setChannelTiles(keys: ReadonlySet<string>): void {
+    this.channelTiles = keys;
+  }
+
+  /** The ground's top on a creek bed tile (Section 50.1): the land's own height, as the flat banks around it. */
+  get channelGroundY(): number {
+    return this.height("land");
   }
 
   loadMap(mapTiles: { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[], claimedCoords: Iterable<AxialCoord>): void {
@@ -470,7 +486,8 @@ export class TerrainMeshManager {
   /** Writes a ground tile's colour into the merged mesh (its walls take the colour times their shade). */
   private tintGround(key: string, color: THREE.Color): void {
     const range = this.groundRanges.get(key);
-    if (!this.ground || !range) return;
+    // Section 50.1: a creek bed tile's ground is never tinted on its own (it would show the hex the channel hides).
+    if (!this.ground || !range || this.channelTiles.has(key)) return;
     const colors = this.ground.geometry.getAttribute("color") as THREE.BufferAttribute;
     range.shades.forEach((shade, i) => colors.setXYZ(range.start + i, color.r * shade, color.g * shade, color.b * shade));
     colors.needsUpdate = true;
@@ -496,13 +513,21 @@ export class TerrainMeshManager {
     const colors: number[] = [];
     this.groundRanges.clear();
     const sideShade = RELIEF.sideShade;
+    // Section 50.1: a creek bed tile is ground at the banks' level, in the land's colour.
+    const landColor = (this.colorOverrides.get("land") ?? paletteColor(TERRAIN_BY_ID.get("land")!.colorKey)).clone();
+    const topOf = (inst: TerrainInstance): number | null => {
+      if (this.channelTiles.has(`${inst.coord.q},${inst.coord.r}`)) return this.height("land");
+      return WATER_TERRAIN.has(inst.terrainId) ? null : this.height(inst.terrainId) + inst.lift;
+    };
     for (const inst of this.placed.values()) {
-      if (WATER_TERRAIN.has(inst.terrainId)) continue;
+      const groundTop = topOf(inst);
+      if (groundTop === null) continue;
       const key = `${inst.coord.q},${inst.coord.r}`;
       const start = positions.length / 3;
       const shades: number[] = [];
-      const top = this.height(inst.terrainId) + inst.lift;
-      const c = inst.claimed ? inst.fullColor : inst.dimColor;
+      const top = groundTop;
+      const channel = this.channelTiles.has(key);
+      const c = channel ? landColor : inst.claimed ? inst.fullColor : inst.dimColor;
       const push = (x: number, y: number, z: number, n: [number, number, number], shade: number): void => {
         positions.push(x, y, z);
         normals.push(...n);
@@ -525,7 +550,7 @@ export class TerrainMeshManager {
         const len = Math.hypot(nx, nz);
         const across = worldToAxial(inst.x + (nx / len) * Math.sqrt(3) * HEX_SIZE, inst.z + (nz / len) * Math.sqrt(3) * HEX_SIZE, HEX_SIZE);
         const other = this.placed.get(`${across.q},${across.r}`);
-        const otherTop = other && !WATER_TERRAIN.has(other.terrainId) ? this.height(other.terrainId) + other.lift : 0;
+        const otherTop = other ? (topOf(other) ?? 0) : 0;
         if (otherTop >= top - 1e-6) continue;
         const n: [number, number, number] = [nx / len, 0, nz / len];
         const bottom = otherTop;

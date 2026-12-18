@@ -9,6 +9,14 @@ import { WATER_Y } from "./waterSurface";
  * streaks toward the Mandovi. `setProgress(p)` draws the Dredge and clean moment (0 choked, 1 clean): the clean water
  * runs up the creek from its mouth behind the dredger, the silt drops away, the plastic lifts into the trash boat.
  * Its look only: the rule is core/creek.ts. Nothing here is clickable (raycast off).
+ *
+ * Section 50.1 (owner decision of 18 December 2026): the creek is one element. Its water is one unbroken channel, a
+ * ribbon along a smooth curve through the bed tiles from the Campal mouth to the Taleigao end, at the level of its
+ * banks (the bed tiles are drawn as ground, `TerrainMeshManager.setChannelTiles`), with no hex edges, rims or gaps.
+ * The choked and clean looks show along the whole channel. One soft sky blue outline (`CREEK_OUTLINE`, option C's
+ * creek colour) goes round the whole channel, brighter as a whole while the pointer is over it (`setHovered`) and
+ * gently pulsing while an objective asks for the dredge (`setPulse`); `contains` is the channel's click area. The
+ * outline is shown only while the creek is choked (`setOutlineVisible`).
  */
 
 const CHOKED = new THREE.Color("#57553f");
@@ -23,6 +31,22 @@ const BANK_TRASH = 5;
 const SILT_PER_TILE = 3;
 const STREAKS_PER_TILE = 2;
 const HEX_RADIUS = 1.0;
+/** Section 50.1: option C's creek colour (render/buildableOverlay.ts `FAMILY_COLORS.sky`), the channel's one outline. */
+export const CREEK_OUTLINE = "#8fd3ff";
+/** Half the channel's width (world units; a tile is 1.73 across its flats). */
+const HALF_WIDTH = 0.5;
+/** The wet bank under the water's edge, a little wider, so the edge is soft. */
+const BANK_HALF_WIDTH = 0.6;
+/** The outline: from this far from the middle of the channel to `OUTLINE_OUTER`. */
+const OUTLINE_INNER = 0.64;
+const OUTLINE_OUTER = 0.72;
+/** The click area: the channel and its outline, a hair wider. */
+const HIT_HALF_WIDTH = OUTLINE_OUTER + 0.08;
+/** Samples of the curve between two bed tiles. */
+const STEPS = 12;
+/** The water's height over the banks' ground. */
+const WATER_LIFT = 0.012;
+const CALM_OUTLINE_OPACITY = 0.6;
 
 function noRaycast(o: THREE.Object3D): void {
   o.raycast = () => {};
@@ -43,16 +67,25 @@ function rng(seed: number): () => number {
 export class CreekVisual {
   readonly group = new THREE.Group();
   private readonly points: { x: number; z: number }[];
-  /** For each tile, the direction toward the mouth (unit x, z). */
-  private readonly down: { x: number; z: number }[];
-  private readonly water: THREE.Mesh[] = [];
-  private readonly waterMat: THREE.MeshStandardMaterial[] = [];
+  /**
+   * Section 50.1: the channel's middle line, sampled: `u` is the position in bed tiles (0 the mouth tile, n - 1 the
+   * Taleigao end; below 0 the short run out into the Mandovi), `y` the water's rest height there, (`dx`, `dz`) the
+   * unit direction toward the mouth.
+   */
+  private readonly path: { x: number; z: number; y: number; u: number; dx: number; dz: number }[] = [];
+  private readonly water: THREE.Mesh;
+  private readonly waterGeo: THREE.BufferGeometry;
+  private readonly outline: THREE.Mesh;
+  private readonly outlineMat: THREE.MeshBasicMaterial;
+  private outlineShown = true;
+  private hovered = false;
+  private pulsing = false;
   private readonly trash: THREE.InstancedMesh;
-  private readonly trashBase: { x: number; z: number; tile: number; spin: number; lift: number }[] = [];
+  private readonly trashBase: { u: number; side: number; tile: number; spin: number; lift: number }[] = [];
   private readonly silt: THREE.InstancedMesh;
-  private readonly siltBase: { x: number; z: number; tile: number; s: number }[] = [];
+  private readonly siltBase: { u: number; side: number; tile: number; s: number }[] = [];
   private readonly streaks: THREE.InstancedMesh;
-  private readonly streakBase: { tile: number; off: number; side: number }[] = [];
+  private readonly streakBase: { u: number; off: number; side: number }[] = [];
   readonly dredger = new THREE.Group();
   readonly boat = new THREE.Group();
   private readonly arm: THREE.Group;
@@ -73,63 +106,98 @@ export class CreekVisual {
   private bankTrash: THREE.InstancedMesh | null = null;
   private readonly bankTrashBase: { bank: number; dx: number; dz: number; spin: number }[] = [];
 
-  /** `tiles` mouth first (core/creek.ts `order`). */
-  constructor(tiles: readonly { q: number; r: number }[]) {
+  /**
+   * `tiles` mouth first (core/creek.ts `order`). `bankY` is the banks' ground (the channel's water sits on it);
+   * `mouthOut` a point in the Mandovi off the mouth, where the channel runs out into the river.
+   */
+  constructor(tiles: readonly { q: number; r: number }[], options: { bankY?: number; mouthOut?: { x: number; z: number } } = {}) {
     this.group.name = "st-inez-creek";
     this.points = tiles.map((t) => axialToWorld(t, HEX_RADIUS));
-    this.down = this.points.map((p, i) => {
-      const to = i === 0 ? { x: p.x + (p.x - this.points[1].x), z: p.z + (p.z - this.points[1].z) } : this.points[i - 1];
-      const dx = to.x - p.x;
-      const dz = to.z - p.z;
-      const len = Math.hypot(dx, dz) || 1;
-      return { x: dx / len, z: dz / len };
-    });
-    // The water: one flat hex a tile, just over the board's water surface.
-    const hex = new THREE.CircleGeometry(HEX_RADIUS * 1.003, 6, Math.PI / 6);
-    hex.rotateX(-Math.PI / 2);
-    for (const p of this.points) {
-      const mat = new THREE.MeshStandardMaterial({ color: CHOKED.clone(), roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.92, depthWrite: false });
-      const mesh = new THREE.Mesh(hex, mat);
-      mesh.position.set(p.x, WATER_Y + 0.006, p.z);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 2;
-      noRaycast(mesh);
-      this.water.push(mesh);
-      this.waterMat.push(mat);
-      this.group.add(mesh);
+    const n = this.points.length;
+    const bankY = (options.bankY ?? WATER_Y) + WATER_LIFT;
+    // Section 50.1: the middle line, a smooth curve through the bed tiles, led out from the mouth into the Mandovi.
+    const p0 = this.points[0];
+    const fallback = { x: p0.x + (p0.x - this.points[1].x), z: p0.z + (p0.z - this.points[1].z) };
+    const outDir = (() => {
+      const o = options.mouthOut ?? fallback;
+      const len = Math.hypot(o.x - p0.x, o.z - p0.z) || 1;
+      return { x: (o.x - p0.x) / len, z: (o.z - p0.z) / len };
+    })();
+    const out = { x: p0.x + outDir.x * 1.5, z: p0.z + outDir.z * 1.5 };
+    const controls = [out, ...this.points].map((p) => new THREE.Vector3(p.x, 0, p.z));
+    const curve = new THREE.CatmullRomCurve3(controls, false, "centripetal");
+    const segments = controls.length - 1;
+    for (let j = 0; j < segments; j++) {
+      for (let k = 0; k < STEPS || (j === segments - 1 && k === STEPS); k++) {
+        const t = (j + k / STEPS) / segments;
+        const at = curve.getPoint(t);
+        const u = j - 1 + k / STEPS;
+        // Out past the mouth tile's edge the water steps down to the Mandovi's own level.
+        const beyond = u < 0 ? Math.hypot(at.x - p0.x, at.z - p0.z) : 0;
+        const y = beyond <= 0.9 ? bankY : bankY + (WATER_Y + 0.006 - bankY) * Math.min(1, (beyond - 0.9) / 0.35);
+        this.path.push({ x: at.x, z: at.z, y, u, dx: 0, dz: 0 });
+      }
     }
+    this.path.forEach((s, i) => {
+      const a = this.path[Math.max(0, i - 1)];
+      const b = this.path[Math.min(this.path.length - 1, i + 1)];
+      const dx = a.x - b.x;
+      const dz = a.z - b.z;
+      const len = Math.hypot(dx, dz) || 1;
+      s.dx = dx / len;
+      s.dz = dz / len;
+    });
+    // The wet bank: a darker band just under the water's edge.
+    const bank = new THREE.Mesh(this.ribbon(-BANK_HALF_WIDTH, BANK_HALF_WIDTH, -0.004), new THREE.MeshStandardMaterial({ color: SILT.clone().multiplyScalar(0.8), roughness: 0.95, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+    bank.receiveShadow = true;
+    bank.renderOrder = 1.9;
+    noRaycast(bank);
+    this.group.add(bank);
+    // The water: one ribbon, its colour per vertex (the clean front runs along it).
+    this.waterGeo = this.ribbon(-HALF_WIDTH, HALF_WIDTH, 0);
+    this.waterGeo.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(this.path.length * 2 * 3), 3));
+    this.water = new THREE.Mesh(this.waterGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide }));
+    this.water.receiveShadow = true;
+    this.water.renderOrder = 2;
+    noRaycast(this.water);
+    this.group.add(this.water);
+    // The one outline round the whole channel, the ends rounded.
+    this.outlineMat = new THREE.MeshBasicMaterial({ color: CREEK_OUTLINE, transparent: true, opacity: CALM_OUTLINE_OPACITY, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    this.outline = new THREE.Mesh(this.outlineGeometry(), this.outlineMat);
+    this.outline.renderOrder = 3.1;
+    this.outline.name = "st-inez-creek-outline";
+    noRaycast(this.outline);
+    this.group.add(this.outline);
     const r = rng(48_4);
     // Silt banks: low brown mounds along the edges.
     const siltGeo = new THREE.SphereGeometry(0.22, 10, 6);
     siltGeo.scale(1.4, 0.18, 0.8);
-    this.silt = new THREE.InstancedMesh(siltGeo, new THREE.MeshStandardMaterial({ color: SILT, roughness: 0.95 }), this.points.length * SILT_PER_TILE);
-    this.points.forEach((p, tile) => {
+    this.silt = new THREE.InstancedMesh(siltGeo, new THREE.MeshStandardMaterial({ color: SILT, roughness: 0.95 }), n * SILT_PER_TILE);
+    for (let tile = 0; tile < n; tile++) {
       for (let i = 0; i < SILT_PER_TILE; i++) {
-        const a = r() * Math.PI * 2;
-        const d = 0.35 + r() * 0.45;
-        this.siltBase.push({ x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, tile, s: 0.7 + r() * 0.6 });
+        const u = Math.min(n - 1, tile + r());
+        this.siltBase.push({ u, side: (r() < 0.5 ? -1 : 1) * HALF_WIDTH * (0.75 + r() * 0.2), tile, s: 0.55 + r() * 0.45 });
       }
-    });
+    }
     // Bottles and bags: small bright pieces floating.
     const trashGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.13, 6);
     trashGeo.rotateZ(Math.PI / 2);
-    this.trash = new THREE.InstancedMesh(trashGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05 }), this.points.length * TRASH_PER_TILE);
-    this.points.forEach((p, tile) => {
+    this.trash = new THREE.InstancedMesh(trashGeo, new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05 }), n * TRASH_PER_TILE);
+    for (let tile = 0; tile < n; tile++) {
       for (let i = 0; i < TRASH_PER_TILE; i++) {
-        const a = r() * Math.PI * 2;
-        const d = Math.sqrt(r()) * 0.75;
-        this.trashBase.push({ x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, tile, spin: r() * Math.PI * 2, lift: r() });
+        const u = Math.min(n - 1, tile - 0.5 + r());
+        this.trashBase.push({ u: Math.max(-0.3, u), side: (r() * 2 - 1) * HALF_WIDTH * 0.8, tile, spin: r() * Math.PI * 2, lift: r() });
         this.trash.setColorAt(this.trashBase.length - 1, TRASH[Math.floor(r() * TRASH.length)]);
       }
-    });
+    }
     // Flow streaks toward the Mandovi (clean water only).
     const streakGeo = new THREE.PlaneGeometry(0.42, 0.045);
     streakGeo.rotateX(-Math.PI / 2);
-    this.streaks = new THREE.InstancedMesh(streakGeo, new THREE.MeshBasicMaterial({ color: "#e9fbff", transparent: true, opacity: 0.7, depthWrite: false }), this.points.length * STREAKS_PER_TILE);
+    this.streaks = new THREE.InstancedMesh(streakGeo, new THREE.MeshBasicMaterial({ color: "#e9fbff", transparent: true, opacity: 0.7, depthWrite: false }), n * STREAKS_PER_TILE);
     this.streaks.renderOrder = 3;
-    this.points.forEach((_p, tile) => {
-      for (let i = 0; i < STREAKS_PER_TILE; i++) this.streakBase.push({ tile, off: r(), side: (r() - 0.5) * 0.9 });
-    });
+    for (let tile = 0; tile < n; tile++) {
+      for (let i = 0; i < STREAKS_PER_TILE; i++) this.streakBase.push({ u: tile, off: r(), side: (r() - 0.5) * HALF_WIDTH * 1.2 });
+    }
     for (const m of [this.silt, this.trash, this.streaks]) {
       noRaycast(m);
       m.frustumCulled = false;
@@ -263,22 +331,160 @@ export class CreekVisual {
     this.boat.visible = visible;
   }
 
-  /** How clean tile `i` is at the current progress (the clean front runs from the mouth up the creek, 1 s to 4 s). */
-  private cleanAt(i: number): number {
+  /**
+   * How clean the channel is at position `u` (in bed tiles from the mouth) at the current progress (the clean front
+   * runs from the mouth up the creek, 1 s to 4 s).
+   */
+  private cleanAt(u: number): number {
     const n = this.points.length;
     const front = (this.progress - 0.2) / 0.6 * n;
-    return Math.max(0, Math.min(1, front - i));
+    return Math.max(0, Math.min(1, front - Math.max(0, u)));
   }
 
-  /** Where the creek is at `t` (0 mouth, 1 Taleigao end), with its heading. */
-  private along(t: number): { x: number; z: number; heading: number } {
-    const n = this.points.length;
-    const f = Math.max(0, Math.min(n - 1, t * (n - 1)));
-    const i = Math.min(n - 2, Math.floor(f));
+  /** Section 50.1: the middle line at position `u` (bed tiles from the mouth; below 0 out toward the Mandovi). */
+  private sample(u: number): { x: number; z: number; y: number; dx: number; dz: number } {
+    const path = this.path;
+    const f = Math.max(0, Math.min(path.length - 1, (u + 1) * STEPS));
+    const i = Math.min(path.length - 2, Math.floor(f));
     const k = f - i;
-    const a = this.points[i];
-    const b = this.points[i + 1];
-    return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, heading: Math.atan2(-(b.z - a.z), b.x - a.x) };
+    const a = path[i];
+    const b = path[i + 1];
+    return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, y: a.y + (b.y - a.y) * k, dx: a.dx + (b.dx - a.dx) * k, dz: a.dz + (b.dz - a.dz) * k };
+  }
+
+  /** The storm's swell at position `u`, from the per bed tile levels. */
+  private swellAt(u: number): number {
+    if (!this.swell) return 0;
+    const n = this.swell.length;
+    if (n === 0) return 0;
+    const f = Math.max(0, Math.min(n - 1, u));
+    const i = Math.min(n - 1, Math.floor(f));
+    const j = Math.min(n - 1, i + 1);
+    return this.swell[i] + (this.swell[j] - this.swell[i]) * (f - i);
+  }
+
+  /** Where the creek is at `t` (0 mouth, 1 Taleigao end; below 0 out in the Mandovi), with its heading upstream. */
+  private along(t: number): { x: number; z: number; y: number; heading: number } {
+    const s = this.sample(t * (this.points.length - 1));
+    return { x: s.x, z: s.z, y: s.y, heading: Math.atan2(s.dz, -s.dx) };
+  }
+
+  /** A band along the middle line, from `left` to `right` of it (world units), `dy` over the water's rest height. */
+  private ribbon(left: number, right: number, dy: number): THREE.BufferGeometry {
+    const positions: number[] = [];
+    const index: number[] = [];
+    this.path.forEach((s, i) => {
+      // The side direction: the downstream direction turned a quarter.
+      const sx = -s.dz;
+      const sz = s.dx;
+      positions.push(s.x + sx * left, s.y + dy, s.z + sz * left, s.x + sx * right, s.y + dy, s.z + sz * right);
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    // Seen from above whichever way the strip winds.
+    const normals = geometry.getAttribute("normal") as THREE.BufferAttribute;
+    for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
+    return geometry;
+  }
+
+  /**
+   * The outline: a thin band round the channel, the two sides joined by a round cap at each end (the mouth cap where
+   * the creek meets the Mandovi, at the mouth tile's edge).
+   */
+  private outlineGeometry(): THREE.BufferGeometry {
+    const start = this.path.findIndex((s) => s.u >= -0.5);
+    const body = this.path.slice(Math.max(0, start));
+    const ring: { x: number; z: number; nx: number; nz: number }[] = [];
+    const cap = (s: { x: number; z: number; dx: number; dz: number }, from: number): void => {
+      for (let k = 1; k < 8; k++) {
+        const a = from + (k / 8) * Math.PI;
+        const nx = -s.dz * Math.cos(a) + s.dx * Math.sin(a);
+        const nz = s.dx * Math.cos(a) + s.dz * Math.sin(a);
+        ring.push({ x: s.x, z: s.z, nx, nz });
+      }
+    };
+    for (const s of body) ring.push({ x: s.x, z: s.z, nx: -s.dz, nz: s.dx });
+    // At the Taleigao end, round from the left side over the far end to the right side.
+    cap(body[body.length - 1], 0);
+    for (let i = body.length - 1; i >= 0; i--) ring.push({ x: body[i].x, z: body[i].z, nx: body[i].dz, nz: -body[i].dx });
+    cap(body[0], Math.PI);
+    const y = (body[0]?.y ?? WATER_Y) + 0.008;
+    const positions: number[] = [];
+    const index: number[] = [];
+    ring.forEach((p, i) => {
+      positions.push(p.x + p.nx * OUTLINE_INNER, y, p.z + p.nz * OUTLINE_INNER, p.x + p.nx * OUTLINE_OUTER, y, p.z + p.nz * OUTLINE_OUTER);
+      const a = i * 2;
+      const b = ((i + 1) % ring.length) * 2;
+      index.push(a, a + 1, b, a + 1, b + 1, b);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    return geometry;
+  }
+
+  /**
+   * Section 50.1: the channel's click area. True when the board point (x, z) lies in the creek's channel or on its
+   * outline (out to the mouth tile's edge; the run out into the Mandovi is river, not creek).
+   */
+  contains(x: number, z: number): boolean {
+    let best = Infinity;
+    for (let i = 1; i < this.path.length; i++) {
+      const a = this.path[i - 1];
+      const b = this.path[i];
+      if (b.u < -0.5) continue;
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const len2 = ex * ex + ez * ez || 1;
+      const k = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / len2));
+      best = Math.min(best, Math.hypot(x - (a.x + ex * k), z - (a.z + ez * k)));
+    }
+    return best <= HIT_HALF_WIDTH;
+  }
+
+  /** The water's rest height in the channel (for the click's plane). */
+  get waterY(): number {
+    return this.path[this.path.length - 1]?.y ?? WATER_Y;
+  }
+
+  /** The bed tile (mouth first) nearest a board point. */
+  nearestTile(x: number, z: number): number {
+    let best = 0;
+    let bestD = Infinity;
+    this.points.forEach((p, i) => {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** Section 50.1: the outline is shown only while the creek can be dredged and nothing covers the board. */
+  setOutlineVisible(visible: boolean): void {
+    this.outlineShown = visible;
+    this.outline.visible = visible;
+  }
+
+  /** Section 50.1: the pointer is over the creek: the whole outline brightens. */
+  setHovered(hovered: boolean): void {
+    this.hovered = hovered;
+  }
+
+  /** Section 50.1: an objective asks for the dredge: the outline pulses gently (in place of the per tile pulse). */
+  setPulse(pulsing: boolean): void {
+    this.pulsing = pulsing;
+  }
+
+  get outlineState(): { visible: boolean; hovered: boolean; opacity: number } {
+    return { visible: this.outlineShown, hovered: this.hovered, opacity: this.outlineMat.opacity };
   }
 
   tick(nowMs: number): void {
@@ -288,26 +494,38 @@ export class CreekVisual {
   private draw(nowMs: number): void {
     const t = this.reduced ? 0 : nowMs / 1000;
     const p = this.progress;
-    // Water colour, tile by tile.
-    this.water.forEach((mesh, i) => {
-      const c = this.cleanAt(i);
-      this.waterMat[i].color.copy(CHOKED).lerp(CLEAN, c);
-      this.waterMat[i].opacity = 0.92 - 0.12 * c;
+    // The outline: calm, brighter while hovered, a slow pulse while an objective asks for the dredge.
+    const pulse = this.pulsing && !this.reduced ? 0.5 + 0.5 * Math.sin(t * 3) : this.pulsing ? 1 : 0;
+    this.outlineMat.opacity = this.hovered ? 1 : CALM_OUTLINE_OPACITY + 0.3 * pulse;
+    // Water colour along the channel (vertex by vertex), and its height in a storm.
+    const colors = this.waterGeo.getAttribute("color") as THREE.BufferAttribute;
+    const positions = this.waterGeo.getAttribute("position") as THREE.BufferAttribute;
+    const c = new THREE.Color();
+    this.path.forEach((s, i) => {
+      const clean = this.cleanAt(s.u);
+      c.copy(CHOKED).lerp(CLEAN, clean);
       // Section 49.5: the storm's wave climbs from the mouth; its front is a pale crest, and the water stands higher
       // behind it (a choked creek brims, a clean one rises a little and drains back toward the Mandovi).
-      const swell = this.swell?.[i] ?? 0;
-      mesh.position.y = WATER_Y + 0.006 + swell * (this.surgeClean ? 0.12 : 0.3);
+      const swell = s.u >= 0 ? this.swellAt(s.u) : 0;
       if (this.swell) {
-        const crest = Math.exp(-(((this.front - i) / 0.7) ** 2));
-        this.waterMat[i].color.lerp(CREST, Math.min(0.8, crest * 0.8));
-        if (!this.surgeClean) this.waterMat[i].color.lerp(OVERFLOW, swell * 0.5);
+        const crest = Math.exp(-(((this.front - s.u) / 0.7) ** 2));
+        c.lerp(CREST, Math.min(0.8, crest * 0.8));
+        if (!this.surgeClean) c.lerp(OVERFLOW, swell * 0.5);
+      }
+      const y = s.y + swell * (this.surgeClean ? 0.04 : 0.1);
+      for (const side of [0, 1]) {
+        colors.setXYZ(i * 2 + side, c.r, c.g, c.b);
+        positions.setY(i * 2 + side, y);
       }
     });
+    colors.needsUpdate = true;
+    positions.needsUpdate = true;
     // Silt drops away as the dredger passes (1 s to 2 s of the moment, and behind its front).
-    this.siltBase.forEach((s, i) => {
-      const gone = Math.max(this.cleanAt(s.tile), Math.min(1, Math.max(0, (p - 0.2) / 0.2)) * this.cleanAt(s.tile));
-      const k = s.s * (1 - gone);
-      this.v.set(s.x, WATER_Y - 0.01, s.z);
+    this.siltBase.forEach((b, i) => {
+      const gone = this.cleanAt(b.u);
+      const k = b.s * (1 - gone);
+      const s = this.sample(b.u);
+      this.v.set(s.x - s.dz * b.side, s.y - 0.01, s.z + s.dx * b.side);
       this.s.set(k, k, k);
       this.q.identity();
       this.m.compose(this.v, this.q, this.s);
@@ -317,14 +535,16 @@ export class CreekVisual {
     // Plastic: bobs in the choked water; from 2 s to 3 s of the moment it lifts out, tile by tile from the mouth.
     let taken = 0;
     const lift = Math.max(0, Math.min(1, (p - 0.4) / 0.2));
+    const n = this.points.length;
     this.trashBase.forEach((b, i) => {
-      const n = this.points.length;
       const due = Math.max(0, Math.min(1, lift * (n + 2) - b.tile - b.lift));
       const gone = p >= 1 ? 1 : due;
       if (gone >= 1) taken++;
       const k = gone >= 1 ? 0 : 1 - gone * 0.6;
       const bob = Math.sin(t * 1.3 + b.spin * 3) * 0.008;
-      this.v.set(b.x + Math.sin(t * 0.12 + b.spin) * 0.03, WATER_Y + 0.02 + bob + gone * 0.35, b.z);
+      const s = this.sample(b.u + Math.sin(t * 0.12 + b.spin) * 0.02);
+      const swell = this.swellAt(b.u) * (this.surgeClean ? 0.04 : 0.1);
+      this.v.set(s.x - s.dz * b.side, s.y + 0.014 + swell + bob + gone * 0.35, s.z + s.dx * b.side);
       this.e.set(0, b.spin + t * 0.05, Math.sin(t + b.spin) * 0.15);
       this.q.setFromEuler(this.e);
       this.s.set(k, k, k);
@@ -351,35 +571,33 @@ export class CreekVisual {
     // Flow streaks on clean water, sliding toward the mouth: slow when just cleaned, faster once flowing (3 s to 4 s).
     const speed = 0.25 + 0.45 * Math.max(0, Math.min(1, (p - 0.6) / 0.2));
     this.streakBase.forEach((b, i) => {
-      const c = this.cleanAt(b.tile);
-      const d = this.down[b.tile];
       const phase = (b.off + t * speed) % 1;
-      const along = (phase - 0.5) * 1.4;
-      this.v.set(this.points[b.tile].x + d.x * along - d.z * b.side, WATER_Y + 0.012, this.points[b.tile].z + d.z * along + d.x * b.side);
-      this.e.set(0, Math.atan2(-d.z, d.x), 0);
+      // Downstream is toward lower u: the streak slides from u + 0.4 to u - 0.4 over its life.
+      const u = b.u + (0.5 - phase) * 0.8;
+      const clean = this.cleanAt(u);
+      const s = this.sample(u);
+      this.v.set(s.x - s.dz * b.side, s.y + 0.006, s.z + s.dx * b.side);
+      this.e.set(0, Math.atan2(-s.dz, s.dx), 0);
       this.q.setFromEuler(this.e);
-      const k = c * Math.sin(phase * Math.PI);
+      const k = (u < 0 ? 0 : clean) * Math.sin(phase * Math.PI);
       this.s.set(k, 1, k);
       this.m.compose(this.v, this.q, this.s);
       this.streaks.setMatrixAt(i, this.m);
     });
     this.streaks.instanceMatrix.needsUpdate = true;
-    // The machines: arrive at the mouth (0 to 1 s), the dredger works up to the Taleigao end (1 s to 4 s).
+    // The machines: come in from the Mandovi to the mouth (0 to 1 s), then the dredger works up the channel to the
+    // Taleigao end (1 s to 4 s), the trash boat behind it.
     if (this.dredger.visible) {
-      const where = this.along(Math.max(0, Math.min(1, (p - 0.2) / 0.6)));
       const arrive = Math.min(1, p / 0.2);
-      const mouth = this.along(0);
-      const out = this.down[0];
-      const x = where.x + out.x * (1 - arrive) * 1.6;
-      const z = where.z + out.z * (1 - arrive) * 1.6;
-      this.dredger.position.set(x, WATER_Y, z);
+      const travel = Math.max(0, Math.min(1, (p - 0.2) / 0.6));
+      const span = n - 1;
+      const where = this.along(p < 0.2 ? -(1 - arrive) / span : travel);
+      this.dredger.position.set(where.x, where.y - WATER_LIFT, where.z);
       this.dredger.rotation.y = where.heading;
       this.arm.rotation.z = -0.35 + Math.sin(t * 5) * 0.25;
-      const behind = this.along(Math.max(0, Math.min(1, (p - 0.35) / 0.6)));
-      const bx = (p < 0.4 ? mouth.x + out.x * (1 - arrive) * 2.2 : behind.x) - Math.sin(where.heading) * 0.35;
-      const bz = (p < 0.4 ? mouth.z + out.z * (1 - arrive) * 2.2 : behind.z) - Math.cos(where.heading) * 0.35;
-      this.boat.position.set(bx, WATER_Y, bz);
-      this.boat.rotation.y = where.heading;
+      const behind = this.along(p < 0.4 ? -(1 - arrive) / span - 0.4 / span : Math.max(-0.4 / span, (p - 0.35) / 0.6 - 0.4 / span));
+      this.boat.position.set(behind.x, behind.y - WATER_LIFT, behind.z);
+      this.boat.rotation.y = behind.heading;
       const load = this.boat.getObjectByName("load");
       if (load) load.scale.set(1, Math.max(0.2, lift * 2), 1);
     }
