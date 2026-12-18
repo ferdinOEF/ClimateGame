@@ -12,6 +12,22 @@ play before adding or expanding content.
 Don't start the next item until the current one's "Verify" step is
 actually done and noted in the Log (date + one line), not just assumed.
 
+## After Section 50 (from docs/QA_REPORT.md, "Section 50")
+
+- Sections 48, 49 and 50 are merged (`af480c35`) and live at climate-game-psi.vercel.app. The tag `pre-launch-50`
+  could not be pushed from the cloud session (HTTP 403). It marks `846d3dd`, the same commit as
+  `backup/pre-section-48`. Push it from a laptop if you want it on GitHub.
+- Delete the test row `qa_launch` and its run (SQL in QA_REPORT, "Section 50").
+- Frame times on a real GPU (`?fps=1`), and the way in on the owner's laptop.
+- Carried over from Section 48.3, not done: Altinho's houses up the slope, new bridge models, Miramar's beach front,
+  the Dona Paula jetty, canoes and a ferry.
+- Review MINORs left:
+  - Section 50: the mouth bar sits up to 0.2 inside the tile's edge.
+  - Section 50: a few overlays still use the river height on the creek's bed tiles.
+  - Section 50: `overlayOpen()` runs every frame.
+  - Section 49: `board_ready` can fire after a disposed session.
+  - Section 49: Maya's torso markup is in `objectivesPanel.ts`.
+
 ## After Section 49 (from docs/QA_REPORT.md, "Section 49")
 
 - Waiting for the owner: branch `section-49-creek-surge` (on top of `section-48-panjim-rework`) is pushed and not

@@ -1,4 +1,14 @@
-## Section 49 — the creek surge, the freeze, and Section 48's open ends — NOT MERGED (branch `section-49-creek-surge`)
+## Section 50 — launch fixes; Sections 48 to 50 merged — MERGED (`af480c35`, deployed to production)
+
+From `section-49-creek-surge` (`4e123116`). QA in docs/QA_REPORT.md ("Section 50") and docs/qa/section50/.
+- 50.1 St Inez creek is one channel at its banks' level, with one sky blue outline. A click anywhere on it opens Dredge
+  and clean. After the dredge the outline goes and the creek takes no click.
+- 50.2 No buildable tiles on the south coast from Dona Paula eastward (45 tiles, `src/core/southCoast.ts`). The west
+  coast and the Dona Paula tip are kept. No storm reaches a south shore home, and the best plan is unchanged.
+- 50.3 How to play starts with "The year is 2026."
+- 50.4 The gate passed on the branch and its preview. 50.5 merged with no conflicts; master and production checked.
+
+## Section 49 — the creek surge, the freeze, and Section 48's open ends — MERGED in `af480c35` (with Sections 48 and 50)
 
 From Section 48's branch at `ec3d96e` (both unmerged; master stays `846d3dd`). QA in docs/QA_REPORT.md ("Section 49").
 - 49.1 The way in never freezes: shaders compiled before the board's first frame, "Getting Panjim ready" meanwhile.

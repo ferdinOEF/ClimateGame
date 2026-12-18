@@ -3628,3 +3628,124 @@ difference from never dredging is the board (the seawall at 2,12 built in 2050 i
 - The full browser check (walkthrough, labels, layout, Maya, four sizes, axe) was not asked for and not run.
 - 48.3's landmarks stay undone: Altinho's slope, new bridge models, Miramar's beach front, the Dona Paula jetty, canoes
   and a ferry.
+
+## Section 50 — launch fixes, and Sections 48 to 50 merged (MERGED `af480c35`, deployed to production)
+
+Branch `section-50-launch`, from `section-49-creek-surge` at `4e123116`. That head is kept as
+`backup/pre-section-50`. One commit per step:
+
+- 50.1 `5086f853`
+- 50.2 `94df649b`
+- 50.3 `3c55a21a`
+- 50.4 `082d4469` (the review fixes) and `7462f8ea` (the gate)
+
+All the evidence is in `docs/qa/section50/`. The machine for every browser check: a cloud container with no GPU,
+running headless Chromium with SwiftShader.
+
+### 50.1 St Inez creek as one element
+
+The creek is now one channel from the Campal mouth to the Taleigao end, at the level of its banks, with no hex edges,
+rims or gaps. Choked, it is brown with silt and plastic along its whole length; clean, it is teal.
+
+- One sky blue outline (`#8fd3ff`) goes round the channel, with a straight bar at the mouth tile's edge.
+  - It brightens as a whole while the pointer is over the creek.
+  - It pulses while an objective asks for the dredge.
+  - It is hidden while dredging, during a storm, under the result cards, and once the creek is dredged.
+- A click anywhere on the channel opens "Dredge and clean the creek". After the dredge, the creek takes no click.
+- The rule, the card, the 5 second dredge and the storm up the creek are unchanged. The dredger travels along the
+  channel.
+- Screenshots: `50_1_creek_{choked,hovered,card,dredging_a,dredging_b,clean}_*`, and `50_1_creek_beside_design_*`
+  beside design screens 13 to 15.
+- A drawing change forced by the fix: the storm swell in the channel is a third of what it was. The water now rests
+  at the banks' level. The brown overflow over the banks is unchanged.
+
+### 50.2 No buildable tiles on the south coast (owner decision of 18 December 2026)
+
+The rule lives in the core: `SOUTH_COAST_NO_BUILD` (`src/core/southCoast.ts`), added to `unbuildable` in
+`boardSetup`, the setup the game, the bots and the server share.
+
+- **Removed:** 45 tiles, from Dona Paula eastward, in rows 31 to 36. 37 are sea tiles (breakwater and seawall rings).
+  8 are shore land tiles that took only a seawall: -1,32; 1,32; -13,33 (the jetty); 9,34; 10,35; 10,36.
+- **Kept:** the west coast (Miramar and Caranzalem) and the Dona Paula tip on the Miramar side (-15,31).
+- **Homes:** no south shore home is in any storm's path. The homes at risk on a fresh board are 7, 50 and 62, none in
+  row 29 or below. So no tile had to be kept.
+- **Best plan:** it used no removed tile, so it is unchanged. `tests/bestPlan.test.ts` passes, and there was no new
+  search.
+- **Breakwaters** now fit 46 of the 83 first sea tiles.
+- **Forced by the fix:** the far bot and the tests' spare builds used to build on the south coast as their "no storm
+  reaches here" tiles. They now use `awayOrder` (`tools/panjimBots/bots.ts`): first the tiles no storm reaches, then
+  breakwaters and small dams that change no home in any storm.
+- Screenshots: `50_2_south_{west,east}_before_after_*`.
+
+### 50.3 How to play starts in 2026
+
+The first line of How to play, above "Three storms are coming", reads "The year is 2026." The storm cards sit 10 px
+higher, so the card keeps its size. `tests/howToPlay.test.ts` checks the line and its place. Screenshots:
+`50_3_how_to_play_*`.
+
+### 50.4 The gate (on the branch)
+
+| Check | Result |
+| --- | --- |
+| `tsc --noEmit`, `npm run test`, `npm run build`, `npm run build:api` | All clean. 127 files, 1101 tests passed, 6 skipped. `server.mjs` is current. |
+| Best plan; preview equals resolution | Both pass (`bestPlan`, `section49Creek`, `section49Storm1`, `section49Storm`, `liveRisk`, `actionRun`, `server`). |
+| Bots over 20 seeds | `bots50.md`, compared with `bots49.md` (see below). |
+| Vercel preview at 1366x768 and 1920x1080 (`082d4469`) | Every check passes (`preview/gate_*.json`), with 0 console errors. |
+| Reviewer subagents | Two rounds, with no BLOCKER and no MAJOR. The first round's creek MINORs are fixed in `082d4469`. |
+
+The preview run, by real clicks from the main screen:
+1. Play Panjim.
+2. The guided start by its own clicks.
+3. Two builds.
+4. The dredge by a click on the creek, in 2030.
+5. The cyclone and its result cards.
+6. Three times: ☰, Leave Panjim, Leave, to the main screen, and back in.
+
+**Bots against Section 49.** The Far rows are unchanged. Medians that moved by more than one home, all of them fewer
+homes lost:
+
+| Strategy | 2040 | 2050 |
+| --- | --- | --- |
+| Greedy, dredging | 29 → 21 | 16.5 → 11.5 |
+| Greedy, never dredging | 30.5 → 25 | 16 → 12.5 |
+| Random, dredging | 27 → 24 | unchanged |
+| Random, never dredging | 27.5 → 23 | 17.5 → 17 |
+
+Why: their south coast builds now land where storms reach.
+
+**MINORs left:**
+- The mouth bar sits up to 0.2 inside the tile's edge.
+- A few overlays still use the river height on the creek's bed tiles: the hazard preview, the forecast and heat
+  outlines, the storm trail, the area outline and the keyboard cursor.
+- `overlayOpen()` now runs every frame.
+- The mouth tile 7,9 has no river neighbour in the map. This is older than Section 50.
+
+### 50.5 Merge and launch
+
+- **Master before the merge:** `846d3dd`, as required.
+- **Tag:** `pre-launch-50` was made locally, but GitHub refused the tag push (HTTP 403). `backup/pre-section-48` on
+  GitHub is the same commit.
+- **Merge:** `git merge --no-ff section-50-launch` gives `af480c35`, "Merge Sections 48 to 50: the Panjim rework, the
+  creek surge and launch fixes". There were no conflicts.
+- **On master before the push:** `tsc --noEmit`, `npm run test` (1101 passed, 6 skipped), `npm run build` and
+  `npm run build:api` (no change) are all clean. Master was then pushed.
+- **Vercel:** production deployment `dpl_5tWJJiseP5szCvYk4fe9o8E6e1yw` of `af480c35` is READY.
+  `climate-game-psi.vercel.app` serves its bundle.
+- **Production check** (`tools/section50/prodCheck.ts`, 1366x768 and 1920x1080): every check passes, with 0 console
+  errors (`production/prod_*.json`, `production/*.png`). The run, by real clicks:
+  1. Play Panjim, three times. Each time the main screen shows only Play Panjim and the board is fresh, in 2026.
+  2. One build: a mangrove at 16,17.
+  3. The dredge by a click on the creek.
+  4. ☰, Leave Panjim, Leave between times.
+- **The test score:** the board refuses "qa-launch" (a name cannot hold a hyphen), so it was posted as "qa_launch".
+  It is the committed best plan, with the test tag `FestTesters`. `POST /api/board` returned 200,
+  `{"tagged":true,"points":5915}`: the server replayed it and stored it as a test row, kept off the Top 10.
+  `GET /api/board` returned 200. To delete it (Neon's SQL editor):
+
+```sql
+DELETE FROM board WHERE name = 'qa_launch';
+DELETE FROM runs WHERE id = '50505050-5050-4050-8050-505050505050';
+```
+
+**Roll back:** reset master to `846d3dd` (`backup/pre-section-48`, or the local tag `pre-launch-50`), or run
+`git revert -m 1 af480c35`.

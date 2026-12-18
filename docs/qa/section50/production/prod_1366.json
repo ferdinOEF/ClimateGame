@@ -1,0 +1,55 @@
+{
+ "base": "https://climate-game-psi.vercel.app/",
+ "size": "1366x768",
+ "checks": [
+  {
+   "ok": true,
+   "what": "round 1: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 1: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "one build: a mangrove at 16,17 by a click on the tile and on its card"
+  },
+  {
+   "ok": true,
+   "what": "the dredge by a click on the creek and on the card"
+  },
+  {
+   "ok": true,
+   "what": "round 1: ☰, Leave Panjim, Leave: back on the main screen"
+  },
+  {
+   "ok": true,
+   "what": "round 2: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 2: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "round 2: ☰, Leave Panjim, Leave: back on the main screen"
+  },
+  {
+   "ok": true,
+   "what": "round 3: the main screen shows only Play Panjim ([\"Play Panjim\"])"
+  },
+  {
+   "ok": true,
+   "what": "round 3: on a fresh board in 2026"
+  },
+  {
+   "ok": true,
+   "what": "round 3: ☰, Leave Panjim, Leave: back on the main screen"
+  },
+  {
+   "ok": true,
+   "what": "zero console errors (0)"
+  }
+ ],
+ "errors": []
+}
