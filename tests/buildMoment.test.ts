@@ -20,10 +20,10 @@ describe("Section 48.6: the build moment's tags", () => {
     expect(buildMomentTags(0, null)).toEqual([]);
   });
 
-  it("A and B are the HUD's homes at risk, and A − B the build card's preview, on the guided dune at Miramar", () => {
+  it("A and B are the HUD's homes at risk, and A − B the build card's preview, on the guided dune by the school (Section 49.3: -5,21)", () => {
     const run = newPanjimRun();
     const next = run.nextChallenge()!;
-    const coord = { q: -4, r: 18 };
+    const coord = { q: -5, r: 21 };
     const before = run.homesAtRisk(next);
     const preview = run.riskChangeBy(next, coord, "dune");
     const bio = run.state.biodiversity;

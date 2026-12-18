@@ -1544,7 +1544,9 @@ function generatePhaseObjective(input) {
   const { state, storm } = input;
   const board = state.clone();
   const lostBefore = homesLost(board, storm, input.landfallZoneTiles).size;
-  const dredge = input.challenge.kind === "flood" && board.creek && !board.creek.clean ? dredgeRow(input, board) : null;
+  const dredged = board.creek && !board.creek.clean ? dredgeRow(input, board) : null;
+  const dredge = dredged && (dredged.homes ?? 0) > 0 ? dredged : null;
+  if (dredged && !dredge) board.creek.clean = false;
   if (dredge) input = { ...input, budget: Math.max(0, input.budget - 1) };
   const homes = input.area.map((key) => {
     const [q, r] = key.split(",").map(Number);
@@ -1564,7 +1566,7 @@ function generatePhaseObjective(input) {
     for (const elementId of ids) if (state.canBuild({ q, r }, elementId)) candidates.push({ key, elementId });
   }
   const picks = [];
-  let lost = lostBefore;
+  let lost = lostBefore - (dredge?.homes ?? 0);
   const gainOf = (c) => {
     const [q, r] = c.key.split(",").map(Number);
     if (!board.canBuild({ q, r }, c.elementId)) return -1;
@@ -1616,7 +1618,7 @@ function generatePhaseObjective(input) {
     pick2(input.budget);
     rows = rowsOf(input, picks, candidates);
   }
-  if (dredge) rows.push(dredge);
+  if (dredge) rows.splice(Math.min(1, rows.length), 0, dredge);
   return { picks, rows, lostBefore, lostAfter: lost };
 }
 var DREDGE_ROW_LABEL = "Dredge and clean St Inez creek";

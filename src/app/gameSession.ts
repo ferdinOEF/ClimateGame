@@ -1438,6 +1438,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       onEnd: () => {
         // Section 41.4: first her line about the nature already standing, then the facts kept from the two builds.
         panjim.mayaDirector.guideEnded();
+        // Section 49.3: then her creek warning, held back while the guide ran.
+        panjim.creekNudge();
         for (const id of guideFacts.splice(0)) nuggetPopup?.show(id);
       }
     });

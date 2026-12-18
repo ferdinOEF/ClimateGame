@@ -115,7 +115,8 @@ describe("17.2 an old save's rows (Section 17 review)", () => {
     r.restore(snapshot);
     const rows = r.prep.filter((job) => job.challengeId === first.id);
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(NATURE_BASED as readonly string[], row.label).toContain(row.elementId);
+    // Section 49.3: the first objective's second row is Dredge and clean St Inez creek, which builds nothing.
+    for (const row of rows.filter((job) => job.elementId !== "dredge")) expect(NATURE_BASED as readonly string[], row.label).toContain(row.elementId);
   });
 
   it("a save whose rows are already nature-based keeps them as they were", () => {

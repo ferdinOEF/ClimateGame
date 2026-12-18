@@ -103,9 +103,9 @@ export interface ChallengeFx {
   end: () => void;
 }
 
-/** Section 48.4: Maya's two creek lines (the locked screens' words). */
+/** Section 48.4: Maya's two creek lines (the locked screens' words; Section 49.3's choked line, for every storm). */
 export const CREEK_LINES = {
-  choked: "St Inez creek is full of plastic and mud. When the flood comes, the water has nowhere to go.",
+  choked: "St Inez creek is full of plastic and mud. When the cyclone comes, its surge will push up the creek, and the water will have nowhere to go.",
   clean: "The creek can breathe again! Now the water has a way out to the Mandovi."
 } as const;
 
@@ -2183,12 +2183,16 @@ export class PanjimController {
     }
   }
 
-  /** Section 48.4: Maya's warning while St Inez creek is choked and the 2040 flood is the next storm. Once a session. */
-  private creekNudge(): void {
+  /**
+   * Section 49.3: Maya's warning while St Inez creek is choked, before every storm from the 2030 cyclone on (Section
+   * 48.4 had only the 2040 flood). Once a phase (its id carries the storm's); not sticky, so it fades by itself.
+   */
+  creekNudge(): void {
     const creek = this.run.state.creek;
     const next = this.run.nextChallenge();
-    if (this.tutorial || !creek || creek.clean || !next || next.kind !== "flood") return;
-    this.maya.say({ id: "creek:choked", text: CREEK_LINES.choked, state: "warning" });
+    // Not over the guided start: it is said when the guide hands over (gameSession), or at the next year's end.
+    if (this.tutorial || !creek || creek.clean || !next || this.host.uiBlocked()) return;
+    this.maya.say({ id: `creek:choked:${next.id}`, text: CREEK_LINES.choked, state: "warning" });
   }
 
   /**
