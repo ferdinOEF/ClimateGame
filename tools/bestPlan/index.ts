@@ -29,6 +29,9 @@
  * first builds join the beam beside the search's own plans, scored the same
  * way, so the search ends no worse than the seed and can still beat it.
  *
+ * Section 49.4: `nodredge=1` leaves Dredge and clean out of the search (and out of the seeds), to show what the best
+ * plan without it reaches; the run writes top10.json too, the best 10 whole plans by goal 1 with their dredge year.
+ *
  * Usage: npm run bestplan -- [beam=16] [keep=16] [jobs=4] [out=docs/qa/section41] [seed=file.json]
  * Section 41: `npm run bestplan -- beam=20 keep=16 jobs=4 out=docs/qa/section41 seed=tools/bestPlan/seed41.json`.
  */
@@ -57,7 +60,7 @@ if (childJob !== undefined) {
   const out: Scored[][] = [];
   for (const actions of job.plans) {
     const run = replay(actions);
-    const children: Scored[] = legalActions(run).map((action) => ({ actions: [...actions, action], score: assess(run, trialBoard(run, action)) }));
+    const children: Scored[] = legalActions(run).filter((a) => process.env.BESTPLAN_NODREDGE !== "1" || a.type !== "dredge").map((action) => ({ actions: [...actions, action], score: assess(run, trialBoard(run, action)) }));
     // The best by each goal; the parent merges and dedupes.
     const best = new Map<string, Scored>();
     for (const order of [goal1, nextFirst, greener, goal2]) for (const c of [...children].sort((a, b) => order(a.score, b.score)).slice(0, job.keep)) best.set(actionKey(c.actions[c.actions.length - 1]), c);
@@ -73,7 +76,9 @@ const beamWidth = num("beam", 16);
 const keep = num("keep", 16);
 const jobs = num("jobs", Math.max(1, Math.min(4, os.cpus().length)));
 const outDir = path.resolve(args.get("out") ?? "docs/qa/section41");
-const seeds = args.has("seed") ? (JSON.parse(fs.readFileSync(args.get("seed")!, "utf8")) as PlanAction[][]) : [];
+const noDredge = args.get("nodredge") === "1";
+if (noDredge) process.env.BESTPLAN_NODREDGE = "1";
+const seeds = (args.has("seed") ? (JSON.parse(fs.readFileSync(args.get("seed")!, "utf8")) as PlanAction[][]) : []).map((plan) => (noDredge ? plan.filter((a) => a.type !== "dredge") : plan));
 const started = Date.now();
 const opening = newRun("best-plan", BOT_LEVEL);
 const totalYears = opening.totalYears;
@@ -258,6 +263,23 @@ const json = {
   goal2: { sameAsGoal1: same, stars: byGoal2.stars, lost: byGoal2.lost, everyHomeSaved: byGoal2.lost === 0, storms: byGoal2.storms, blockers: why2, actions: rows(byGoal2) }
 };
 fs.writeFileSync(path.join(outDir, "best_plan.json"), `${JSON.stringify(json, null, 2)}\n`);
+// Section 49.4: the best 10 whole plans at the search's last level, by goal 1, each with its dredge year (null: none).
+const seen = new Set<string>();
+const top10 = [...finals]
+  .sort((a, b) => b.stars - a.stars || a.lost - b.lost || endBioOf(b) - endBioOf(a))
+  .filter((p) => {
+    const key = canonical(p.actions, phaseEnds);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  })
+  .slice(0, 10)
+  .map((p, i) => {
+    const at = p.actions.findIndex((a) => a.type === "dredge");
+    return { rank: i + 1, stars: p.stars, lost: p.lost, lostByStorm: p.storms.map((s) => s.lost), dredgeYear: at >= 0 ? startYear + at : null };
+  });
+const dredging = finals.filter((p) => p.actions.some((a) => a.type === "dredge")).length;
+fs.writeFileSync(path.join(outDir, "top10.json"), `${JSON.stringify({ finals: finals.length, finalsThatDredge: dredging, top10 }, null, 2)}\n`);
 
 const table = (p: Played): string[] => [
   "| # | Year | Defence | Tile (q,r) | Place | Changes stars, homes or end biodiversity |",

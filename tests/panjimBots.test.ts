@@ -89,9 +89,10 @@ describe("Panjim bots, 25 builds", () => {
         else expect(margin, id).toBeGreaterThan(0);
         if (!beach.has(id)) expect(margin / seeds.length, id).toBeGreaterThanOrEqual(0.02);
       }
-      // A dune in front of Sharada Mandir School, first: it takes homes out of the 2030 cyclone's way.
+      // A dune in front of Sharada Mandir School, first: it takes homes out of the 2030 cyclone's way (Section 49.3: the
+      // guided dune at -5,21; at -4,18 the homes it once kept were creek side homes, which only the dredge keeps now).
       const bare = newRun("dune-weight", BOT_LEVEL);
-      expect(bare.homesSavedBy(bare.nextChallenge()!, { q: -4, r: 18 }, "dune")!).toBeGreaterThan(0);
+      expect(bare.homesSavedBy(bare.nextChallenge()!, { q: -5, r: 21 }, "dune")!).toBeGreaterThan(0);
       // One kind only: clearly behind the mix.
       for (const id of ids) expect(savedShare(runSmartOnly(id, SEEDS[0])), id).toBeLessThanOrEqual(savedShare(smart[0]) - 0.08);
     },

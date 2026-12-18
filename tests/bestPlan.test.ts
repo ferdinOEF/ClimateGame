@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { assess, replay, trialBoard, type PlanAction } from "../tools/bestPlan/plan";
+import { BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
+import { creekSideHomes } from "../src/core/creek";
 
 /**
  * Section 24: the best plan the solver found, replayed through the game's own run with nothing but its actions, gives
@@ -22,12 +24,18 @@ import { assess, replay, trialBoard, type PlanAction } from "../tools/bestPlan/p
  * out=docs/qa/section48/bestplan seed=tools/bestPlan/seed41_6.json`, Dredge and clean among the actions (saved as
  * tools/bestPlan/seed48.json). The path is counted with the creek choked (a dredged creek's homes are in the path and saved). The search was run
  * again from that seed. It loses no home in any storm: 8 of 8, 55 of 55, 56 of 56, 9 of 9.
+ *
+ * Section 49.4: with the creek surge in every storm (Section 49.2), the plan is docs/qa/section49/bestplan/best_plan.json,
+ * from `npm run bestplan -- beam=20 keep=16 jobs=4 out=docs/qa/section49/bestplan seed=tools/bestPlan/seed49.json`,
+ * run twice: first seeded with the Section 48 plan, its dredge moved into each of the first five years, then seeded with
+ * that run's best (saved over the seed as tools/bestPlan/seed49.json). It dredges in 2026 and loses no home in any
+ * storm: 7 of 7, 50 of 50, 62 of 62, 9 of 9; all 20 whole plans the search kept dredge (top10.json).
  */
 interface PlanFile {
   goal1: { stars: number; lost: number; nineOfNine: boolean; storms: { id: string; stars: number; saved: number; total: number }[]; actions: { action: string; elementId: string; q: number; r: number }[] };
   goal2: { sameAsGoal1: boolean; stars: number; lost: number; everyHomeSaved: boolean; storms: { id: string; stars: number; saved: number; total: number }[]; actions: { action: string; elementId: string; q: number; r: number }[] };
 }
-const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section48/bestplan/best_plan.json"), "utf8")) as PlanFile;
+const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section49/bestplan/best_plan.json"), "utf8")) as PlanFile;
 const actionsOf = (rows: PlanFile["goal1"]["actions"]): PlanAction[] =>
   rows.map((r) => (r.action === "repair" || r.action === "dredge" ? { type: r.action, q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
 
@@ -72,12 +80,65 @@ describe("the best plan, replayed headless", () => {
     });
   }
 
-  it("Section 48.8: the committed plan is the search's own, saved as its seed, dredges the creek once and counts the paths with the standing nature in place", () => {
-    const seed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../tools/bestPlan/seed48.json"), "utf8")) as PlanAction[][];
-    expect(seed[0].filter((a) => a.type === "dredge")).toHaveLength(1);
+  it("Section 49.4: the committed plan is the search's own, saved as its seed, and dredges the creek once, before the 2030 cyclone", () => {
+    const seed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../tools/bestPlan/seed49.json"), "utf8")) as PlanAction[][];
     expect(seed).toHaveLength(1);
     expect(seed[0]).toEqual(actionsOf(plan.goal1.actions));
-    expect(plan.goal1.storms.map((s) => `${s.saved} of ${s.total}`)).toEqual(["8 of 8", "55 of 55", "56 of 56"]);
+    const dredges = plan.goal1.actions.map((a, i) => (a.action === "dredge" ? i : -1)).filter((i) => i >= 0);
+    expect(dredges).toHaveLength(1);
+    // The first 5 actions are the years before the 2030 cyclone.
+    expect(dredges[0]).toBeLessThan(5);
+    expect(plan.goal1.storms.map((s) => `${s.saved} of ${s.total}`)).toEqual(["7 of 7", "50 of 50", "62 of 62"]);
+  });
+
+  it("Section 49.4: the best plan without its dredge (that year passing with nothing done) loses creek side homes in every storm that finds any standing, all 8 by the end, and cannot reach full stars", () => {
+    const actions = actionsOf(plan.goal1.actions);
+    const run = newRun("best-plan", BOT_LEVEL);
+    const passYear = (run as unknown as { endYear: () => unknown }).endYear.bind(run);
+    for (const a of actions) {
+      if (a.type === "dredge") {
+        passYear();
+        continue;
+      }
+      const outcome = a.type === "build" ? run.build({ q: a.q, r: a.r }, a.elementId) : run.repair({ q: a.q, r: a.r });
+      expect(outcome.ok).toBe(true);
+    }
+    expect(run.finished).toBe(true);
+    expect(run.state.creek!.clean).toBe(false);
+    const side = new Set(creekSideHomes(run.state));
+    let stars = 0;
+    let lost = 0;
+    const perStorm: number[] = [];
+    for (const c of run.schedule) {
+      const record = run.stormRecords.get(c.id)!;
+      const n = record.outcome.damagedHouses.filter((key) => side.has(key)).length;
+      perStorm.push(n);
+      lost += n;
+      stars += record.outcome.stars;
+    }
+    // A ruined home stays ruined: the 2030 cyclone takes 4, the 2040 flood the other 4, and the 2050 storm finds none
+    // standing (each storm on a board that still has them takes them: tests/section49Creek.test.ts).
+    expect(perStorm).toEqual([4, 4, 0]);
+    expect(lost).toBe(side.size);
+    expect(stars).toBeLessThan(9);
+  });
+
+  it("Section 49.4: every whole plan the search kept at its last year dredges, the top 10 before the 2030 cyclone", () => {
+    const top = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section49/bestplan/top10.json"), "utf8")) as { finals: number; finalsThatDredge: number; top10: { stars: number; dredgeYear: number | null }[] };
+    expect(top.finals).toBeGreaterThan(0);
+    expect(top.finalsThatDredge).toBe(top.finals);
+    expect(top.top10).toHaveLength(10);
+    for (const row of top.top10) expect(row.dredgeYear !== null && row.dredgeYear < 2030).toBe(true);
+  });
+
+  it("Section 49.4: the search with the dredge left out reaches no full stars (docs/qa/section49/bestplan_nodredge)", () => {
+    const file = path.resolve(import.meta.dirname, "../docs/qa/section49/bestplan_nodredge/best_plan.json");
+    const best = JSON.parse(fs.readFileSync(file, "utf8")) as PlanFile;
+    for (const goal of [best.goal1, best.goal2]) {
+      expect(goal.actions.some((a) => a.action === "dredge")).toBe(false);
+      expect(goal.stars).toBeLessThan(9);
+      expect(goal.lost).toBeGreaterThan(0);
+    }
   });
 
   it("scores a board exactly as the run then goes: the solver's assessment before the last build equals the real run after it", () => {

@@ -17,6 +17,7 @@
  * animation and time-lapse lengths, about 2.5 s a decision, and 5 s of
  * reading for each Outlook change, Forecast lock and Aftermath.
  */
+import { creekSideHomes } from "../../src/core/creek";
 import { ActionRun, type RunEvent } from "../../src/core/actionRun";
 import { GameState } from "../../src/core/gameState";
 import { ELEMENT_BY_ID } from "../../src/core/elements";
@@ -57,6 +58,9 @@ export interface BotResult {
   protection: number[];
   /** Houses in each storm's path: how many were saved, out of how many. */
   houses: { saved: number; total: number }[];
+  /** Section 49.4: the year the bot dredged St Inez creek (null: never), and the creek side homes each storm took. */
+  dredgeYear?: number | null;
+  creekSideLost?: number[];
   /** Per storm: homes lost that the wind decided (their water alone stayed under the line; Section 12). */
   windDecided: number[];
   /** Per storm: landmarks the water damaged (their tile at or over the house-loss line, as the result cards count them). */
@@ -159,6 +163,8 @@ class Player {
   readonly cones = new Map<string, { area: string[]; tiles: string[] }>();
   checkpoint2Ms = 0;
   firstActionMs = -1;
+  /** Section 49.4: the year of the dredge, null if none. */
+  dredgedIn: number | null = null;
   firstRewardMs = -1;
   constructor(readonly persona: Persona, readonly seed: string, readonly level: LevelDef = BOT_LEVEL) {
     this.run = newRun(seed, level, persona === "guided" || GLOW_STYLES.has(persona));
@@ -200,8 +206,10 @@ class Player {
 
   /** Section 48.4: Dredge and clean the creek, the year's action. */
   dredge(): boolean {
+    const year = this.run.year;
     const outcome = this.run.dredge();
     if (!outcome.ok) return false;
+    this.dredgedIn = year;
     this.log.push({ type: "dredge" });
     this.built.dredge = 1;
     this.decisions++;
@@ -308,6 +316,12 @@ class Player {
       stars: outcomes.map((o) => o.stars),
       protection: outcomes.map((o) => Number(o.protection.toFixed(3))),
       houses: outcomes.map((o) => ({ saved: o.housesSaved, total: o.housesTotal })),
+      dredgeYear: this.dredgedIn,
+      creekSideLost: this.run.schedule.map((c) => {
+        const record = this.run.stormRecords.get(c.id);
+        const side = new Set(creekSideHomes(this.state));
+        return record ? record.outcome.damagedHouses.filter((key) => side.has(key)).length : 0;
+      }),
       windDecided: this.run.schedule.map((c) => {
         const record = this.run.stormRecords.get(c.id);
         return record ? record.outcome.damagedHouses.filter((key) => !floodsHouse(record.depth.get(key) ?? 0)).length : 0;
@@ -504,18 +518,22 @@ function glowingTiles(p: Player, challenge: ScheduledChallenge): string[] {
 }
 
 /**
- * Section 48.4: Dredge and clean when the next storm brings a flood and its card says it keeps at least `least` homes
+ * Section 48.4: Dredge and clean when the next storm (Section 49.2: any storm) and its card says it keeps at least `least` homes
  * dry (the same preview the player reads; Maya and the 2040 objective row point at it). Off with BOTS_NO_DREDGE=1.
  */
 export const NO_DREDGE = process.env.BOTS_NO_DREDGE === "1";
+export const DREDGE_FIRST = process.env.BOTS_DREDGE_FIRST === "1";
 function dredgeIfWorth(p: Player, next: ScheduledChallenge, least = 1): boolean {
-  if (NO_DREDGE || !p.run.canDredge() || next.kind === "cyclone") return false;
+  // Section 49.2: the creek floods its side homes in every storm, the cyclone included.
+  if (NO_DREDGE || !p.run.canDredge()) return false;
   return (p.run.dredgeChange(next)?.saved.length ?? 0) >= least && p.dredge();
 }
 
 /** One build a year: `build` makes the year's build, or, when it finds nothing worth building, the player builds away from the storms. */
 function playYears(p: Player, build: () => boolean): void {
   while (!p.run.finished) {
+    // Section 49.4: BOTS_DREDGE_FIRST=1 makes a strategy that never dredges by itself dredge in its first year.
+    if (DREDGE_FIRST && !NO_DREDGE && p.run.canDredge() && p.dredge()) continue;
     if (build()) continue;
     if (!p.buildAway()) break;
   }
@@ -629,6 +647,8 @@ function playGreedy(p: Player): void {
 }
 
 function playFar(p: Player): void {
+  // Section 49.4: with BOTS_DREDGE_FIRST=1 it dredges in its first year, then builds away as before.
+  if (DREDGE_FIRST && !NO_DREDGE && p.run.canDredge()) p.dredge();
   while (!p.run.finished && p.buildAway());
 }
 
@@ -684,7 +704,7 @@ function objectiveFirst(p: Player): boolean {
 function playRandom(p: Player): void {
   const keys = [...p.state.placed.keys()].filter((key) => !p.state.isScenery(key));
   playYears(p, () => {
-    if (p.run.canDredge() && p.rng.next() < 1 / 25 && p.dredge()) return true;
+    if (!NO_DREDGE && p.run.canDredge() && p.rng.next() < 1 / 25 && p.dredge()) return true;
     for (let tries = 0; tries < 400; tries++) {
       const coord = coordOf(keys[Math.floor(p.rng.next() * keys.length)]);
       const ids = DEFENCES.filter((id) => p.state.canBuild(coord, id));
