@@ -45,3 +45,20 @@ export function buildFamilies(state: GameState, creek?: CreekMarks): Map<string,
   }
   return out;
 }
+
+/**
+ * Section 49.1: what the families depend on, as one string: the builds (and whether each is broken), the claimed,
+ * reserved and unbuildable tiles, the excluded elements and the creek. The overlay recomputes the families only when
+ * this changes (it used to check every tile every 400 ms). The tiles themselves never change during a game.
+ */
+export function boardSignature(state: GameState, creek?: CreekMarks): string {
+  const parts: string[] = [
+    String(state.claimed.size),
+    String(state.reserved.size),
+    String(state.unbuildable.size),
+    [...state.excludedElements].join("+"),
+    creek ? (creek.clean ? "clean" : "choked") : "-"
+  ];
+  for (const [key, inst] of state.elements) parts.push(`${key}=${inst.elementId}${inst.broken ? "!" : ""}`);
+  return parts.join("|");
+}

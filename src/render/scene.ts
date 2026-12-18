@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { wheelNotches, zoomedDistance, zoomTowardTarget } from "./zoomMath";
 import { PALETTE } from "./palette";
+import { qaHooksOn } from "@services/features";
 
 export interface KhazanScene {
   scene: THREE.Scene;
@@ -10,6 +11,14 @@ export interface KhazanScene {
   /** Section 48.1: shadows on at Medium and High, off at Low. */
   setShadowQuality: (quality: "low" | "medium" | "high") => void;
   start: (onFrame?: (nowMs: number) => void) => void;
+  /**
+   * Section 49.1: compiles every material in the scene for the lights and shadows now set, a slice at a time, without
+   * holding the page (and with KHR_parallel_shader_compile, off its thread). Frames are not drawn until it resolves:
+   * the canvas keeps its last picture. Resolves at once after `dispose`.
+   */
+  prepare: () => Promise<void>;
+  /** True while `prepare` (or a recompile after a quality change) is still compiling. */
+  isPreparing: () => boolean;
   onResize: () => void;
   /**
    * Re-centres the camera on a world (x, z) point, keeping the same distance
@@ -356,7 +365,14 @@ export function createScene(container: HTMLElement): KhazanScene {
   // (tools/verify_readability.ts) needs the completed frame still present
   // in the default framebuffer when it reads it from outside the render
   // loop — without this the browser is free to clear/swap it away.
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  // Section 49.1: kept only with the QA hooks on (`?qa=1`, a development build). A kept buffer costs a copy of the
+  // whole canvas every frame, which on some GPUs (Intel under Direct3D 11) is a real share of the frame; a held frame
+  // (`prepare`) stays on screen without it, since nothing new is drawn.
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: qaHooksOn() });
+  // Section 49.1: three.js asks the driver for each new program's error log on its first use, which makes the page
+  // wait for that program to finish compiling. On Direct3D 11 (Chrome on Windows) that wait, program after program,
+  // can take the tab away for a long time. The game's shaders are fixed, so the check runs in development only.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.appendChild(renderer.domElement);
@@ -398,6 +414,75 @@ export function createScene(container: HTMLElement): KhazanScene {
         if (Array.isArray(material)) material.forEach((m) => (m.needsUpdate = true));
         else if (material) material.needsUpdate = true;
       });
+      // Section 49.1: compiled a slice at a time, with the board held still meanwhile (Auto stepping to Low used to
+      // recompile every program inside one frame).
+      if (started) void prepare();
+    }
+  }
+
+  /** Section 49.1: how many compiles are running; frames are held while any is. */
+  let preparing = 0;
+  let disposed = false;
+  let started = false;
+  function prepare(): Promise<void> {
+    if (disposed) return Promise.resolve();
+    preparing++;
+    const done = (): void => {
+      preparing = Math.max(0, preparing - 1);
+    };
+    return compileInSlices().then(done, done);
+  }
+
+  /**
+   * Section 49.1: compiles the scene one mesh at a time, handing the page back every `SLICE_MS`, so no task runs long
+   * even where the browser compiles on the page's thread (no KHR_parallel_shader_compile); then waits, without
+   * blocking, until the driver says every program is ready. The lights are gathered once and given to each compile
+   * through a stand in scene (three's `compile` would otherwise walk the whole scene for them on every call).
+   */
+  async function compileInSlices(): Promise<void> {
+    const SLICE_MS = 24;
+    const lights: THREE.Object3D[] = [];
+    const meshes: THREE.Object3D[] = [];
+    scene.traverseVisible((object) => {
+      if ((object as THREE.Light).isLight) lights.push(object);
+    });
+    scene.traverse((object) => {
+      const o = object as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+      if (o.isMesh || o.isPoints || o.isLine || o.isSprite) meshes.push(object);
+    });
+    const rig = new THREE.Scene();
+    rig.fog = scene.fog;
+    rig.environment = scene.environment;
+    rig.traverseVisible = (callback: (object: THREE.Object3D) => void): void => lights.forEach(callback);
+    const materials = new Set<THREE.Material>();
+    let sliceStart = performance.now();
+    for (const mesh of meshes) {
+      if (disposed) return;
+      const material = (mesh as THREE.Mesh).material;
+      if (!material) continue;
+      try {
+        // A mesh compiled as its own "scene", lit by the rig; a child comes again on its own turn (three finds a
+        // program already made in its cache).
+        renderer.compile(mesh, camera, rig);
+      } catch {
+        // A lost context: the next frame compiles what it needs, as before.
+        return;
+      }
+      for (const m of Array.isArray(material) ? material : [material]) materials.add(m);
+      if (performance.now() - sliceStart > SLICE_MS) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        sliceStart = performance.now();
+      }
+    }
+    // Wait for the driver: only where it compiles in parallel does this take any time.
+    if (renderer.extensions.get("KHR_parallel_shader_compile") === null) return;
+    const pending = [...materials];
+    while (pending.length > 0 && !disposed) {
+      for (let i = pending.length - 1; i >= 0; i--) {
+        const program = (renderer.properties.get(pending[i]) as { currentProgram?: { isReady: () => boolean } }).currentProgram;
+        if (!program || program.isReady()) pending.splice(i, 1);
+      }
+      if (pending.length > 0) await new Promise<void>((resolve) => setTimeout(resolve, 10));
     }
   }
 
@@ -653,6 +738,7 @@ export function createScene(container: HTMLElement): KhazanScene {
   const frameStats = { frames: 0, updateMs: 0, renderMs: 0, calls: 0, triangles: 0 };
 
   function start(onFrame?: (nowMs: number) => void): void {
+    started = true;
     let lastFrameMs: number | null = null;
     renderer.setAnimationLoop((nowMs: number) => {
       // Clamped so a backgrounded tab resuming after thirty seconds eases the
@@ -665,6 +751,8 @@ export function createScene(container: HTMLElement): KhazanScene {
       onFrame?.(nowMs);
       followShadow();
       frameStats.updateMs += performance.now() - cpuStart;
+      // Section 49.1: while programs compile, nothing is drawn, so the canvas keeps its last picture.
+      if (preparing > 0) return;
       const renderStart = performance.now();
       renderer.render(scene, camera);
       frameStats.renderMs += performance.now() - renderStart;
@@ -678,6 +766,8 @@ export function createScene(container: HTMLElement): KhazanScene {
     // Order matters: stop the loop before releasing anything it renders,
     // so a frame already in flight cannot touch a disposed resource.
     renderer.setAnimationLoop(null);
+    disposed = true;
+    preparing = 0;
     listenerAbort.abort();
 
     // Three does not free GPU memory when a mesh leaves the graph — the
@@ -696,6 +786,9 @@ export function createScene(container: HTMLElement): KhazanScene {
     // live contexts per page and silently kill the oldest past the cap,
     // so a per-level scene must hand its own back.
     renderer.dispose();
+    // Section 49.1: hand the context back now, not when the canvas is collected, so a game started next never shares
+    // the GPU with the one before it.
+    renderer.forceContextLoss();
     renderer.domElement.remove();
   }
 
@@ -720,6 +813,8 @@ export function createScene(container: HTMLElement): KhazanScene {
     sun,
     setShadowQuality,
     start,
+    prepare,
+    isPreparing: () => preparing > 0,
     onResize,
     focusOn,
     fitTo,

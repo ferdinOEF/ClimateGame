@@ -10,7 +10,7 @@ import { markTutorialPlayed, tutorialPlayedThisVisit } from "@services/visit";
 import { testTag } from "@services/testTag";
 import { pointsConfig } from "@levels/panjimRun";
 import type { GameState } from "@core/gameState";
-import { FrameSampler, autoStep, nextChoice, type Quality, type QualityChoice } from "@core/quality";
+import { FIRST_LOOK_SECONDS, FrameSampler, autoStep, firstLookStep, nextChoice, type Quality, type QualityChoice } from "@core/quality";
 import type { StormRecord } from "@core/stormRecord";
 import { drawStormCard, type StormCardInput } from "@ui/panjim/stormCard";
 import { forecastPlaceCandidates } from "@ui/panjim/forecastPlaces";
@@ -156,6 +156,8 @@ export interface PanjimHost {
   tintTiles: (tints: { key: string; color: string; blend: number }[] | null) => void;
   /** Applies a graphics quality (rain, cloud, wave detail and pixel ratio). */
   setQuality: (quality: Quality) => void;
+  /** Section 49.1: false while the board's shaders compile (its frames are held, so they say nothing of its speed). */
+  boardReady?: () => boolean;
   /** Reduced motion on or off for the storm effects, the sway and Maya. */
   setReducedMotion: (reduced: boolean) => void;
   /** The calm after the finale's storm: the sun back out, birds, the calm bed. Resolves after `ms` or on a click. */
@@ -314,6 +316,11 @@ export class PanjimController {
   private readonly qualityButton: HTMLButtonElement;
   private qualityChoice: QualityChoice = "auto";
   private autoQuality: Quality = "high";
+  /** Section 49.1: Auto's first look at the board's speed, and whether it put the quality on Low by itself. */
+  private readonly firstLook = new FrameSampler(FIRST_LOOK_SECONDS);
+  private firstLookDone = false;
+  private slowStart = false;
+  private readonly qualityNote: HTMLElement;
   private readonly sampler = new FrameSampler();
   private lastFrameMs: number | null = null;
   /** Sound on or off (S), with the master volume beside it. Off until the first click whatever it says: browsers require one. */
@@ -482,6 +489,11 @@ export class PanjimController {
     this.volumeSlider.addEventListener("pointerdown", (event) => event.stopPropagation());
     this.soundToggle.el.after(this.volumeSlider);
     this.motionToggle.el.after(this.qualityButton);
+    this.qualityNote = document.createElement("p");
+    this.qualityNote.className = "quality-note";
+    this.qualityNote.textContent = "Auto chose Low: the board ran slowly at first on this computer.";
+    this.qualityNote.hidden = true;
+    this.qualityButton.after(this.qualityNote);
     host.setReducedMotion(this.motionToggle.value);
     this.applyQuality();
     document.addEventListener(
@@ -1816,6 +1828,9 @@ export class PanjimController {
   private applyQuality(): void {
     this.qualityButton.innerHTML = `<span class="toggle-label"></span>`;
     (this.qualityButton.querySelector(".toggle-label") as HTMLElement).textContent = `Quality: ${this.qualityLabel()}`;
+    // Section 49.1: ☰ says when Auto went to Low by itself because the first frames were slow.
+    const note = this.slowStart && this.qualityChoice === "auto" && this.autoQuality === "low";
+    this.qualityNote.hidden = !note;
     this.host.setQuality(this.quality);
     this.recheckRiskIntroMode();
   }
@@ -1869,8 +1884,24 @@ export class PanjimController {
       this.updateDanger();
     }
     // Auto quality: average the frame rate a few seconds at a time and step down if it is low.
-    const fps = this.sampler.frame(now, this.lastFrameMs);
-    this.lastFrameMs = now;
+    // Section 49.1: frames held while the board compiles say nothing of its speed.
+    const ready = !this.host.boardReady || this.host.boardReady();
+    if (!ready) this.lastFrameMs = null;
+    // Section 49.1: Auto's first look, once, over the first two seconds on the board.
+    if (ready && !this.firstLookDone) {
+      const first = this.firstLook.frame(now, this.lastFrameMs);
+      if (first !== null) {
+        this.firstLookDone = true;
+        if (this.qualityChoice === "auto" && firstLookStep(this.autoQuality, first) !== this.autoQuality) {
+          this.autoQuality = "low";
+          this.slowStart = true;
+          this.applyQuality();
+          this.host.telemetry.emit("quality_auto", { quality: "low", fps: Math.round(first), firstLook: true });
+        }
+      }
+    }
+    const fps = ready ? this.sampler.frame(now, this.lastFrameMs) : null;
+    this.lastFrameMs = ready ? now : null;
     if (fps !== null) {
       this.lastFps = fps;
       if (this.qualityChoice === "auto") {
@@ -2923,6 +2954,7 @@ export class PanjimController {
     this.soundToggle.dispose();
     this.motionToggle.dispose();
     this.qualityButton.remove();
+    this.qualityNote.remove();
     this.volumeSlider.remove();
     this.riskToggle.dispose();
     this.returnButton?.remove();

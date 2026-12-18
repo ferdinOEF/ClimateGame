@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { NameCard } from "@ui/panjim/nameCard";
+import { GettingReady } from "@ui/panjim/gettingReady";
 import { fetchTop } from "@services/board";
 import { testTag } from "@services/testTag";
 import { getPlayerName, setPlayerName } from "@services/playerName";
@@ -15,7 +16,7 @@ import { CreekVisual } from "@render/creekVisual";
 import { CreekChip } from "@ui/panjim/creekChip";
 import { playDredgeMoment } from "./dredgeMoment";
 import { BuildableOverlay } from "@render/buildableOverlay";
-import { buildFamilies, type CreekMarks } from "@core/buildableTiles";
+import { boardSignature, buildFamilies, type CreekMarks } from "@core/buildableTiles";
 import { WaveFrontManager } from "@render/waveFrontManager";
 import { StormManager } from "@render/stormManager";
 import { StormWater } from "@render/storm/stormWater";
@@ -161,6 +162,8 @@ function prefersReducedMotionNow(): boolean {
 }
 
 export function startGameSession(options: GameSessionOptions): GameSessionHandle {
+  /** Section 49.1: when the session started, for the board_ready telemetry. */
+  const sessionStartMs = performance.now();
   // Section 34b.10: the test hooks and the telemetry's console lines, for the QA tools only.
   const qaHooks = qaHooksOn();
   const { container, level } = options;
@@ -186,7 +189,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     zoomLimits,
     zoomTargetDistance,
     dispose: disposeScene,
-    setShadowQuality
+    setShadowQuality,
+    prepare: prepareScene,
+    isPreparing
   } = createScene(container);
 
   // Severity rolls come from here, never Math.random() — seeded on the
@@ -448,7 +453,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   /** Section 48.2: the tiles where a build fits, in the colour of what fits (Panjim). */
   const buildableOverlay = goldenHour ? new BuildableOverlay((q, r) => terrain.heightAt({ q, r })) : null;
   if (buildableOverlay) scene.add(buildableOverlay.group);
-  let buildableAt = -Infinity;
+  /** Section 49.1: the board the overlay last drew (core/buildableTiles.ts `boardSignature`). */
+  let buildableSignature = "";
   /** The creek's marks for the overlay (Section 48.4 sets them). */
   let creekMarks: CreekMarks | undefined;
   /** Section 30.9: the objective's tiles still to build pulse until built. */
@@ -1220,6 +1226,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             }
           },
           calmEnding: (ms) => calmEnding(ms),
+          boardReady: () => !isPreparing(),
           setQuality: (quality) => {
             if (goldenHour) setShadowQuality(quality);
             stormWater.setQuality(quality);
@@ -3208,6 +3215,17 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
   }
 
+  // Section 49.1: every program compiled off the page's thread before the board's first frame, with the shadow casters
+  // marked (a mesh's shadow flags are part of its program) and the quality already applied by the controller. The
+  // loop runs meanwhile, holding the canvas, so the name card and How to play stay live; the state shows only if the
+  // player reaches the board first.
+  if (goldenHour) markShadowCasters();
+  const gettingReady = new GettingReady(container, panjim && !panjim.tutorial ? "Getting Panjim ready" : "Getting the board ready");
+  void prepareScene().then(() => {
+    gettingReady.done();
+    telemetry.emit("board_ready", { ms: Math.round(performance.now() - sessionStartMs) });
+  });
+
   start((nowMs) => {
     // Before the element tick, so the sway this frame uses this frame's wind
     // rather than the previous one's.
@@ -3269,9 +3287,14 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     if (buildableOverlay) {
       const show = !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])");
       buildableOverlay.setVisible(show);
-      if (show && nowMs - buildableAt > 400) {
-        buildableAt = nowMs;
-        buildableOverlay.update(buildFamilies(state, creekMarks));
+      // Section 49.1: the families are worked out again only when the board changed (a build, a removal, the dredge, a
+      // storm breaking a defense), not on a timer.
+      if (show) {
+        const signature = boardSignature(state, creekMarks);
+        if (signature !== buildableSignature) {
+          buildableSignature = signature;
+          buildableOverlay.update(buildFamilies(state, creekMarks));
+        }
       }
     }
     if (goldenHour && nowMs - shadowCastersAt > 500) {
@@ -3423,6 +3446,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     __telemetry: telemetry.events,
     // Frame cost counters for tools/phaseShots.ts (see scene.ts `frameStats`).
     __frameStatsForTest: frameStats,
+    // Section 49.1: how many shader programs are alive (tools/section49/freezeTrace.ts).
+    __programsForTest: () => renderer.info.programs?.length ?? -1,
     __coneForTest: coneOverlay,
     __areaOutlineForTest: areaOutline,
     // Panjim 2050 only: the live controller and its screenshot scenarios.
