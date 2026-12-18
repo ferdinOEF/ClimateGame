@@ -48,23 +48,17 @@ for (const s of steps) {
     await page.screenshot({ path: path.join(out, `${s.name}.png`) });
     console.log("shot", s.name);
   } else if (s.do === "frames") {
-    const result = await page.evaluate(async (ms) => {
-      const times: number[] = [];
-      let last = performance.now();
-      const end = last + ms;
-      await new Promise<void>((resolve) => {
-        const tick = (now: number): void => {
-          times.push(now - last);
-          last = now;
-          if (now < end) requestAnimationFrame(tick);
-          else resolve();
-        };
-        requestAnimationFrame(tick);
-      });
-      times.sort((a, b) => a - b);
-      const mean = times.reduce((a, b) => a + b, 0) / times.length;
-      return { frames: times.length, meanMs: +mean.toFixed(1), p50: +times[Math.floor(times.length / 2)].toFixed(1), p95: +times[Math.floor(times.length * 0.95)].toFixed(1) };
-    }, s.ms ?? 5000);
+    // Sent as text: tsx's __name helper does not exist in the page.
+    const result = await page.evaluate(`new Promise((resolve) => {
+      const times = []; let last = performance.now(); const end = last + ${s.ms ?? 5000};
+      function tick(now) { times.push(now - last); last = now; if (now < end) requestAnimationFrame(tick); else done(); }
+      function done() {
+        times.sort((a, b) => a - b);
+        const mean = times.reduce((a, b) => a + b, 0) / times.length;
+        resolve({ frames: times.length, meanMs: +mean.toFixed(1), p50: +times[Math.floor(times.length / 2)].toFixed(1), p95: +times[Math.floor(times.length * 0.95)].toFixed(1) });
+      }
+      requestAnimationFrame(tick);
+    })`);
     console.log("frames", s.name, JSON.stringify(result));
   }
 }
