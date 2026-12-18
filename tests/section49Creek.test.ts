@@ -6,7 +6,7 @@ import { shelterOf, type ScheduledChallenge } from "../src/core/climate";
 import { replayBuilds } from "../src/core/resiliencePoints";
 import { creekHtml, tryNextTime } from "../src/ui/panjim/resultCards";
 import type { ActionRun } from "../src/core/actionRun";
-import { awayBuild, awayOrder } from "../tools/panjimBots/bots";
+import { awayOrder, awayYear } from "../tools/panjimBots/bots";
 import type { AxialCoord } from "../src/core/hex";
 
 /**
@@ -36,8 +36,8 @@ function play(dredgeYear?: number, until?: ScheduledChallenge): ActionRun {
       expect(run.dredge().ok).toBe(true);
       continue;
     }
-    const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-    expect(run.build(at, awayBuild(run.state, at)!).ok).toBe(true);
+    // Section 51.2: the away build, or taking the last one down once they are all built (awayYear).
+    expect(awayYear(run, away)).toBe(true);
   }
   return run;
 }
@@ -140,8 +140,7 @@ describe("Section 49.2: preview equals result, and the server agrees", () => {
       const run = newPanjimRun({ objectives: false, points: true });
       const away = awayTiles(run);
       while (run.yearsUntil(challenge) > 1) {
-        const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-        run.build(at, awayBuild(run.state, at)!);
+        awayYear(run, away);
       }
       expect(run.nextCreekStorm()?.id).toBe(challenge.id);
       const before = new Set(run.homesAtRiskKeys(challenge));

@@ -1,0 +1,85 @@
+
+> riptide-rising@1.0.0 bestplan
+> tsx tools/bestPlan/index.ts beam=20 keep=16 jobs=4 out=docs/qa/section51/bestplan seed=tools/bestPlan/seed51.json
+
+Best plan for Play Panjim: beam 20, 16 children kept a plan by each goal, 4 child processes. Storms after builds 5, 15, 25.
+opening board: 0/9 stars, 73 homes lost [0★ 0/7, 0★ 0/46, 0★ 0/20]
+year 1/25 (2026), 3 s: goal 1 best 1/9 stars, 65 homes lost [0★ 0/7, 0★ 4/46, 1★ 8/24]; goal 2 best 1/9 stars, 65 homes lost [0★ 0/7, 0★ 4/46, 1★ 8/24]
+year 2/25 (2027), 17 s: goal 1 best 4/9 stars, 58 homes lost [2★ 4/7, 1★ 15/50, 1★ 11/31]; goal 2 best 3/9 stars, 57 homes lost [2★ 4/7, 0★ 12/50, 1★ 16/32]
+year 3/25 (2028), 34 s: goal 1 best 5/9 stars, 50 homes lost [2★ 4/7, 1★ 17/50, 2★ 20/34]; goal 2 best 5/9 stars, 50 homes lost [2★ 4/7, 1★ 17/50, 2★ 20/34]
+year 4/25 (2029), 51 s: goal 1 best 6/9 stars, 47 homes lost [3★ 7/7, 1★ 19/50, 2★ 22/38]; goal 2 best 5/9 stars, 43 homes lost [2★ 4/7, 1★ 25/50, 2★ 23/38]
+year 5/25 (2030) (storm 1 resolves), 71 s: goal 1 best 6/9 stars, 38 homes lost [2★ 4/7, 2★ 29/50, 2★ 26/40]; goal 2 best 6/9 stars, 38 homes lost [2★ 4/7, 2★ 29/50, 2★ 26/40]
+year 6/25 (2031), 85 s: goal 1 best 7/9 stars, 35 homes lost [3★ 7/7, 2★ 29/50, 2★ 29/43]; goal 2 best 7/9 stars, 35 homes lost [3★ 7/7, 2★ 29/50, 2★ 29/43]
+year 7/25 (2032), 98 s: goal 1 best 7/9 stars, 32 homes lost [3★ 7/7, 2★ 31/50, 2★ 32/45]; goal 2 best 7/9 stars, 32 homes lost [3★ 7/7, 2★ 31/50, 2★ 32/45]
+year 8/25 (2033), 112 s: goal 1 best 7/9 stars, 29 homes lost [3★ 7/7, 2★ 37/50, 2★ 34/50]; goal 2 best 7/9 stars, 29 homes lost [3★ 7/7, 2★ 37/50, 2★ 34/50]
+year 9/25 (2034), 126 s: goal 1 best 8/9 stars, 29 homes lost [3★ 7/7, 3★ 43/50, 2★ 33/55]; goal 2 best 7/9 stars, 26 homes lost [2★ 4/7, 3★ 44/50, 2★ 36/53]
+year 10/25 (2035), 139 s: goal 1 best 8/9 stars, 23 homes lost [3★ 7/7, 3★ 45/50, 2★ 39/57]; goal 2 best 8/9 stars, 23 homes lost [3★ 7/7, 3★ 45/50, 2★ 39/57]
+year 11/25 (2036), 152 s: goal 1 best 8/9 stars, 20 homes lost [3★ 7/7, 3★ 46/50, 2★ 42/58]; goal 2 best 8/9 stars, 20 homes lost [3★ 7/7, 3★ 46/50, 2★ 42/58]
+year 12/25 (2037), 165 s: goal 1 best 8/9 stars, 18 homes lost [3★ 7/7, 3★ 47/50, 2★ 44/59]; goal 2 best 8/9 stars, 18 homes lost [3★ 7/7, 3★ 47/50, 2★ 44/59]
+year 13/25 (2038), 177 s: goal 1 best 8/9 stars, 16 homes lost [3★ 7/7, 3★ 48/50, 2★ 46/60]; goal 2 best 8/9 stars, 16 homes lost [3★ 7/7, 3★ 48/50, 2★ 46/60]
+year 14/25 (2039), 190 s: goal 1 best 8/9 stars, 14 homes lost [3★ 7/7, 3★ 50/50, 2★ 48/62]; goal 2 best 8/9 stars, 14 homes lost [3★ 7/7, 3★ 50/50, 2★ 48/62]
+year 15/25 (2040) (storm 2 resolves), 202 s: goal 1 best 8/9 stars, 13 homes lost [3★ 7/7, 3★ 50/50, 2★ 49/62]; goal 2 best 8/9 stars, 13 homes lost [3★ 7/7, 3★ 50/50, 2★ 49/62]
+year 16/25 (2041), 212 s: goal 1 best 8/9 stars, 8 homes lost [3★ 7/7, 3★ 50/50, 2★ 54/62]; goal 2 best 8/9 stars, 8 homes lost [3★ 7/7, 3★ 50/50, 2★ 54/62]
+year 17/25 (2042), 220 s: goal 1 best 8/9 stars, 4 homes lost [3★ 7/7, 3★ 50/50, 2★ 58/62]; goal 2 best 8/9 stars, 4 homes lost [3★ 7/7, 3★ 50/50, 2★ 58/62]
+year 18/25 (2043), 229 s: goal 1 best 9/9 stars, 8 homes lost [3★ 7/7, 3★ 50/50, 3★ 54/62]; goal 2 best 8/9 stars, 1 homes lost [3★ 7/7, 3★ 50/50, 2★ 61/62]
+year 19/25 (2044), 238 s: goal 1 best 9/9 stars, 7 homes lost [3★ 7/7, 3★ 50/50, 3★ 55/62]; goal 2 best 8/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 2★ 62/62]
+year 20/25 (2045), 248 s: goal 1 best 9/9 stars, 1 homes lost [3★ 7/7, 3★ 50/50, 3★ 61/62]; goal 2 best 8/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 2★ 62/62]
+year 21/25 (2046), 255 s: goal 1 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]; goal 2 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]
+year 22/25 (2047), 263 s: goal 1 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]; goal 2 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]
+year 23/25 (2048), 272 s: goal 1 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]; goal 2 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]
+year 24/25 (2049), 282 s: goal 1 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]; goal 2 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]
+year 25/25 (2050) (storm 3 resolves), 292 s: goal 1 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]; goal 2 best 9/9 stars, 0 homes lost [3★ 7/7, 3★ 50/50, 3★ 62/62]
+
+search took 292 s (4.9 min)
+# The best plan found for Play Panjim
+
+Found by `npm run bestplan` (tools/bestPlan): a beam search over the game's own run code and hazard model, 20 plans kept a year, every build and repair the game allows weighed by running the game's own resolver for every storm to come; 292 s with 4 child processes. In this game the storms are fixed, so the run is deterministic. A beam search is not proof of the optimum: the plan below is the best it found.
+
+## Goal 1: 9 of 9 stars — reached
+
+| # | Year | Defence | Tile (q,r) | Place | Changes stars, homes or end biodiversity |
+|---|---|---|---|---|---|
+| 1 | 2026 | Dredge and clean St Inez creek | 7,9 | near Campal | yes |
+| 2 | 2027 | Pandanus | -3,17 | near Miramar | yes |
+| 3 | 2028 | Pandanus | -5,20 | near Miramar | yes |
+| 4 | 2029 | Mangrove | 16,17 | near Merces | yes |
+| 5 | 2030 | Khazan | 8,18 | near Altinho | yes |
+| 6 | 2031 | Mangrove | 10,20 | near St Cruz | yes |
+| 7 | 2032 | Khazan | 12,16 | near Patto | yes |
+| 8 | 2033 | Mangrove | 20,12 | near Merces | yes |
+| 9 | 2034 | Mangrove | 24,6 | near Atal Setu | yes |
+| 10 | 2035 | Mangrove | 21,9 | near Merces | yes |
+| 11 | 2036 | Mangrove | 7,24 | near St Cruz | yes |
+| 12 | 2037 | Mangrove | 11,13 | near Patto | yes |
+| 13 | 2038 | Khazan | 22,8 | near Merces | yes |
+| 14 | 2039 | Mangrove | 14,14 | near Patto | yes |
+| 15 | 2040 | Khazan | 14,11 | near Patto | yes |
+| 16 | 2041 | Seawall | 2,12 | near Campal | yes |
+| 17 | 2042 | Pandanus | 1,13 | near Miramar | yes |
+| 18 | 2043 | Breakwater | 3,11 | near Campal | yes |
+| 19 | 2044 | Pandanus | 2,13 | near Santa Inez | yes |
+| 20 | 2045 | Mangrove | 20,9 | near Patto | yes |
+| 21 | 2046 | Khazan | 19,12 | near Merces | yes |
+| 22 | 2047 | Mangrove | 14,7 | near São Tomé | yes |
+| 23 | 2048 | Small Dam | 23,0 | near Atal Setu | yes |
+| 24 | 2049 | Small Dam | 22,1 | near Atal Setu | yes |
+| 25 | 2050 | Mangrove | 25,6 | near Atal Setu | yes |
+
+| Storm | Year | Stars | Homes saved (of homes standing in its path) | Homes lost | Biodiversity since the start |
+|---|---|---|---|---|---|
+| Cyclone | 2030 | 3 | 7 of 7 | 0 | +11 |
+| Monsoon flood | 2040 | 3 | 50 of 50 | 0 | +38 |
+| Cyclone and flood | 2050 | 3 | 62 of 62 | 0 | +46 |
+| **Whole run** | | **9 of 9** | | **0** | |
+
+## Goal 2: the most homes saved — every home saved
+
+The same plan as goal 1.
+
+| Storm | Year | Stars | Homes saved (of homes standing in its path) | Homes lost | Biodiversity since the start |
+|---|---|---|---|---|---|
+| Cyclone | 2030 | 3 | 7 of 7 | 0 | +11 |
+| Monsoon flood | 2040 | 3 | 50 of 50 | 0 | +38 |
+| Cyclone and flood | 2050 | 3 | 62 of 62 | 0 | +46 |
+| **Whole run** | | **9 of 9** | | **0** | |
+

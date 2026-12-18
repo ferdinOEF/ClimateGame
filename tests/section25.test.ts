@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { awayOrder, BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
+import { awayOrder, awayYear, BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
 import { areaProtection, computeWater, defenceMetres, HAZARD_MODEL, ownMetres, windField, waterBoard } from "../src/core/hazardModel";
 import { computeCombos } from "../src/core/combos";
 import { ELEMENT_BY_ID } from "../src/core/elements";
@@ -166,12 +166,8 @@ function spend(r: ReturnType<typeof newRun>): void {
   // Section 50.2: the south shore that held those tiles takes no build; then the bots' away order (a build there takes
   // no home into or out of any storm's risk), never the tiles the tests above use.
   awayTiles ??= awayOrder(run);
-  for (const coord of awayTiles) {
-    const key = axialKey(coord);
-    if (key === testedBeach || key === testedRiver) continue;
-    const options = r.state.buildableAt(coord);
-    if (options.length > 0 && r.build(coord, options[0].id).ok) return;
-  }
+  // Section 51.2: the away build, or taking the last one down once they are all built (awayYear).
+  if (awayYear(r, awayTiles.filter((coord) => axialKey(coord) !== testedBeach && axialKey(coord) !== testedRiver))) return;
   throw new Error("nowhere to build");
 }
 let awayTiles: ReturnType<typeof awayOrder> | undefined;

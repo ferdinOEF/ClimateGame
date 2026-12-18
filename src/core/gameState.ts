@@ -20,6 +20,11 @@ export interface PlacedTile {
    */
   dry?: boolean;
   /**
+   * Section 51.2 (owner decision of 18 December 2026): on the north bank of the Mandovi (`core/northBank.ts`). Always
+   * scenery too; drawn greyed out, never hovered or clicked, and no sea tile is a first sea tile by touching it.
+   */
+  northBank?: boolean;
+  /**
    * Where the level's monsoon flood comes from (Section 16.5): river tiles the
    * level names in `climate.floodSource` (levels.json). On a map without
    * them the hazard model falls back to its automatic rule.
@@ -328,8 +333,9 @@ export class GameState {
   isFirstSea(coord: AxialCoord): boolean {
     if (this.placed.get(axialKey(coord))?.terrainId !== "coast") return false;
     for (let dir = 0; dir < 6; dir++) {
-      const terrain = this.placed.get(axialKey(neighbor(coord, dir)))?.terrainId;
-      if (terrain === "beach" || terrain === "land") return true;
+      const tile = this.placed.get(axialKey(neighbor(coord, dir)));
+      // Section 51.2: the north bank of the Mandovi is out of play; its shore is no first sea.
+      if ((tile?.terrainId === "beach" || tile?.terrainId === "land") && !tile.northBank) return true;
     }
     return false;
   }

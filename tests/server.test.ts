@@ -276,6 +276,8 @@ describe("Section 37.3: one row per name, dense ranks", () => {
       for (const b of list) {
         const [q, rr] = b.tile.split(",").map(Number);
         if (b.element === "dredge") r.dredge();
+        // Section 51.2: the far player takes its own breakwater down once it runs out of harmless places.
+        else if (b.element === "demolish") r.demolish({ q, r: rr });
         else r.build({ q, r: rr }, b.element);
       }
       return runPoints(r).total;

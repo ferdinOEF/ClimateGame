@@ -4,6 +4,7 @@ import panajiMap from "@data/maps/panaji.json";
 import levelData from "@data/levels.json";
 import { axialDistance, type AxialCoord } from "@core/hex";
 import type { PlacedTile } from "@core/gameState";
+import { northBankKeys } from "@core/northBank";
 import type { LevelDef } from "./levels";
 import type { ZoneDef } from "@core/zones";
 
@@ -198,6 +199,8 @@ function fromFile(file: unknown): GameMap {
   const data = file as MapFileShape;
   const scenery = new Set((data.unplayable ?? []).map(([q, r]) => `${q},${r}`));
   const dry = new Set((data.dry ?? []).map(([q, r]) => `${q},${r}`));
+  // Section 51.2 (owner decision of 18 December 2026): the north bank of the Mandovi is out of play (core/northBank.ts).
+  const northBank = data.id === "panaji" ? northBankKeys(data.tiles.map((tile) => ({ coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId }))) : new Set<string>();
   return {
     id: data.id,
     name: data.name,
@@ -227,6 +230,10 @@ function fromFile(file: unknown): GameMap {
         ? { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId }
         : { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId, elevationM: tile.elevationM };
       if (scenery.has(`${tile.q},${tile.r}`)) placed.scenery = true;
+      if (northBank.has(`${tile.q},${tile.r}`)) {
+        placed.scenery = true;
+        placed.northBank = true;
+      }
       // Section 30.1: dry for the storms, and always scenery.
       if (dry.has(`${tile.q},${tile.r}`)) {
         placed.scenery = true;

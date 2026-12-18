@@ -4,7 +4,7 @@ import { ageBroken, computeWater, crackedNote, defenceMetres, isCracked, waterBo
 import { ELEMENT_BY_ID } from "../src/core/elements";
 import { axialKey, neighbors } from "../src/core/hex";
 import { resolveChallenge } from "../src/core/zones";
-import type { ActionRun } from "../src/core/actionRun";
+import type { ActionRun, RunEvent } from "../src/core/actionRun";
 
 /**
  * Section 26.1 (owner decisions, game rules): engineered defences age. A breakwater breaks at 10 years, storm or
@@ -55,9 +55,27 @@ function spareTile(run: ActionRun): { q: number; r: number } | null {
   }
   return null;
 }
-function spend(run: ActionRun): void {
+/** The spare builds made so far, per run, so one can be taken down again. */
+const spares = new WeakMap<ActionRun, string[]>();
+function spend(run: ActionRun): RunEvent[] {
   const coord = spareTile(run);
-  if (coord && run.build(coord, run.state.buildableAt(coord)[0].id).ok) return;
+  const made = spares.get(run) ?? [];
+  spares.set(run, made);
+  if (coord) {
+    const outcome = run.build(coord, run.state.buildableAt(coord)[0].id);
+    if (outcome.ok) {
+      made.push(axialKey(coord));
+      return outcome.events;
+    }
+  }
+  // Section 51.2: with the north bank's shore out of play the board has fewer places where a build changes nothing than
+  // years, so the year's action takes the last spare build down again (the board goes back to one already harmless).
+  const last = [...made].reverse().find((key) => run.state.elements.has(key));
+  if (last) {
+    const [q, r] = last.split(",").map(Number);
+    const down = run.demolish({ q, r });
+    if (down.ok) return down.events;
+  }
   throw new Error("nowhere to build");
 }
 /** Plays spare builds until `year` is the year about to be built in. */
@@ -199,10 +217,7 @@ describe("engineered defences age (Section 26.1)", () => {
     // Section 34b.9: the open sea now offers the breakwater first (no seawall there), so the years passed on
     // free tiles build breakwaters that do age by 2050; only this one, built in 2041, must not.
     const aged: string[] = [];
-    while (!run.finished) {
-      const tile = firstFree(run);
-      for (const e of run.build(tile, run.state.buildableAt(tile)[0].id).events) if (e.type === "aged") aged.push(e.key);
-    }
+    while (!run.finished) for (const e of spend(run)) if (e.type === "aged") aged.push(e.key);
     expect(aged).not.toContain(axialKey(coord));
     expect(run.state.elements.get(axialKey(coord))!.broken ?? false).toBe(false);
   });

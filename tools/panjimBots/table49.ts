@@ -6,7 +6,12 @@
  *
  *   npx tsx tools/panjimBots/table49.ts
  *   RERUN=far:first npx tsx tools/panjimBots/table49.ts   (only that row again)
+ *   BOTS_OUT=docs/qa/section51 BOTS_NAME=bots51 BOTS_PLAN=docs/qa/section51/bestplan npx tsx tools/panjimBots/table49.ts
+ *   (Section 51: where the table goes and which best plan it lists)
  */
+const OUT_DIR = process.env.BOTS_OUT ?? "docs/qa/section49";
+const OUT_NAME = process.env.BOTS_NAME ?? "bots49";
+const PLAN_DIR = process.env.BOTS_PLAN ?? "docs/qa/section49/bestplan";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -59,7 +64,7 @@ for (const [id, name, mode] of STYLES) {
 }
 // RERUN=far:first,far:never keeps the other rows from the last bots49.json and runs only these.
 const rerun = process.env.RERUN?.split(",");
-const last = rerun && fs.existsSync("docs/qa/section49/bots49.json") ? JSON.parse(fs.readFileSync("docs/qa/section49/bots49.json", "utf8")) : {};
+const last = rerun && fs.existsSync(`${OUT_DIR}/${OUT_NAME}.json`) ? JSON.parse(fs.readFileSync(`${OUT_DIR}/${OUT_NAME}.json`, "utf8")) : {};
 const out: Record<string, Row[]> = {};
 for (const [key] of runs) {
   if (rerun && !rerun.includes(key) && last[key]) { out[key] = last[key]; continue; }
@@ -87,15 +92,15 @@ for (const [key, name] of runs) {
   const cell = (i: number): string => `${median(rows.map((r) => r.lost[i]))} (${Math.max(...rows.map((r) => r.lost[i]))}); creek ${median(rows.map((r) => r.side[i]))} [${Math.max(...rows.map((r) => r.side[i]))}]`;
   lines.push(`| ${name} | ${dredgeCell(rows)} | ${cell(0)} | ${cell(1)} | ${cell(2)} | ${median(rows.map((r) => r.stars.reduce((a, b) => a + b, 0)))} |`);
 }
-const planFile = path.resolve("docs/qa/section49/bestplan/best_plan.json");
+const planFile = path.resolve(`${PLAN_DIR}/best_plan.json`);
 if (fs.existsSync(planFile)) {
   const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
   const at = plan.goal1.actions.findIndex((a: { action: string }) => a.action === "dredge");
-  lines.push(`| Best plan (docs/qa/section49/bestplan) | ${at >= 0 ? plan.goal1.actions[at].year : "never"} | ${plan.goal1.storms.map((s: { lost: number }) => s.lost).join(" | ")} | ${plan.goal1.stars} |`);
+  lines.push(`| Best plan (${PLAN_DIR}) | ${at >= 0 ? plan.goal1.actions[at].year : "never"} | ${plan.goal1.storms.map((s: { lost: number }) => s.lost).join(" | ")} | ${plan.goal1.stars} |`);
 }
 lines.push("", "Never dredging, the creek takes 4 creek side homes in the 2030 cyclone and the other 4 in the 2040 flood, so all 8 are",
   "lost by 2050; the 2050 storm shows 0 because a ruined home stays ruined (there is none left for it to take).");
-fs.mkdirSync("docs/qa/section49", { recursive: true });
-fs.writeFileSync("docs/qa/section49/bots49.md", `${lines.join("\n")}\n`);
-fs.writeFileSync("docs/qa/section49/bots49.json", JSON.stringify(out));
+fs.mkdirSync(OUT_DIR, { recursive: true });
+fs.writeFileSync(`${OUT_DIR}/${OUT_NAME}.md`, `${lines.join("\n")}\n`);
+fs.writeFileSync(`${OUT_DIR}/${OUT_NAME}.json`, JSON.stringify(out));
 console.log(lines.join("\n"));

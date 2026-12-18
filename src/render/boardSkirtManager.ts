@@ -5,7 +5,7 @@ import { reliefLift } from "@core/relief";
 import { TERRAIN_BY_ID } from "@core/terrain";
 import { createHexPrismGeometry } from "./hexGeometry";
 import { PALETTE, paletteColor } from "./palette";
-import { HEX_SIZE } from "./terrainMeshManager";
+import { HEX_SIZE, UNCLAIMED_SINK, dim } from "./terrainMeshManager";
 import { patchForOverlay, type OverlayUniforms } from "./mapOverlayShader";
 
 /**
@@ -91,6 +91,8 @@ interface SkirtTile {
   lift: number;
   /** The grey of the scenery board tile it continues (render/sceneryGrey.ts); 0 off scenery. */
   grey: number;
+  /** Section 51.2: it continues the north bank of the Mandovi, out of play (drawn dimmed and sunk, as the bank is). */
+  out?: boolean;
 }
 
 /**
@@ -100,7 +102,7 @@ interface SkirtTile {
  * ever a board hex.
  */
 export function skirtTiles(
-  board: readonly { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[],
+  board: readonly { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean; northBank?: boolean }[],
   rings = RINGS,
   /** The map's `skirtOpenSeaWestFromRow`: west of the board from this row south is open sea. */
   openSeaWestFromRow?: number,
@@ -111,11 +113,11 @@ export function skirtTiles(
   const seen = new Set(terrainByKey.keys());
   // The skirt beyond a scenery bank stays as quiet as the bank (full grey, not the edge's fade).
   const scenery = new Set(board.filter((tile) => tile.scenery).map((tile) => axialKey(tile.coord)));
-  let frontier: { coord: AxialCoord; terrainId: string; lift: number; grey: number }[] = board.map((tile) => ({ coord: tile.coord, terrainId: tile.terrainId, lift: tile.terrainId === "land" ? lift(tile.elevationM) : 0, grey: scenery.has(axialKey(tile.coord)) ? 1 : 0 }));
+  let frontier: { coord: AxialCoord; terrainId: string; lift: number; grey: number; out?: boolean }[] = board.map((tile) => ({ coord: tile.coord, terrainId: tile.terrainId, lift: tile.terrainId === "land" ? lift(tile.elevationM) : 0, grey: scenery.has(axialKey(tile.coord)) ? 1 : 0, ...(tile.northBank ? { out: true } : {}) }));
   const out: SkirtTile[] = [];
 
   for (let ring = 1; ring <= rings; ring++) {
-    const next: { coord: AxialCoord; terrainId: string; lift: number; grey: number }[] = [];
+    const next: { coord: AxialCoord; terrainId: string; lift: number; grey: number; out?: boolean }[] = [];
     for (const from of frontier) {
       for (const coord of neighbors(from.coord)) {
         const key = axialKey(coord);
@@ -128,7 +130,7 @@ export function skirtTiles(
         const westSea = openSeaWestFromRow !== undefined && !WATER.has(from.terrainId) && coord.q + coord.r / 2 < 0 && coord.r >= openSeaWestFromRow;
         const tile = westSea && ring >= 2
           ? { coord, terrainId: "coast", lift: 0, grey: 0 }
-          : { coord, terrainId: from.terrainId, lift: westSea ? 0 : from.lift, grey: from.grey };
+          : { coord, terrainId: from.terrainId, lift: westSea ? 0 : from.lift, grey: from.grey, ...(from.out ? { out: true } : {}) };
         next.push(tile);
         out.push({ ...tile, ring });
       }
@@ -200,8 +202,10 @@ export class BoardSkirtManager {
         if (this.goldenHour) {
           // One ground: the board's own land colour, no jitter. Section 49.6: and flat, at the board's own height (the
           // hills round the board rose in hex steps, which read as steps across flat land).
-          const terraced = baseHeight + tile.lift;
-          const ground = (options.colors?.get(tile.terrainId) ?? paletteColor(TERRAIN_BY_ID.get(tile.terrainId)?.colorKey ?? "landGreen")).clone();
+          // Section 51.2: beyond the north bank, as dim and as low as the bank.
+          const terraced = baseHeight + tile.lift - (tile.out ? UNCLAIMED_SINK : 0);
+          const own = (options.colors?.get(tile.terrainId) ?? paletteColor(TERRAIN_BY_ID.get(tile.terrainId)?.colorKey ?? "landGreen")).clone();
+          const ground = tile.out ? dim(own) : own;
           land.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, terraced, 1)), color: ground, fade: 0, grey: 0 });
           continue;
         }

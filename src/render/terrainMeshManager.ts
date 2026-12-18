@@ -11,7 +11,7 @@ import { MAX_TERRAIN_INSTANCES_PER_TYPE } from "./instanceLimits";
 import { OVERLAY_PLACEHOLDER, patchForOverlay, type OverlayUniforms } from "./mapOverlayShader";
 
 export const HEX_SIZE = 1.0;
-const UNCLAIMED_SINK = 0.15; // unclaimed tiles sit slightly lower, like they're still in the fog
+export const UNCLAIMED_SINK = 0.15; // unclaimed tiles sit slightly lower, like they're still in the fog
 // Three playtest passes on this function now. First, the original
 // per-terrain HSL desaturate (scale saturation down, nudge lightness toward
 // mid-gray) read fine tile-by-tile but not at a glance: two terrain types
@@ -68,7 +68,8 @@ interface TerrainInstance {
   swellPhase?: number;
 }
 
-function dim(color: THREE.Color): THREE.Color {
+/** A colour as a tile outside the play area draws it (Section 51.2: the north bank's houses take it too). */
+export function dim(color: THREE.Color): THREE.Color {
   const hsl = { h: 0, s: 0, l: 0 };
   color.getHSL(hsl);
   return color.clone().setHSL(hsl.h, hsl.s * UNCLAIMED_SATURATION_SCALE, hsl.l * UNCLAIMED_LIGHTNESS_FACTOR);
@@ -209,6 +210,8 @@ export class TerrainMeshManager {
   private meshes = new Map<string, THREE.InstancedMesh>();
   private counts = new Map<string, number>();
   private placed = new Map<string, TerrainInstance>();
+  /** Section 51.2: tiles out of play (the north bank of the Mandovi), never claimed. */
+  private outOfPlay = new Set<string>();
   private animator = new SettleAnimator();
   /** Water tiles only, in one flat list — see the note in `loadMap`. */
   private swellTiles: TerrainInstance[] = [];
@@ -357,8 +360,11 @@ export class TerrainMeshManager {
     return this.height("land");
   }
 
-  loadMap(mapTiles: { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[], claimedCoords: Iterable<AxialCoord>): void {
-    const claimedKeys = new Set(Array.from(claimedCoords, (c) => `${c.q},${c.r}`));
+  loadMap(mapTiles: { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean; northBank?: boolean }[], claimedCoords: Iterable<AxialCoord>): void {
+    // Section 51.2: the north bank of the Mandovi is out of play, drawn as tiles outside the play area are (dimmed,
+    // desaturated, slightly sunk), never claimed.
+    this.outOfPlay = new Set(mapTiles.filter((tile) => tile.northBank).map((tile) => `${tile.coord.q},${tile.coord.r}`));
+    const claimedKeys = new Set(Array.from(claimedCoords, (c) => `${c.q},${c.r}`).filter((key) => !this.outOfPlay.has(key)));
     // A map with real ground heights draws its land as one surface (see RELIEF_LAND_RADIUS).
     // Only land is drawn raised; water, beach and wetland keep their flat look.
     const relief = mapTiles.some((tile) => tile.terrainId === "land" && tile.elevationM !== undefined);
@@ -415,7 +421,7 @@ export class TerrainMeshManager {
       this.placed.set(key, inst);
       mesh.setMatrixAt(index, this.restMatrix(inst, new THREE.Matrix4()));
       mesh.setColorAt(index, claimed ? fullColor : dimColor);
-      (mesh.geometry.getAttribute("aGrey") as THREE.InstancedBufferAttribute).setX(index, greyLevels.get(key) ?? 0);
+      (mesh.geometry.getAttribute("aGrey") as THREE.InstancedBufferAttribute).setX(index, this.outOfPlay.has(key) ? 0 : (greyLevels.get(key) ?? 0));
     }
     if (relief && !this.goldenHour) this.buildContours(mapTiles);
     if (this.goldenHour) this.buildGround();
@@ -453,7 +459,7 @@ export class TerrainMeshManager {
   /** Reveals a tile: rises to its resting height and brightens to full color, over ~SETTLE_DURATION_MS. */
   claimTile(coord: AxialCoord): void {
     const inst = this.placed.get(`${coord.q},${coord.r}`);
-    if (!inst || inst.claimed) return;
+    if (!inst || inst.claimed || this.outOfPlay.has(`${coord.q},${coord.r}`)) return;
     inst.claimed = true;
 
     const mesh = this.meshes.get(inst.terrainId)!;
@@ -517,7 +523,8 @@ export class TerrainMeshManager {
     const landColor = (this.colorOverrides.get("land") ?? paletteColor(TERRAIN_BY_ID.get("land")!.colorKey)).clone();
     const topOf = (inst: TerrainInstance): number | null => {
       if (this.channelTiles.has(`${inst.coord.q},${inst.coord.r}`)) return this.height("land");
-      return WATER_TERRAIN.has(inst.terrainId) ? null : this.height(inst.terrainId) + inst.lift;
+      // Section 51.2: an unclaimed tile (the north bank) sits lower, on this ground as on the prisms (heightAt agrees).
+      return WATER_TERRAIN.has(inst.terrainId) ? null : this.height(inst.terrainId) + inst.lift - (inst.claimed ? 0 : UNCLAIMED_SINK);
     };
     for (const inst of this.placed.values()) {
       const groundTop = topOf(inst);
@@ -653,7 +660,7 @@ export class TerrainMeshManager {
     const claimedKeys = new Set(Array.from(claimedCoords, (c) => `${c.q},${c.r}`));
     for (const inst of this.placed.values()) {
       const mesh = this.meshes.get(inst.terrainId)!;
-      inst.claimed = claimedKeys.has(`${inst.coord.q},${inst.coord.r}`);
+      inst.claimed = claimedKeys.has(`${inst.coord.q},${inst.coord.r}`) && !this.outOfPlay.has(`${inst.coord.q},${inst.coord.r}`);
       mesh.setMatrixAt(inst.index, this.restMatrix(inst, new THREE.Matrix4()));
       mesh.setColorAt(inst.index, inst.claimed ? inst.fullColor : inst.dimColor);
       this.tintGround(`${inst.coord.q},${inst.coord.r}`, inst.claimed ? inst.fullColor : inst.dimColor);
@@ -689,7 +696,8 @@ export class TerrainMeshManager {
   /** World-space Y a building/prop should sit at on this tile (its top surface, relief included). */
   heightAt(coord: AxialCoord): number {
     const inst = this.placed.get(`${coord.q},${coord.r}`);
-    return inst ? this.height(inst.terrainId) + inst.lift : 0;
+    // An unclaimed tile (Section 51.2: the north bank) sits lower; what stands on it sits with it.
+    return inst ? this.height(inst.terrainId) + inst.lift - (inst.claimed ? 0 : UNCLAIMED_SINK) : 0;
   }
 
   /** How far relief lifts this tile (0 on flat maps and on every non-land tile). */

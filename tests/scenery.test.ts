@@ -13,7 +13,10 @@ import panajiFile from "../src/data/maps/panaji.json";
  * storm, cone, heat or result; storms still draw over it.
  */
 const MAP = mapById("panaji")!;
-const SCENERY = new Set(MAP.unplayable.map(([q, r]) => `${q},${r}`));
+// Section 51.2 (owner decision of 18 December 2026): the north bank also closes in three inlets of the sea inside Reis
+// Magos (core/northBank.ts), out of play with it.
+const INLETS = ["0,1", "1,0", "6,0"];
+const SCENERY = new Set([...MAP.unplayable.map(([q, r]) => `${q},${r}`), ...INLETS]);
 
 describe("the north bank (scenery)", () => {
   it("is flagged on exactly the stored tiles, and has houses on it", () => {
@@ -33,7 +36,8 @@ describe("the north bank (scenery)", () => {
 
   it("leaves the Mandovi and every river and sea tile playable", () => {
     // Section 30.1: except the dropped creek corner east of Merces (dry, scenery whatever its terrain).
-    for (const tile of MAP.tiles) if ((tile.terrainId === "river" || tile.terrainId === "coast") && !tile.dry) expect(tile.scenery).toBeUndefined();
+    // Section 51.2: and the three inlets the north bank closes in.
+    for (const tile of MAP.tiles) if ((tile.terrainId === "river" || tile.terrainId === "coast") && !tile.dry && !INLETS.includes(`${tile.coord.q},${tile.coord.r}`)) expect(tile.scenery).toBeUndefined();
   });
 
   it("never counts in a storm, its cone, its heat or its area to protect", () => {

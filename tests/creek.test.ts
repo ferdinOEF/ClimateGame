@@ -9,7 +9,7 @@ import type { AxialCoord } from "../src/core/hex";
 import { DREDGE_ROW_LABEL } from "../src/core/phaseObjectives";
 import { prepProgress } from "../src/core/prep";
 import { creekHtml } from "../src/ui/panjim/resultCards";
-import { awayBuild, awayOrder } from "../tools/panjimBots/bots";
+import { awayOrder, awayYear } from "../tools/panjimBots/bots";
 
 /**
  * Section 48.4: St Inez creek and Dredge and clean (game rules, core/creek.ts). The creek starts choked; in the 2040
@@ -36,9 +36,8 @@ function play(dredgeYear?: number): ActionRun {
       expect(run.dredge().ok).toBe(true);
       continue;
     }
-    const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-    expect(at).toBeDefined();
-    expect(run.build(at, awayBuild(run.state, at)!).ok).toBe(true);
+    // Section 51.2: the away build, or taking the last one down once they are all built (awayYear).
+    expect(awayYear(run, away)).toBe(true);
   }
   return run;
 }
@@ -153,8 +152,7 @@ describe("St Inez creek (Section 48.4)", () => {
         const change = run.dredgeChange(storm)!;
         said = change.saved.length - change.added.length;
       }
-      const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-      run.build(at, awayBuild(run.state, at)!);
+      awayYear(run, away);
     }
     const effect = run.creekEffects.get(storm.id)!;
     expect(effect.clean).toBe(false);
@@ -171,8 +169,7 @@ describe("St Inez creek (Section 48.4)", () => {
     const away = awayTiles(run);
     const storm = flood(run);
     while (run.nextChallenge()?.id !== storm.id) {
-      const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-      run.build(at, awayBuild(run.state, at)!);
+      awayYear(run, away);
     }
     const row = run.prep.find((job) => job.elementId === "dredge");
     expect(row?.label).toBe(DREDGE_ROW_LABEL);
