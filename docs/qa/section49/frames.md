@@ -25,7 +25,7 @@ high adds little over medium; a storm costs 10 to 25% more than the board; dredg
 ## For the owner, on a real GPU (Iris Xe or other)
 
 1. Open the preview with `?fps=1` at the end of the address (for example `…vercel.app/?fps=1`).
-2. Play Panjim, then in ☰ set Graphics to Low, then Medium, then High.
+2. Play Panjim, then in ☰ press the Quality button until it reads Low, then Medium, then High (it starts on Auto).
 3. For each: read the readout in the bottom right (mean and p95 over the last 2 s) on the board, while dredging
    St Inez creek, and while the 2030 cyclone plays. 30 fps is 33.3 ms; the goal is a mean at or under that at
    medium.
