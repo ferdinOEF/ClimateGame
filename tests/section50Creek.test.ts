@@ -22,6 +22,10 @@ describe("Section 50.1: St Inez creek as one element", () => {
       const b = axialToWorld(tiles[i], 1);
       expect(creek.contains((a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
     }
+    // Out past the mouth tile's edge is the Mandovi (the reviewer's 50.4 finding): no click opens the creek there.
+    const [m0, m1] = [axialToWorld(tiles[0], 1), axialToWorld(tiles[1], 1)];
+    const len = Math.hypot(m0.x - m1.x, m0.z - m1.z);
+    for (const d of [1.0, 1.2, 1.5]) expect(creek.contains(m0.x + ((m0.x - m1.x) / len) * d, m0.z + ((m0.z - m1.z) / len) * d)).toBe(false);
     // Two tiles east of every bed tile is land, outside the channel.
     for (const t of tiles) {
       const p = axialToWorld({ q: t.q + 2, r: t.r }, 1);

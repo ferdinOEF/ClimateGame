@@ -72,7 +72,13 @@ export class CreekVisual {
    * Taleigao end; below 0 the short run out into the Mandovi), `y` the water's rest height there, (`dx`, `dz`) the
    * unit direction toward the mouth.
    */
-  private readonly path: { x: number; z: number; y: number; u: number; dx: number; dz: number }[] = [];
+  private readonly path: { x: number; z: number; y: number; u: number; dx: number; dz: number; beyond: number }[] = [];
+  /** The mouth tile's edge, from its centre along the way out into the Mandovi. */
+  private mouthEdge = 0.866;
+  /** The first path sample inside the mouth tile: the creek, for its outline and its click area, starts there. */
+  private get bodyStart(): number {
+    return Math.max(0, this.path.findIndex((s) => s.u >= 0 || s.beyond <= this.mouthEdge - OUTLINE_OUTER + OUTLINE_INNER));
+  }
   private readonly water: THREE.Mesh;
   private readonly waterGeo: THREE.BufferGeometry;
   private readonly outline: THREE.Mesh;
@@ -124,6 +130,11 @@ export class CreekVisual {
       return { x: (o.x - p0.x) / len, z: (o.z - p0.z) / len };
     })();
     const out = { x: p0.x + outDir.x * 1.5, z: p0.z + outDir.z * 1.5 };
+    // The mouth tile's edge along the way out (a pointy top hex: its edges face the six neighbours).
+    const inradius = (Math.sqrt(3) / 2) * HEX_RADIUS;
+    let facing = 0;
+    for (let k = 0; k < 6; k++) facing = Math.max(facing, outDir.x * Math.cos((k * Math.PI) / 3) + outDir.z * Math.sin((k * Math.PI) / 3));
+    this.mouthEdge = inradius / (facing || 1);
     const controls = [out, ...this.points].map((p) => new THREE.Vector3(p.x, 0, p.z));
     const curve = new THREE.CatmullRomCurve3(controls, false, "centripetal");
     const segments = controls.length - 1;
@@ -134,8 +145,8 @@ export class CreekVisual {
         const u = j - 1 + k / STEPS;
         // Out past the mouth tile's edge the water steps down to the Mandovi's own level.
         const beyond = u < 0 ? Math.hypot(at.x - p0.x, at.z - p0.z) : 0;
-        const y = beyond <= 0.9 ? bankY : bankY + (WATER_Y + 0.006 - bankY) * Math.min(1, (beyond - 0.9) / 0.35);
-        this.path.push({ x: at.x, z: at.z, y, u, dx: 0, dz: 0 });
+        const y = beyond <= this.mouthEdge ? bankY : bankY + (WATER_Y + 0.006 - bankY) * Math.min(1, (beyond - this.mouthEdge) / 0.35);
+        this.path.push({ x: at.x, z: at.z, y, u, dx: 0, dz: 0, beyond });
       }
     }
     this.path.forEach((s, i) => {
@@ -398,8 +409,7 @@ export class CreekVisual {
    * the creek meets the Mandovi, at the mouth tile's edge).
    */
   private outlineGeometry(): THREE.BufferGeometry {
-    const start = this.path.findIndex((s) => s.u >= -0.5);
-    const body = this.path.slice(Math.max(0, start));
+    const body = this.path.slice(this.bodyStart);
     const ring: { x: number; z: number; nx: number; nz: number }[] = [];
     const cap = (s: { x: number; z: number; dx: number; dz: number }, from: number): void => {
       for (let k = 1; k < 8; k++) {
@@ -413,16 +423,29 @@ export class CreekVisual {
     // At the Taleigao end, round from the left side over the far end to the right side.
     cap(body[body.length - 1], 0);
     for (let i = body.length - 1; i >= 0; i--) ring.push({ x: body[i].x, z: body[i].z, nx: body[i].dz, nz: -body[i].dx });
-    cap(body[0], Math.PI);
     const y = (body[0]?.y ?? WATER_Y) + 0.008;
     const positions: number[] = [];
     const index: number[] = [];
     ring.forEach((p, i) => {
       positions.push(p.x + p.nx * OUTLINE_INNER, y, p.z + p.nz * OUTLINE_INNER, p.x + p.nx * OUTLINE_OUTER, y, p.z + p.nz * OUTLINE_OUTER);
+      if (i === ring.length - 1) return;
       const a = i * 2;
-      const b = ((i + 1) % ring.length) * 2;
+      const b = a + 2;
       index.push(a, a + 1, b, a + 1, b + 1, b);
     });
+    // At the mouth, a straight bar across the channel at the mouth tile's edge (where the creek meets the Mandovi),
+    // inside the tile: nothing of the outline hangs over the river.
+    const m = body[0];
+    if (m) {
+      const at = positions.length / 3;
+      const t = OUTLINE_OUTER - OUTLINE_INNER;
+      for (const side of [1, -1]) {
+        const ox = m.x - m.dz * side * OUTLINE_OUTER;
+        const oz = m.z + m.dx * side * OUTLINE_OUTER;
+        positions.push(ox, y, oz, ox - m.dx * t, y, oz - m.dz * t);
+      }
+      index.push(at, at + 1, at + 2, at + 1, at + 3, at + 2);
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(index);
@@ -435,10 +458,14 @@ export class CreekVisual {
    */
   contains(x: number, z: number): boolean {
     let best = Infinity;
-    for (let i = 1; i < this.path.length; i++) {
+    const start = this.bodyStart;
+    // Out past the mouth's bar is the Mandovi, not the creek.
+    const m = this.path[start];
+    // (dx, dz) points back toward the mouth.
+    if (m && (x - m.x) * m.dx + (z - m.z) * m.dz > 0) return false;
+    for (let i = start + 1; i < this.path.length; i++) {
       const a = this.path[i - 1];
       const b = this.path[i];
-      if (b.u < -0.5) continue;
       const ex = b.x - a.x;
       const ez = b.z - a.z;
       const len2 = ex * ex + ez * ez || 1;

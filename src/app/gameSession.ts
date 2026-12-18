@@ -594,6 +594,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // Mandovi water beside it.
   const creekVisual = goldenHour && state.creek ? new CreekVisual(state.creek.order.map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), { bankY: terrain.channelGroundY, mouthOut: creekMouthOut(state.creek.order[0], state.creek.keys) }) : null;
   if (creekVisual) terrain.setChannelTiles(state.creek!.keys);
+  /** Section 50.1: a tile's drawn top: the creek's bed tiles are drawn at their banks' level, under the channel. */
+  const surfaceAt = (coord: AxialCoord): number => (creekVisual && state.creek?.keys.has(`${coord.q},${coord.r}`) ? terrain.channelGroundY : terrain.heightAt(coord));
   if (creekVisual) {
     creekVisual.setReducedMotion(prefersReducedMotionNow());
     creekVisual.setProgress(state.creek!.clean ? 1 : 0);
@@ -1069,7 +1071,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           showCone: (cone) => {
             // Section 49.6: the far sea reads as open water. On the golden hour board the water is one surface over the
             // sea tiles, so a band drawn on a sea tile showed through it as a dark hex: the bands are drawn on land only.
-            if (cone) coneOverlay.show(goldenHour ? { ...cone, bands: new Map([...cone.bands].filter(([key]) => state.placed.get(key)?.terrainId !== "coast")) } : cone, (coord) => terrain.heightAt(coord));
+            if (cone) coneOverlay.show(goldenHour ? { ...cone, bands: new Map([...cone.bands].filter(([key]) => state.placed.get(key)?.terrainId !== "coast")) } : cone, (coord) => surfaceAt(coord));
             else coneOverlay.hide();
           },
           showObjectiveTiles: (keys) => {
@@ -1843,7 +1845,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       const coord = { q, r };
       const delayMs = (result.arrivalRound.get(key) ?? 0) * ROUND_DURATION_MS;
       const reveal = (revealNow: number) => {
-        hazardOverlay.show(kind, coord, terrain.heightAt(coord), damage, revealNow);
+        hazardOverlay.show(kind, coord, surfaceAt(coord), damage, revealNow);
         if (result.destroyedDefenses.includes(key)) playSound("hazard_breach");
         else if (result.overwhelmedDefenses.includes(key)) playSound("hazard_overwhelmed");
       };
@@ -2581,7 +2583,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     const kind: HazardKind = zone.hazard === "flood" ? "flood" : "storm";
     if (share > 0.05) {
       // Section 34b.14: a river flood never draws on the sea.
-      for (const coord of coords) if (!(kind === "flood" && state.placed.get(`${coord.q},${coord.r}`)?.terrainId === "coast")) hazardOverlay.show(kind, coord, terrain.heightAt(coord), 0.3 + share * 1.2, performance.now());
+      for (const coord of coords) if (!(kind === "flood" && state.placed.get(`${coord.q},${coord.r}`)?.terrainId === "coast")) hazardOverlay.show(kind, coord, surfaceAt(coord), 0.3 + share * 1.2, performance.now());
     }
     // The defences answer one at a time: a ring and their creatures, in turn.
     const defenders = keys.filter((key) => {
@@ -2738,7 +2740,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
 
     const key = `${coord.q},${coord.r}`;
-    const worldTop = terrain.heightAt(coord);
+    const worldTop = surfaceAt(coord);
     const { x: wx, z: wz } = axialToWorld(coord, 1.0);
     const screen = worldToScreen(wx, worldTop + 0.3, wz);
 
@@ -3043,6 +3045,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     const showCursor = (follow: boolean): void => {
       if (!cursor) return;
       keyboardCursor = true;
+      creekVisual?.setHovered(false);
       tileHover.setKeyboard(true);
       tileHover.show(cursor, terrain.heightAt(cursor));
       const world = axialToWorld(cursor, 1.0);
@@ -3115,6 +3118,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   }
   renderer.domElement.addEventListener("pointerleave", () => {
     hoverAt = null;
+    creekVisual?.setHovered(false);
     tileHover?.show(null);
     renderer.domElement.style.cursor = "";
     hoveredMonument = null;
@@ -3354,6 +3358,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       // Section 50.1: the creek's one outline, while it can be dredged and nothing covers the board (as the buildable
       // tiles); it goes after the dredge.
       creekVisual.setOutlineVisible(!creekPlaying && !!panjim?.run.canDredge() && !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])"));
+      // A card or menu over the board takes the pointer: the outline goes back to its calm brightness.
+      if (overlayOpen()) creekVisual.setHovered(false);
     }
     if (buildableOverlay) {
       const show = !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])");
