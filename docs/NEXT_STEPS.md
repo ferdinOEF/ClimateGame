@@ -14,9 +14,9 @@ actually done and noted in the Log (date + one line), not just assumed.
 
 ## After Section 48 (from docs/QA_REPORT.md, "Section 48")
 
-- Waiting for the owner: branch `section-48-panjim-rework` is pushed and not merged (master stays `846d3dd`). To ship:
-  play the Vercel preview of its last commit at 1366x768 and 1920x1080 (the best plan and a never dredge run; this
-  container could not reach the preview host), then `git merge --no-ff` and push.
+- Waiting for the owner: branch `section-48-panjim-rework` is pushed and not merged (master stays `846d3dd`). Its
+  Vercel preview plays the best plan (no home lost, 9 of 9) and a never dredge run (13 lost in 2040, 3 in 2050) at
+  1366x768 and 1920x1080 as the headless replay does. To ship: tag `pre-section-48`, `git merge --no-ff`, push.
 - Check frame times on a real GPU: under software GL, medium and high cost about twice master's.
 - Not done: the storm's cooler light and the foam pouring over an undefended beach (48.7); Altinho's houses, bridge
   models, Miramar's beach front, the Dona Paula jetty, canoes and a ferry (48.3).

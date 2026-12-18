@@ -3477,9 +3477,11 @@ on the CPU renderer (the golden hour light, the water surface and the shadows). 
 
 ### Not run, not done
 
-- The Vercel preview at 1366x768 and 1920x1080 (best plan and a never dredge run): Vercel builds every push (all
-  READY), but this container's network does not reach the preview host. The same runs were played headless on the dev
-  build instead (bestPlan.test.ts, the bots).
+- The Vercel preview of `61d9981` (the branch alias
+  climate-game-git-section-48-panjim-rework-ferdin-5189s-projects.vercel.app, `?qa=1`, quality low), played through
+  the game's own controller at 1366x768 and 1920x1080, zero console errors in all four runs. The best plan: 2030 0 lost
+  of 8, 2040 0 of 55, 2050 0 of 56, 9 of 9 stars, at both sizes. The same plan never dredging (that year passed): 2030 0
+  of 8, 2040 13 of 55 (2 stars), 2050 3 of 55, at both sizes. Both match the headless replay exactly.
 - The full browser check (walkthrough, labels, layout, Maya, four sizes, axe) was not asked for and not run.
 - 48.7: the storm's cooler, darker light and the foam pouring over an undefended beach were not done.
 - 48.3: Altinho's houses up the slope, new bridge models, Miramar's beach front, the Dona Paula jetty, canoes and a
