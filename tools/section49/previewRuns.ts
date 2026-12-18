@@ -85,6 +85,9 @@ async function idle(page: Page, kind: string, shots: Set<string>): Promise<void>
       const card = [...document.querySelectorAll<HTMLElement>(".result-card")].find((e) => e.offsetParent !== null);
       return { busy: w.__panjimForTest.busy, finished: w.__panjimForTest.run.finished, year: w.__panjimForTest.run.year, card: !!card, playing: w.__stormForTest.playing(), time: w.__stormForTest.time() };
     });
+    if (i % 50 === 49) {
+      console.log("waiting", JSON.stringify(s));
+    }
     if (s.playing && (s.time ?? 0) > 5.5 && !shots.has(`storm${s.year}`)) {
       shots.add(`storm${s.year}`);
       await page.screenshot({ path: path.join(out, `${kind}_${W}_storm_${s.year}.png`) });
@@ -106,8 +109,15 @@ async function idle(page: Page, kind: string, shots: Set<string>): Promise<void>
         await page.screenshot({ path: path.join(out, `${kind}_${W}_result_${s.year}.png`) });
       }
       void name;
-      const btn = page.locator(".result-card button.result-nudge-anyway:visible, .result-card button.btn-primary:visible, .result-card button:visible").first();
-      if (await btn.count()) await btn.click().catch(() => undefined);
+      // The way forward, never "Try again from …" or the detail link: the nudge's "anyway", else "Next: …", else
+      // the last plain button (a card's only button).
+      await page.evaluate(() => {
+        const buttons = [...document.querySelectorAll<HTMLButtonElement>(".result-card button")].filter((b) => b.offsetParent !== null);
+        const pick = buttons.find((b) => b.classList.contains("result-nudge-anyway"))
+          ?? buttons.find((b) => /^Next/.test(b.textContent?.trim() ?? ""))
+          ?? buttons.filter((b) => !/Try again|What protected|result-detail-link/.test(`${b.textContent} ${b.className}`)).pop();
+        pick?.click();
+      });
       continue;
     }
     calm = s.busy || s.playing ? 0 : calm + 1;

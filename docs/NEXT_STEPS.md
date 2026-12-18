@@ -12,6 +12,18 @@ play before adding or expanding content.
 Don't start the next item until the current one's "Verify" step is
 actually done and noted in the Log (date + one line), not just assumed.
 
+## After Section 49 (from docs/QA_REPORT.md, "Section 49")
+
+- Waiting for the owner: branch `section-49-creek-surge` (on top of `section-48-panjim-rework`) is pushed and not
+  merged; master stays `846d3dd`. To ship both: tag `pre-section-48` and `pre-section-49`, merge each with
+  `git merge --no-ff`, push.
+- Frame times on a real GPU, at 1920x1080 and 1366x768, low, medium and high (`?fps=1`, docs/qa/section49/frames.md).
+  Goal: 30 fps at medium on Iris Xe. Confirm the way in no longer freezes on the owner's laptop.
+- Carried over from Section 48.3, not done: Altinho's houses up the slope, new bridge models, Miramar's beach front,
+  the Dona Paula jetty, canoes and a ferry.
+- Review MINORs left: `board_ready` telemetry can fire after a disposed session; more behaviour tests for 49.6;
+  Maya's torso markup in `objectivesPanel.ts` (move it into `maya.ts` if the owner wants the three file rule strict).
+
 ## After Section 48 (from docs/QA_REPORT.md, "Section 48")
 
 - Waiting for the owner: branch `section-48-panjim-rework` is pushed and not merged (master stays `846d3dd`). Its
