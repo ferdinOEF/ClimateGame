@@ -120,7 +120,7 @@ describe("the guide's words", () => {
     expect(guideLine("2", { year: 2030, builds: 4, name: "Pandanus" })).toMatchObject({ bold: "Click the next glowing tile.", at: 2 });
     expect(guideLine("2b", { year: 2030, builds: 4, name: "Pandanus" })).toMatchObject({ text: "Pandanus is good for nature too: watch Biodiversity go up.", bold: "Pick Pandanus.", at: 2 });
     expect(guideLine("3", { year: 2030, builds: 3, name: "" })).toEqual({
-      text: "That is how it works. The cyclone comes in 3 builds.",
+      text: "The school is safe. Is anywhere else on this coast still open to the sea?",
       bold: "Over to you: finish the card top right, or build where Panjim needs it.",
       at: null
     });

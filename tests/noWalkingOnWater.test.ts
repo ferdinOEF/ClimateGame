@@ -177,3 +177,30 @@ describe("boats stay on water", () => {
     }, 120_000);
   }
 });
+
+// Section 48.3: the casino boats ride at anchor on the Mandovi, never over land or a bridge.
+describe("casino boats moor on the river", () => {
+  it("Panjim has its casino boats, every corner of each hull over water", () => {
+    const boatMap = mapById("panaji")!;
+    const ground = new Map(boatMap.tiles.map((t) => [axialKey(t.coord), t.terrainId]));
+    const boatTown = townLayout(boatMap, seed);
+    const height = (coord: { q: number; r: number }): number => TERRAIN_BY_ID.get(ground.get(axialKey(coord)) ?? "")?.height ?? 0;
+    const life = new AmbientLife(boatTown, boatMap.tiles, height, TERRAIN_BY_ID.get("land")!.height, false, boatMap.focus);
+    const casinos = life.group.getObjectByName("ambient-casinos") as THREE.InstancedMesh;
+    expect(casinos.count).toBe(2);
+    const matrix = new THREE.Matrix4();
+    const point = new THREE.Vector3();
+    const hull = [new THREE.Vector3(0.46 * 1.2, 0, 0), new THREE.Vector3(-0.42 * 1.2, 0, 0.1 * 1.2), new THREE.Vector3(-0.42 * 1.2, 0, -0.1 * 1.2)];
+    const aground: string[] = [];
+    for (let i = 0; i < casinos.count; i++) {
+      casinos.getMatrixAt(i, matrix);
+      for (const corner of hull) {
+        point.copy(corner).applyMatrix4(matrix);
+        const key = axialKey(worldToAxial(point.x, point.z, 1));
+        const t = ground.get(key);
+        if (!["river", "estuary", "coast"].includes(t ?? "") || boatTown.bridges.has(key)) aground.push(`casino ${i} over ${t} at ${key}`);
+      }
+    }
+    expect(aground).toEqual([]);
+  });
+});

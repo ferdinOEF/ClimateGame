@@ -103,13 +103,15 @@ export function skirtTiles(
   board: readonly { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[],
   rings = RINGS,
   /** The map's `skirtOpenSeaWestFromRow`: west of the board from this row south is open sea. */
-  openSeaWestFromRow?: number
+  openSeaWestFromRow?: number,
+  /** How a land tile's height becomes lift (Section 48.1: the golden hour board draws terraces). */
+  lift: (elevationM: number | undefined) => number = reliefLift
 ): SkirtTile[] {
   const terrainByKey = new Map(board.map((tile) => [axialKey(tile.coord), tile.terrainId]));
   const seen = new Set(terrainByKey.keys());
   // The skirt beyond a scenery bank stays as quiet as the bank (full grey, not the edge's fade).
   const scenery = new Set(board.filter((tile) => tile.scenery).map((tile) => axialKey(tile.coord)));
-  let frontier: { coord: AxialCoord; terrainId: string; lift: number; grey: number }[] = board.map((tile) => ({ coord: tile.coord, terrainId: tile.terrainId, lift: tile.terrainId === "land" ? reliefLift(tile.elevationM) : 0, grey: scenery.has(axialKey(tile.coord)) ? 1 : 0 }));
+  let frontier: { coord: AxialCoord; terrainId: string; lift: number; grey: number }[] = board.map((tile) => ({ coord: tile.coord, terrainId: tile.terrainId, lift: tile.terrainId === "land" ? lift(tile.elevationM) : 0, grey: scenery.has(axialKey(tile.coord)) ? 1 : 0 }));
   const out: SkirtTile[] = [];
 
   for (let ring = 1; ring <= rings; ring++) {
@@ -138,6 +140,8 @@ export function skirtTiles(
 
 export class BoardSkirtManager {
   readonly group = new THREE.Group();
+  /** Section 48.1: the water surface draws the sea past the edge; the land is edge to edge, in terraces. */
+  private readonly goldenHour: boolean;
 
   /**
    * `clean` (Section 14, Panaji): the water past the edge stays sea, level and
@@ -148,15 +152,16 @@ export class BoardSkirtManager {
     board: readonly { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[],
     overlay: OverlayUniforms,
     openSeaWestFromRow?: number,
-    options: { clean?: boolean; colors?: ReadonlyMap<string, THREE.Color> } = {}
+    options: { clean?: boolean; colors?: ReadonlyMap<string, THREE.Color>; goldenHour?: boolean } = {}
   ) {
+    this.goldenHour = options.goldenHour === true;
     const sky = PALETTE.sky.clone();
     const hillStops = [paletteColor("landGreen"), paletteColor("ghatsNear"), paletteColor("ghatsMid"), paletteColor("ghatsFar"), paletteColor("ghatsDistant")];
 
     const sea: { matrix: THREE.Matrix4; color: THREE.Color; fade: number; grey: number }[] = [];
     const land: { matrix: THREE.Matrix4; color: THREE.Color; fade: number; grey: number }[] = [];
 
-    for (const tile of skirtTiles(board, RINGS, openSeaWestFromRow)) {
+    for (const tile of skirtTiles(board, RINGS, openSeaWestFromRow, this.goldenHour ? () => 0 : reliefLift)) {
       const t = tile.ring / (RINGS + 1);
       const { x, z } = axialToWorld(tile.coord, HEX_SIZE);
       const baseHeight = TERRAIN_BY_ID.get(tile.terrainId)?.height ?? 0.3;
@@ -192,11 +197,19 @@ export class BoardSkirtManager {
           .clone()
           .lerp(hillStops[Math.floor(stop) + 1], stop - Math.floor(stop))
           .lerp(sky, options.clean ? 0 : smoothstep((tile.ring - 3) / 3) * 0.5);
+        if (this.goldenHour) {
+          // One ground: the board's own land colour, no jitter. Section 49.6: and flat, at the board's own height (the
+          // hills round the board rose in hex steps, which read as steps across flat land).
+          const terraced = baseHeight + tile.lift;
+          const ground = (options.colors?.get(tile.terrainId) ?? paletteColor(TERRAIN_BY_ID.get(tile.terrainId)?.colorKey ?? "landGreen")).clone();
+          land.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, terraced, 1)), color: ground, fade: 0, grey: 0 });
+          continue;
+        }
         land.push({ matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, height, 1)), color, fade: t, grey: tile.grey });
       }
     }
 
-    this.addMesh("skirt-sea", sea, overlay, 0.27);
+    if (!this.goldenHour) this.addMesh("skirt-sea", sea, overlay, 0.27);
     this.addMesh("skirt-land", land, overlay, 1.0);
   }
 
@@ -208,7 +221,7 @@ export class BoardSkirtManager {
   ): void {
     if (tiles.length === 0) return;
     // Height 1, scaled per instance: one geometry serves every height.
-    const geometry = createHexPrismGeometry(HEX_SIZE * 0.98, 1);
+    const geometry = createHexPrismGeometry(HEX_SIZE * (this.goldenHour ? 1.006 : 0.98), 1);
     geometry.setAttribute("aFade", new THREE.InstancedBufferAttribute(new Float32Array(tiles.map((tile) => tile.fade)), 1));
     geometry.setAttribute("aGrey", new THREE.InstancedBufferAttribute(new Float32Array(tiles.map((tile) => tile.grey)), 1));
     const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.95, metalness: 0 });
@@ -222,6 +235,7 @@ export class BoardSkirtManager {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.name = name;
+    mesh.receiveShadow = this.goldenHour;
     this.group.add(mesh);
   }
 }

@@ -429,8 +429,56 @@ var hazardModel_default = {
     minKeep: 0.4,
     _sandReachComment: "Section 34b (owner decision, 28 October 2026), a game rule: a cyclone's wind reaches only the tiles within sandReachHex of a beach tile that can take pandanus; every other tile takes no wind damage (the water is unchanged). So every home the wind can take is one pandanus can shelter.",
     sandReachHex: 2
+  },
+  creek: {
+    _comment: `St Inez creek, a game rule (Section 48.4, owner decision of 17 December 2026; Section 49.2, owner decision of 18 December 2026), not a measurement. The creek side homes (within 2 hexes of the creek, ground at or below 4 m, not on a beach's front line) take no wind, no surge from the beaches and no flood water from the Mandovi: what takes them, in every storm, is water coming up the creek from its mouth on the Mandovi at Campal. It enters at the mouth at the surge's level there in a cyclone, the flood's in a flood, the higher of the two in the storm that brings both; "there" is the Mandovi at Campal, its water within mouthReachHex hexes of the creek's mouth tile (which land rings), and never below the creek's bed. Choked (as the game starts), the creek holds it chokedM higher all along its length; it overflows and spreads over the banks, losing the flood's landM per hex, into the creek side homes. Clean (after Dredge and clean, once a game), the creek carries the water away to the Mandovi and no water stands on its banks: every creek side home stays dry.`,
+    chokedM: 3.5,
+    mouthReachHex: 3
   }
 };
+
+// src/core/creek.ts
+var CREEK_DATA = hazardModel_default.creek;
+var CREEK_CHOKED_M = CREEK_DATA.chokedM;
+var CREEK_MOUTH_REACH_HEX = CREEK_DATA.mouthReachHex;
+var DREDGE = "dredge";
+var CREEK_SIDE_HEX = 2;
+var CREEK_BANK_M = 4;
+function newCreek(creek) {
+  const order = creek.tiles.map(([q, r]) => `${q},${r}`);
+  return { name: creek.name, order, keys: new Set(order), clean: false };
+}
+function creekMouth(creek) {
+  const [q, r] = creek.order[0].split(",").map(Number);
+  return { q, r };
+}
+var bankCache = null;
+function creekBankTiles(state) {
+  const creek = state.creek;
+  if (!creek) return /* @__PURE__ */ new Set();
+  const first = state.placed.values().next().value;
+  const order = creek.order.join(";");
+  if (bankCache && bankCache.first === first && bankCache.order === order) return bankCache.keys;
+  const coords = creek.order.map((key) => {
+    const [q, r] = key.split(",").map(Number);
+    return { q, r };
+  });
+  const keys = /* @__PURE__ */ new Set();
+  for (const [key, tile] of state.placed) {
+    if (tile.scenery || creek.keys.has(key) || (tile.elevationM ?? 0) > CREEK_BANK_M) continue;
+    if (tile.terrainId !== "land") continue;
+    if (!coords.some((c) => axialDistance(c, tile.coord) <= CREEK_SIDE_HEX)) continue;
+    let beachFront = false;
+    for (let dir = 0; dir < 6 && !beachFront; dir++) {
+      const n = neighbor(tile.coord, dir);
+      const there = state.placed.get(axialKey(n))?.terrainId;
+      if (there === "beach" || there === "coast") beachFront = true;
+    }
+    if (!beachFront) keys.add(key);
+  }
+  bankCache = { first, order, keys };
+  return keys;
+}
 
 // src/core/hazardModel.ts
 var HAZARD_MODEL = hazardModel_default;
@@ -744,18 +792,20 @@ var LevelHeap = class {
     return top;
   }
 };
-function spread(board, sources, loss, shield) {
+function spread(board, sources, loss, shield, only) {
   const level = /* @__PURE__ */ new Map();
   const heap = new LevelHeap();
   for (const [key, l] of sources) heap.push(l, key);
   while (heap.size > 0) {
-    const { level: l, key } = heap.pop();
+    const popped = heap.pop();
+    const key = popped.key;
+    const l = popped.level;
     if (level.has(key)) continue;
     const tile = board.tiles.get(key);
     if (l <= tile.ground) continue;
     level.set(key, l);
     for (const n of tile.neighbours) {
-      if (level.has(n)) continue;
+      if (level.has(n) || only && !only.has(n)) continue;
       const next = board.tiles.get(n);
       const drop = Math.max(0, loss(next) + (shield.get(n) ?? 0));
       const nl = l - drop;
@@ -821,11 +871,14 @@ function pass(state, board, storm, combos, skip, weaken, config) {
   const c = config.compound;
   let surgeLevel = 0;
   let surge = /* @__PURE__ */ new Map();
+  let surgeReached = /* @__PURE__ */ new Map();
+  let floodReached = /* @__PURE__ */ new Map();
   if (hasSurge) {
     surgeLevel = (config.surge.baseM + config.surge.perStrengthM * storm.strength) * (storm.kind === "compound" ? c.surgeShare : 1);
     const site = board.sites[Math.max(0, Math.min(board.sites.length - 1, storm.landfall))];
     const own = ownMetres(state, "cyclone", skip, weaken, combos, config, storm.kind);
     const reached = spread(board, /* @__PURE__ */ new Map([[site, surgeLevel]]), surgeLoss(config, storm.strength), pathDrag(board, own, config, kindOf));
+    surgeReached = reached;
     surge = protect(reached, areaProtection(board, own, config, kindOf));
     pushAtWallEnds(state, board, reached, surge, own);
   }
@@ -848,7 +901,10 @@ function pass(state, board, storm, combos, skip, weaken, config) {
       }
     }
     const own = ownMetres(state, "flood", skip, weaken, combos, config, storm.kind);
-    flood = protect(spread(board, sources, floodLoss(config), pathDrag(board, own, config, kindOf)), areaProtection(board, own, config, kindOf));
+    const drag = pathDrag(board, own, config, kindOf);
+    const reached = spread(board, sources, floodLoss(config), drag);
+    floodReached = reached;
+    flood = protect(reached, areaProtection(board, own, config, kindOf));
   }
   const surgeDepth = depthOf(board, surge);
   const floodDepth = depthOf(board, flood);
@@ -863,7 +919,68 @@ function pass(state, board, storm, combos, skip, weaken, config) {
       wind.delete(key);
     }
   }
-  return { depth, surge: surgeDepth, flood: floodDepth, wind, surgeLevel, floodLevel };
+  const creek = creekWater(state, board, surgeReached, floodReached, config);
+  if (creek) {
+    for (const key of creekBankTiles(state)) {
+      depth.delete(key);
+      surgeDepth.delete(key);
+      floodDepth.delete(key);
+      wind.delete(key);
+    }
+    const as = hasFlood ? floodDepth : surgeDepth;
+    for (const [key, d] of creek.banks) {
+      depth.set(key, d);
+      as.set(key, d);
+    }
+    for (const [key, d] of creek.side) {
+      depth.set(key, Math.max(depth.get(key) ?? 0, d));
+      as.set(key, Math.max(as.get(key) ?? 0, d));
+    }
+  }
+  return { depth, surge: surgeDepth, flood: floodDepth, wind, surgeLevel, floodLevel, ...creek ? { creek } : {} };
+}
+var mouthCache = /* @__PURE__ */ new WeakMap();
+function mandoviAtMouth(board, mouthKey, creekKeys, reach) {
+  const id = `${mouthKey}@${reach}`;
+  const cached = mouthCache.get(board)?.get(id);
+  if (cached) return cached;
+  const [mq, mr] = mouthKey.split(",").map(Number);
+  const out2 = [];
+  for (const [key, tile] of board.tiles) {
+    if (creekKeys.has(key) || !(tile.terrainId === "coast" || CHANNEL.has(tile.terrainId))) continue;
+    const [q, r] = key.split(",").map(Number);
+    if (axialDistance({ q, r }, { q: mq, r: mr }) <= reach) out2.push(key);
+  }
+  const map = mouthCache.get(board) ?? /* @__PURE__ */ new Map();
+  map.set(id, out2);
+  mouthCache.set(board, map);
+  return out2;
+}
+function creekWater(state, board, surgeReached, floodReached, config) {
+  const creek = state.creek;
+  if (!creek || creek.order.length === 0) return null;
+  const mouth = board.tiles.get(creek.order[0]);
+  if (!mouth) return null;
+  let atMouthM = mouth.ground;
+  for (const key of [mouth.key, ...mandoviAtMouth(board, creek.order[0], creek.keys, CREEK_MOUTH_REACH_HEX)]) {
+    atMouthM = Math.max(atMouthM, surgeReached.get(key) ?? -Infinity, floodReached.get(key) ?? -Infinity);
+  }
+  const banks = /* @__PURE__ */ new Map();
+  const side = /* @__PURE__ */ new Map();
+  if (creek.clean) return { clean: true, atMouthM, levelM: null, banks, side };
+  const levelM = atMouthM + CREEK_CHOKED_M;
+  const bankTiles = creekBankTiles(state);
+  const only = /* @__PURE__ */ new Set([...creek.order, ...bankTiles]);
+  const sources = /* @__PURE__ */ new Map();
+  for (const key of creek.order) if (board.tiles.has(key)) sources.set(key, levelM);
+  const level = spread(board, sources, floodLoss(config), /* @__PURE__ */ new Map(), only);
+  for (const [key, l] of level) {
+    const d = l - board.tiles.get(key).ground;
+    if (d <= 0) continue;
+    if (bankTiles.has(key)) banks.set(key, d);
+    else if (creek.keys.has(key)) side.set(key, d);
+  }
+  return { clean: false, atMouthM, levelM, banks, side };
 }
 function computeWater(state, storm, options = {}) {
   const config = options.config ?? HAZARD_MODEL;
@@ -1094,6 +1211,7 @@ function resolveChallenge(state, zones, kind, intensity, strengthUnit, combos, h
     const def = ELEMENT_BY_ID.get(inst.elementId);
     if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart) bare2.elements.delete(key);
   }
+  if (bare2.creek) bare2.creek.clean = false;
   const field = computeWater(state, storm, options);
   const undefended = bare2.elements.size === state.elements.size ? field : computeWater(bare2, storm, options);
   const scale = houseRule?.resilience ?? strengthUnit;
@@ -1260,6 +1378,7 @@ function computeExposure(state, zones, kind, intensity, strengthUnit, options = 
       const def = ELEMENT_BY_ID.get(inst.elementId);
       if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart && def.targetsHazards?.some((hazard) => hazards.includes(hazard))) copy.elements.delete(key);
     }
+    if (copy.creek) copy.creek.clean = false;
   }
   const tileIntensity = /* @__PURE__ */ new Map();
   const sites = options.landfallSites && options.landfallSites.length > 0 ? options.landfallSites : [null];
@@ -1381,6 +1500,10 @@ function generatePrep(challenge, exposure, state, zones, config) {
   return jobs;
 }
 function prepProgress(job, state, zones) {
+  if (job.elementId === "dredge") {
+    const current2 = state.creek?.clean ? 1 : 0;
+    return { current: current2, target: 1, done: current2 >= 1 };
+  }
   const standing = job.credited ? [...new Set(job.credited)].filter((key) => state.elements.get(key)?.elementId === job.elementId).length : standingIn(state, zones, job.elementId, job.zone, job.tiles ? new Set(job.tiles) : void 0) - job.baseline;
   const current = Math.min(Math.max(0, standing), job.count);
   return { current, target: job.count, done: current >= job.count };
@@ -1421,6 +1544,10 @@ function generatePhaseObjective(input) {
   const { state, storm } = input;
   const board = state.clone();
   const lostBefore = homesLost(board, storm, input.landfallZoneTiles).size;
+  const dredged = board.creek && !board.creek.clean ? dredgeRow(input, board) : null;
+  const dredge = dredged && (dredged.homes ?? 0) > 0 ? dredged : null;
+  if (dredged && !dredge) board.creek.clean = false;
+  if (dredge) input = { ...input, budget: Math.max(0, input.budget - 1) };
   const homes = input.area.map((key) => {
     const [q, r] = key.split(",").map(Number);
     return { q, r };
@@ -1439,7 +1566,7 @@ function generatePhaseObjective(input) {
     for (const elementId of ids) if (state.canBuild({ q, r }, elementId)) candidates.push({ key, elementId });
   }
   const picks = [];
-  let lost = lostBefore;
+  let lost = lostBefore - (dredge?.homes ?? 0);
   const gainOf = (c) => {
     const [q, r] = c.key.split(",").map(Number);
     if (!board.canBuild({ q, r }, c.elementId)) return -1;
@@ -1491,7 +1618,32 @@ function generatePhaseObjective(input) {
     pick2(input.budget);
     rows = rowsOf(input, picks, candidates);
   }
+  if (dredge) rows.splice(Math.min(1, rows.length), 0, dredge);
   return { picks, rows, lostBefore, lostAfter: lost };
+}
+var DREDGE_ROW_LABEL = "Dredge and clean St Inez creek";
+function dredgeRow(input, board) {
+  const before = homesLost(board, input.storm, input.landfallZoneTiles).size;
+  board.creek.clean = true;
+  const homes = before - homesLost(board, input.storm, input.landfallZoneTiles).size;
+  const tiles = [...board.creek.order];
+  return {
+    id: `${input.challenge.id}:dredge`,
+    challengeId: input.challenge.id,
+    templateId: "dredge",
+    elementId: "dredge",
+    zone: "",
+    count: 1,
+    baseline: 0,
+    reward: 0,
+    label: DREDGE_ROW_LABEL,
+    done: false,
+    tiles,
+    pins: [],
+    homes,
+    placeTiles: tiles,
+    place: board.creek.name
+  };
 }
 var WIND_ROW_PANDANUS = 2;
 function windRow(input, board, lostNow, room) {
@@ -1727,6 +1879,7 @@ function bare(state) {
     const def = ELEMENT_BY_ID.get(inst.elementId);
     if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart) copy.elements.delete(key);
   }
+  if (copy.creek) copy.creek.clean = false;
   return copy;
 }
 var world = (key) => {
@@ -1880,6 +2033,8 @@ var STORM_TIMING = {
     backwaterExponent: 1.6
   }
 };
+var CREEK_WAVE_PER_TILE = 0.3;
+var CREEK_BANK_LAG = 0.6;
 var SEA = /* @__PURE__ */ new Set(["coast"]);
 var CHANNEL2 = /* @__PURE__ */ new Set(["river", "estuary"]);
 function hexRings(keys, sources, through) {
@@ -1980,6 +2135,25 @@ function buildDepthField(input) {
   const toDepth = (intensity) => intensity === void 0 || input.resilience <= 0 ? 0 : Math.max(0, intensity) / input.resilience;
   const seaSurge = toDepth(input.frontStrength.cyclone);
   const riverFlood = toDepth(input.frontStrength.flood);
+  const creekOrder = (input.creek?.order ?? []).filter((key) => keys.has(key));
+  const creekStart = landfall !== null ? landfall + c.surgeLead : f.rainLead + Math.min(f.maxTravel, mouthIndex * perRiverIndex);
+  const creekArrival = /* @__PURE__ */ new Map();
+  if (creekOrder.length > 0) {
+    const bed = creekOrder.map((key) => key.split(",").map(Number));
+    for (const key of input.creek.banks) {
+      const [q, r] = key.split(",").map(Number);
+      let best = 0;
+      let bestD = Infinity;
+      bed.forEach(([bq, br], i) => {
+        const d = (Math.abs(q - bq) + Math.abs(r - br) + Math.abs(q + r - bq - br)) / 2;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      });
+      creekArrival.set(key, creekStart + best * CREEK_WAVE_PER_TILE + CREEK_BANK_LAG);
+    }
+  }
   const tiles = /* @__PURE__ */ new Map();
   let duration = 0;
   for (const key of keys) {
@@ -2020,6 +2194,11 @@ function buildDepthField(input) {
       backwaterArrival = landfall + c.surgeLead + (mouthIndex - riverIndex) * STORM_TIMING.compound.backwaterPerIndex;
     }
     const windPeak = landfall !== null && !isSea ? toDepth(sample?.wind) : 0;
+    const onCreekBank = creekArrival.get(key);
+    if (onCreekBank !== void 0) {
+      if (surgePeak > 0) surgeArrival = onCreekBank;
+      if (floodPeak > 0) floodArrival = onCreekBank;
+    }
     const tile = { key, terrainId, surgePeak, floodPeak, surgeArrival, floodArrival, riverIndex, backwaterPeak, backwaterArrival, windPeak, house: input.houses.has(key), shallows: isSea && (fromLand.get(key) ?? 99) <= 2 };
     tiles.set(key, tile);
     if (surgePeak > 0) duration = Math.max(duration, surgeArrival + c.rise + c.hold + c.drain);
@@ -2027,7 +2206,9 @@ function buildDepthField(input) {
     if (backwaterPeak > 0) duration = Math.max(duration, backwaterArrival + c.rise + c.hold + c.drain);
   }
   if (landfall !== null) duration = Math.max(duration, landfall + c.rise + c.hold + c.drain + 2);
-  return { kind, tiles, mouthIndex, perRiverIndex, landfall, duration: duration + 1, floodStart: source };
+  const creek = creekOrder.length > 0 ? { order: creekOrder, banks: [...input.creek.banks], clean: input.creek.clean, start: creekStart, perTile: CREEK_WAVE_PER_TILE } : void 0;
+  if (creek) duration = Math.max(duration, creek.start + creek.order.length * creek.perTile + c.rise + c.hold + c.drain);
+  return { kind, tiles, mouthIndex, perRiverIndex, landfall, duration: duration + 1, floodStart: source, ...creek ? { creek } : {} };
 }
 
 // src/core/stormRecord.ts
@@ -2080,7 +2261,9 @@ function resolveWithField(state, args) {
     frontStrength,
     houses,
     // The level's own flood source (Section 16.5): the swell starts there.
-    floodSource: [...state.placed.entries()].filter(([, tile]) => tile.floodSource && tile.terrainId === "river").map(([key]) => key)
+    floodSource: [...state.placed.entries()].filter(([, tile]) => tile.floodSource && tile.terrainId === "river").map(([key]) => key),
+    // Section 49.5: St Inez creek's wave, from its mouth up.
+    ...state.creek ? { creek: { order: [...state.creek.order], banks: [...creekBankTiles(state).keys()], clean: state.creek.clean } } : {}
   });
   return { outcome, field, depth: levels.depth, wind: levels.wind };
 }
@@ -2164,9 +2347,9 @@ function placesInArea(places, area) {
 
 // src/core/resiliencePoints.ts
 var POINT_VALUES = {
-  home: 10,
-  place: 150,
-  objective: 300,
+  home: 30,
+  place: 50,
+  objective: 100,
   coastStanding: 20,
   coastProtecting: 30,
   biodiversity: 5,
@@ -2248,7 +2431,7 @@ function replayBuilds(builds, model) {
     const match = /^(-?\d{1,3}),(-?\d{1,3})$/.exec(entry.tile);
     if (!match) return done(`action ${i + 1}: bad tile`);
     const coord = { q: Number(match[1]), r: Number(match[2]) };
-    const outcome = entry.element === SKIP ? run.skipYear() : entry.element === REPAIR ? run.repair(coord) : entry.element === DEMOLISH ? run.demolish(coord) : run.build(coord, entry.element);
+    const outcome = entry.element === DREDGE ? run.dredge() : entry.element === SKIP ? run.skipYear() : entry.element === REPAIR ? run.repair(coord) : entry.element === DEMOLISH ? run.demolish(coord) : run.build(coord, entry.element);
     if (!outcome.ok) return done(`action ${i + 1}: ${outcome.reason ?? "refused"}`);
   }
   return done(null);
@@ -2549,7 +2732,8 @@ var ActionRun = class {
         prep: this.prep,
         areas: [...this.areas],
         phaseBuilds: [...this.phaseBuilds],
-        objectivesComplete: [...this.objectivesComplete]
+        objectivesComplete: [...this.objectivesComplete],
+        ...this.state.creek ? { creekClean: this.state.creek.clean } : {}
       })
     );
   }
@@ -2585,6 +2769,7 @@ var ActionRun = class {
       else if (faced > 0) inst.stormsSurvived = faced;
     }
     this.state.turn = copy.turn;
+    if (this.state.creek) this.state.creek.clean = copy.creekClean === true;
     if (copy.turn < this.totalYears) this.breakAged();
     this.state.coin = copy.coin;
     this.state.trust = copy.trust;
@@ -2602,7 +2787,7 @@ var ActionRun = class {
       const challenge = this.schedule.find((c) => c.id === job.challengeId);
       return challenge ? shelterOf(challenge) : void 0;
     };
-    const savedRowsFit = !!copy.prep && (!this.prepConfig?.model || copy.prep.every((job) => job.templateId.startsWith("model:") && NATURE_BASED.includes(job.elementId))) && copy.prep.every((job) => !(job.tiles ?? []).some((key) => shelterOfJob(job)?.has(key)));
+    const savedRowsFit = !!copy.prep && (!this.prepConfig?.model || copy.prep.every((job) => job.elementId === "dredge" || job.templateId.startsWith("model:") && NATURE_BASED.includes(job.elementId))) && copy.prep.every((job) => !(job.tiles ?? []).some((key) => shelterOfJob(job)?.has(key)));
     if (savedRowsFit) {
       this.prep = JSON.parse(JSON.stringify(copy.prep));
       this.objective = null;
@@ -2858,6 +3043,7 @@ var ActionRun = class {
    * where it cannot.
    */
   canBuildAnywhere() {
+    if (this.canDredge()) return true;
     for (const tile of this.state.placed.values()) if (this.state.buildableAt(tile.coord).length > 0) return true;
     return false;
   }
@@ -2888,6 +3074,62 @@ var ActionRun = class {
     this.moment++;
     const rowMiss = rows.length > 0 && !helps ? rows[0].place : void 0;
     return { ok: true, events: [...this.settle(), ...this.endYear()], ...rowMiss ? { rowMiss } : {} };
+  }
+  /**
+   * Section 48.4: whether Dredge and clean can be done now: the board has a creek, it is still choked and the run is
+   * not over. Once a game.
+   */
+  canDredge() {
+    return !this.finished && !!this.state.creek && !this.state.creek.clean;
+  }
+  /**
+   * Section 48.4: Dredge and clean the creek. One action for the whole creek, once a game; it is the year's action, as
+   * a build is, and ends the year. It earns no living coast, veteran or biodiversity points (it builds nothing). Logged
+   * at the creek's mouth as DREDGE, so the server's replay does it too.
+   */
+  dredge() {
+    if (this.finished) return refuse("The run has reached 2050.");
+    const creek = this.state.creek;
+    if (!creek) return refuse("There is no creek here.");
+    if (creek.clean) return refuse("The creek is already clean.");
+    creek.clean = true;
+    this.aheadCache = null;
+    const mouth = creekMouth(creek);
+    this.logAction(axialKey(mouth), DREDGE);
+    this.moment++;
+    return { ok: true, events: [...this.settle(), ...this.endYear()] };
+  }
+  /**
+   * Section 48.4: the preview of Dredge and clean, against `challenge` (Section 49.2: the next storm, of any kind): the homes
+   * it takes out of that storm's risk, from the same exposure the storm resolves with (preview equals result). Null
+   * when it cannot be done now or the storm has landed.
+   */
+  dredgeChange(challenge) {
+    if (!this.climate || !this.zones || this.landed.has(challenge.id) || !this.canDredge()) return null;
+    this.cardCache(challenge);
+    const cache = this.savedCache;
+    const known = cache.changes.get(DREDGE);
+    if (known) return known;
+    const trial = this.state.clone();
+    trial.creek.clean = true;
+    trial.turn = challenge.turn - 1;
+    const after = new Set(computeExposure(trial, this.zones, challenge.kind, this.intensityOf(challenge), this.climate.intensityPerStrength, {
+      combos: computeCombos(trial).bonus,
+      houseStars: this.houseStarsFor(challenge),
+      houseRule: this.houseRule,
+      landfallSites: cache.site === null ? null : [cache.site],
+      sheltered: shelterOf(challenge),
+      wind: challenge.wind,
+      turn: challenge.turn - 1
+    }).housesAtRisk);
+    const before = new Set(cache.beforeKeys);
+    const change = { saved: [...before].filter((key) => !after.has(key)), added: [...after].filter((key) => !before.has(key)) };
+    cache.changes.set(DREDGE, change);
+    return change;
+  }
+  /** Section 49.2: the next storm still to come; the creek's water comes in every one (the 2030 cyclone too). */
+  nextCreekStorm() {
+    return this.schedule.find((c) => !this.landed.has(c.id)) ?? null;
   }
   /**
    * Removes something the player built. It is the year's build, as building
@@ -3010,6 +3252,58 @@ var ActionRun = class {
     const after = this.schedule.map((c) => this.stormPoints.get(c.id)?.standing ?? []);
     this.endPoints = endPoints(this.state.biodiversity - this.bioStart, after, config.values);
   }
+  /**
+   * Section 48.4: what St Inez creek did in each storm that brought a flood, for its result card: the homes a clean
+   * creek kept dry (the choked creek would have flooded them), or the homes the choked creek flooded (a clean one would
+   * have kept them dry). Worked out as the storm comes, on the board as it stands, with the same exposure it resolves with.
+   */
+  creekEffects = /* @__PURE__ */ new Map();
+  /**
+   * Section 48.7: the homes each storm would have hit with nothing built: the board as the storm came, with every
+   * defense the player built taken away and the creek left choked (the standing nature stays: it is not the
+   * player's, Section 41.6). For the result card's "With nothing built, all M would have been hit".
+   */
+  nothingBuilt = /* @__PURE__ */ new Map();
+  /** The homes `challenge` would hit now with nothing of the player's built (see `nothingBuilt`). */
+  nothingBuiltAtRisk(challenge) {
+    if (!this.climate || !this.zones) return 0;
+    const board = this.state.clone();
+    for (const [key, inst] of [...board.elements]) if (!inst.fromStart && (ELEMENT_BY_ID.get(inst.elementId)?.effects.resilience ?? 0) > 0) board.elements.delete(key);
+    if (board.creek) board.creek.clean = false;
+    return this.exposureOn(board, challenge).housesAtRisk.length;
+  }
+  /** The exposure of `challenge` on `board`, with the run's own rules (the same call the creek's and the card's use). */
+  exposureOn(board, challenge) {
+    const site = this.landfallOf(challenge);
+    return computeExposure(board, this.zones, challenge.kind, this.intensityOf(challenge), this.climate.intensityPerStrength, {
+      combos: this.combos,
+      houseRule: this.houseRule,
+      houseStars: this.houseStarsFor(challenge),
+      landfallSites: site === null ? null : [site],
+      sheltered: shelterOf(challenge),
+      wind: challenge.wind,
+      turn: board.turn
+    });
+  }
+  noteCreek(challenge) {
+    const creek = this.state.creek;
+    if (!creek || !this.climate || !this.zones) return;
+    const atRisk = (clean) => {
+      const board = this.state.clone();
+      board.creek.clean = clean;
+      const site = this.landfallOf(challenge);
+      return computeExposure(board, this.zones, challenge.kind, this.intensityOf(challenge), this.climate.intensityPerStrength, {
+        combos: this.combos,
+        houseRule: this.houseRule,
+        houseStars: this.houseStarsFor(challenge),
+        landfallSites: site === null ? null : [site],
+        sheltered: shelterOf(challenge),
+        wind: challenge.wind,
+        turn: this.state.turn
+      }).housesAtRisk.length;
+    };
+    this.creekEffects.set(challenge.id, { clean: creek.clean, homes: Math.max(0, atRisk(false) - atRisk(true)) });
+  }
   /** A storm resolves against the board. */
   land(challenge) {
     const events = [];
@@ -3030,6 +3324,8 @@ var ActionRun = class {
         wind: challenge.wind
       };
       const before = this.pointsConfig ? this.state.clone() : null;
+      this.noteCreek(challenge);
+      this.nothingBuilt.set(challenge.id, this.nothingBuiltAtRisk(challenge));
       const record = resolveStorm(this.state, args);
       this.outcomes.set(challenge.id, record.outcome);
       this.stormRecords.set(challenge.id, record);
@@ -3056,6 +3352,8 @@ var WEATHERED_TRUST_BONUS = 2;
 var GameState = class _GameState {
   placed = /* @__PURE__ */ new Map();
   claimed = /* @__PURE__ */ new Set();
+  /** Section 48.4: St Inez creek (Panjim), choked until dredged; null on a board without one. */
+  creek = null;
   elements = /* @__PURE__ */ new Map();
   // coord key -> instance
   /**
@@ -3202,6 +3500,7 @@ var GameState = class _GameState {
     copy.economyEnabled = this.economyEnabled;
     copy.growthEnabled = this.growthEnabled;
     for (const key of this.reserved) copy.reserved.add(key);
+    if (this.creek) copy.creek = { ...this.creek, order: [...this.creek.order], keys: new Set(this.creek.keys) };
     return copy;
   }
   /**
@@ -3251,6 +3550,7 @@ var GameState = class _GameState {
     const tile = this.placed.get(key);
     const there = this.elements.get(key);
     if (!tile || tile.scenery || !this.claimed.has(key) || there && !there.broken || this.reserved.has(key) || this.unbuildable.has(key)) return [];
+    if (this.creek?.keys.has(key)) return [];
     const results = [];
     for (const def of ELEMENT_BY_ID.values()) {
       if (!def.validTerrainIds.includes(tile.terrainId) || this.excludedElements.has(def.id) || RETIRED_ELEMENTS.has(def.id)) continue;
@@ -3470,6 +3770,25 @@ var GameState = class _GameState {
   }
 };
 
+// src/core/southCoast.ts
+var SOUTH_COAST_NO_BUILD = {
+  /** The board it applies to (src/data/maps/panaji.json). */
+  mapId: "panaji",
+  /** The first row of the south shore. */
+  fromRow: 31,
+  /** Tiles in those rows that keep their builds: the Dona Paula tip on the Miramar side. */
+  keep: ["-15,31"]
+};
+function southCoastNoBuild(mapId, tiles) {
+  const out2 = /* @__PURE__ */ new Set();
+  if (mapId !== SOUTH_COAST_NO_BUILD.mapId) return out2;
+  for (const { coord } of tiles) {
+    const key = `${coord.q},${coord.r}`;
+    if (coord.r >= SOUTH_COAST_NO_BUILD.fromRow && !SOUTH_COAST_NO_BUILD.keep.includes(key)) out2.add(key);
+  }
+  return out2;
+}
+
 // src/core/rng.ts
 function hashSeed(text) {
   let hash = 2166136261;
@@ -3481,7 +3800,7 @@ function hashSeed(text) {
 }
 
 // src/levels/townLayout.ts
-var FONTAINHAS_WALLS = [1, 2, 3, 4, 5, 7, 8, 6];
+var FONTAINHAS_WALLS = [15, 16, 17, 18, 1, 19, 20, 4];
 var CALM_WALLS = [0, 0, 10, 11, 12, 13, 14, 9, 1, 4];
 var FONTAINHAS_REACH = 2;
 var EMPTY_SHARE = 0.16;
@@ -3652,7 +3971,7 @@ function addFabric(seed, paletteFor, plots, buildings, roads, bridges) {
 var MONEY_ONLY = ["beachside_resort", "yacht"];
 function boardSetup(level, map) {
   const fill = level.houses;
-  const setup = { startingElements: [], effectScale: /* @__PURE__ */ new Map(), excluded: /* @__PURE__ */ new Set(), unbuildable: /* @__PURE__ */ new Set() };
+  const setup = { startingElements: [], effectScale: /* @__PURE__ */ new Map(), excluded: /* @__PURE__ */ new Set(), unbuildable: /* @__PURE__ */ new Set(), creek: map.creek ? newCreek(map.creek) : null };
   const tiles = new Set(map.tiles.map((tile) => axialKey(tile.coord)));
   const standing = (level.standingDefences ?? []).filter((d) => tiles.has(`${d.q},${d.r}`)).map((d) => ({ coord: { q: d.q, r: d.r }, elementId: d.elementId, fromStart: true }));
   if (!fill) {
@@ -3695,6 +4014,7 @@ function boardSetup(level, map) {
       if (id === "coast" && (distance.get(key) ?? Infinity) > fill.coastBuildRange) setup.unbuildable.add(key);
     }
   }
+  for (const key of southCoastNoBuild(map.id, map.tiles)) setup.unbuildable.add(key);
   return setup;
 }
 
@@ -7807,6 +8127,59 @@ var panaji_default = {
     }
   ],
   skirtOpenSeaWestFromRow: 10,
+  creek: {
+    name: "St Inez creek",
+    tiles: [
+      [
+        7,
+        9
+      ],
+      [
+        7,
+        10
+      ],
+      [
+        6,
+        11
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        4,
+        13
+      ],
+      [
+        3,
+        14
+      ],
+      [
+        3,
+        15
+      ],
+      [
+        3,
+        16
+      ],
+      [
+        2,
+        17
+      ],
+      [
+        1,
+        18
+      ],
+      [
+        0,
+        18
+      ],
+      [
+        -1,
+        19
+      ]
+    ]
+  },
   unplayable: [
     [
       0,
@@ -12151,7 +12524,7 @@ var panaji_default = {
       q: 7,
       r: 9,
       terrainId: "river",
-      elevationM: 7.5
+      elevationM: 0.5
     },
     {
       q: 8,
@@ -12361,7 +12734,7 @@ var panaji_default = {
       q: 7,
       r: 10,
       terrainId: "river",
-      elevationM: 7.5
+      elevationM: 0.68
     },
     {
       q: 8,
@@ -12565,7 +12938,7 @@ var panaji_default = {
       q: 6,
       r: 11,
       terrainId: "river",
-      elevationM: 7
+      elevationM: 0.86
     },
     {
       q: 7,
@@ -12769,7 +13142,7 @@ var panaji_default = {
       q: 5,
       r: 12,
       terrainId: "river",
-      elevationM: 5
+      elevationM: 1.05
     },
     {
       q: 6,
@@ -12973,7 +13346,7 @@ var panaji_default = {
       q: 4,
       r: 13,
       terrainId: "river",
-      elevationM: 5
+      elevationM: 1.23
     },
     {
       q: 5,
@@ -13177,7 +13550,7 @@ var panaji_default = {
       q: 3,
       r: 14,
       terrainId: "river",
-      elevationM: 6
+      elevationM: 1.41
     },
     {
       q: 4,
@@ -13387,7 +13760,7 @@ var panaji_default = {
       q: 3,
       r: 15,
       terrainId: "river",
-      elevationM: 5
+      elevationM: 1.59
     },
     {
       q: 4,
@@ -13597,7 +13970,7 @@ var panaji_default = {
       q: 3,
       r: 16,
       terrainId: "river",
-      elevationM: 4.5
+      elevationM: 1.77
     },
     {
       q: 4,
@@ -13801,7 +14174,7 @@ var panaji_default = {
       q: 2,
       r: 17,
       terrainId: "river",
-      elevationM: 4.5
+      elevationM: 1.95
     },
     {
       q: 3,
@@ -13999,13 +14372,13 @@ var panaji_default = {
       q: 0,
       r: 18,
       terrainId: "river",
-      elevationM: 3
+      elevationM: 2.32
     },
     {
       q: 1,
       r: 18,
       terrainId: "river",
-      elevationM: 3.5
+      elevationM: 2.14
     },
     {
       q: 2,
@@ -14203,7 +14576,7 @@ var panaji_default = {
       q: -1,
       r: 19,
       terrainId: "river",
-      elevationM: 1.5
+      elevationM: 2.5
     },
     {
       q: 0,
@@ -18399,6 +18772,7 @@ function fromFile(file) {
     unplayableEastFrom: data.unplayableEastFrom,
     dry: data.dry ?? [],
     skirtOpenSeaWestFromRow: data.skirtOpenSeaWestFromRow,
+    ...data.creek ? { creek: data.creek } : {},
     tiles: data.tiles.map((tile) => {
       const placed = tile.elevationM === void 0 ? { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId } : { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId, elevationM: tile.elevationM };
       if (scenery.has(`${tile.q},${tile.r}`)) placed.scenery = true;
@@ -18476,6 +18850,7 @@ function newPanjimRun(options = {}) {
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
   for (const m of map.monuments) state.reserved.add(`${m.q},${m.r}`);
   const points = options.points ?? true;

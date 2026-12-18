@@ -30,13 +30,14 @@ export interface MapLayerSettings {
  * slider, so it migrates to the new default (keeping their on/off); any
  * other value was chosen, and is kept.
  */
-const STORAGE_KEY = "riptide-rising:map-layer:v4";
-const LEGACY: readonly { key: string; oldDefault: number }[] = [
-  { key: "riptide-rising:map-layer:v3", oldDefault: 0.32 },
-  { key: "riptide-rising:map-layer:v2", oldDefault: 0.23 }
-];
-/** 21%: the streets and roads read under the tiles while the board's own colours lead. */
-export const DEFAULT_MAP_LAYER: MapLayerSettings = { visible: true, opacity: 0.21 };
+const STORAGE_KEY = "riptide-rising:map-layer:v5";
+/**
+ * Section 48 (owner decision of 17 December 2026): the street map is off by default; the ☰ switch still turns it on,
+ * at 21%. A setting saved by an earlier version (v2 to v4) is not read, so every player starts on the new default.
+ */
+const LEGACY: readonly { key: string; oldDefault: number }[] = [];
+/** Off; 21% when switched on: the streets and roads read under the tiles while the board's own colours lead. */
+export const DEFAULT_MAP_LAYER: MapLayerSettings = { visible: false, opacity: 0.21 };
 const MIN_OPACITY = 0.1;
 const MAX_OPACITY = 1;
 

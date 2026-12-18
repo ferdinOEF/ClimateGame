@@ -26,10 +26,12 @@ export const PALETTE: Record<string, THREE.Color> = {
   // lime it was (#8FBF3E). The lime fought the buildings and the heat for
   // attention; this sits back, and still parts clearly from sand, wetland,
   // river and sea (luminance about 160, as before).
-  landGreen: new THREE.Color("#8EAB4F"), // land (interior)
-  sandGold: new THREE.Color("#F0B94A"), // beach — sun-bleached sand gold
+  // Section 48.1: golden hour. The ground a softer green, the sand a sand colour (not orange under the warm sun),
+  // and a warm evening sky.
+  landGreen: new THREE.Color("#93B562"), // land (interior)
+  sandGold: new THREE.Color("#D6C6A4"), // beach — sand
   fog: new THREE.Color("#D9E6E0"),
-  sky: new THREE.Color("#CFE6E8"),
+  sky: new THREE.Color("#F2D7B6"),
   // Element accent colors — deliberately distinct from every terrain
   // colorKey above so a prop never blends into the tile it sits on. Organic
   // greens for NBS, flat concrete gray for engineered, earthy bund-brown

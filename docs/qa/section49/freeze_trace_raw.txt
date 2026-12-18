@@ -1,0 +1,40 @@
+== before 1366 768
+| Round | Longest task ms | Long tasks | Worst frame gap ms | Shaders compiled | Programs linked | Compile+link ms | Live programs | Board mean ms | Board p95 ms | Click to 4 s on board ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2014 | 67 | 2817 | 122 | 61 | 17 | -1 | 249.3 | 367 | 17458 |
+| 2 | 1959 | 66 | 2550 | 124 | 62 | 17 | -1 | 250.2 | 350 | 17070 |
+| 3 | 2024 | 67 | 2633 | 126 | 63 | 23 | -1 | 251.2 | 333 | 17139 |
+| 4 | 1718 | 68 | 2283 | 122 | 61 | 19 | -1 | 237.2 | 317 | 16457 |
+| 5 | 1868 | 67 | 2367 | 124 | 62 | 23 | -1 | 242.9 | 317 | 16641 |
+console errors: 5 [
+  'Failed to load resource: the server responded with a status of 404 (Not Found)',
+== after 1366 768
+| Round | Longest task ms | Long tasks | Worst frame gap ms | Shaders compiled | Programs linked | Compile+link ms | Live programs | Board mean ms | Board p95 ms | Click to 4 s on board ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1777 | 69 | 1800 | 186 | 93 | 618 | 93 | 181.5 | 350 | 13285 |
+| 2 | 1818 | 65 | 1850 | 186 | 93 | 740 | 93 | 191.9 | 350 | 13120 |
+| 3 | 1910 | 66 | 1933 | 186 | 93 | 772 | 93 | 192.4 | 350 | 13158 |
+| 4 | 1911 | 64 | 1950 | 186 | 93 | 807 | 93 | 191.2 | 350 | 13115 |
+| 5 | 1983 | 65 | 2017 | 186 | 93 | 792 | 93 | 193.9 | 350 | 13236 |
+console errors: 5 [
+  'Failed to load resource: the server responded with a status of 404 (Not Found)',
+== before 1920 1080
+| Round | Longest task ms | Long tasks | Worst frame gap ms | Shaders compiled | Programs linked | Compile+link ms | Live programs | Board mean ms | Board p95 ms | Click to 4 s on board ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2131 | 57 | 2967 | 124 | 62 | 17 | -1 | 339.8 | 583 | 20241 |
+| 2 | 2016 | 56 | 2617 | 124 | 62 | 20 | -1 | 335 | 600 | 19540 |
+| 3 | 1981 | 56 | 2600 | 124 | 62 | 19 | -1 | 339.2 | 617 | 19434 |
+| 4 | 2010 | 56 | 2567 | 124 | 62 | 18 | -1 | 336.2 | 617 | 19299 |
+| 5 | 2001 | 57 | 2533 | 124 | 62 | 18 | -1 | 327.9 | 617 | 19188 |
+console errors: 5 [
+  'Failed to load resource: the server responded with a status of 404 (Not Found)',
+== after 1920 1080
+| Round | Longest task ms | Long tasks | Worst frame gap ms | Shaders compiled | Programs linked | Compile+link ms | Live programs | Board mean ms | Board p95 ms | Click to 4 s on board ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1835 | 55 | 1933 | 186 | 93 | 705 | 93 | 259 | 917 | 15309 |
+| 2 | 1919 | 54 | 1950 | 186 | 93 | 756 | 93 | 265.5 | 633 | 15297 |
+| 3 | 1890 | 53 | 1900 | 186 | 93 | 765 | 93 | 256.6 | 633 | 15028 |
+| 4 | 1921 | 54 | 1950 | 186 | 93 | 755 | 93 | 262.3 | 617 | 15292 |
+| 5 | 1930 | 54 | 1950 | 186 | 93 | 793 | 93 | 264.1 | 617 | 15467 |
+console errors: 5 [
+  'Failed to load resource: the server responded with a status of 404 (Not Found)',

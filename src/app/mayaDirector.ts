@@ -29,8 +29,10 @@ export interface DirectorContext {
   blocked: () => boolean;
   /** A board tile on screen, in container pixels; null if off screen. */
   project: (coord: AxialCoord) => { x: number; y: number } | null;
-  /** Section 34b.3: Last call's camera move, to a tile, with the tiles to keep clear of the HUD card and Maya. */
+  /** Section 34b.3: a camera move to a tile, with the tiles to keep clear of the HUD card and Maya (only when asked). */
   focus: (coord: AxialCoord, tiles?: readonly AxialCoord[]) => void;
+  /** Section 48.6: the camera stays still after a build; Last call points an arrow at the edge of the screen instead. */
+  pointTo?: (coord: AxialCoord, name: string) => void;
   landmarks: readonly { name: string; q: number; r: number }[];
   /** The Tutorial (Section 15): no hello, tips or warnings; the controller says its own coaching lines. */
   quiet?: boolean;
@@ -175,7 +177,8 @@ export class MayaDirector {
             text: warningLine(helpful ? "lastCallHelp" : "lastCall", place, next.kind, exposure.housesAtRisk.length),
             state: "warning",
             urgent: true,
-            onShow: () => this.ctx.focus(coord, [coord, ...exposure.housesAtRisk.map(coordOf).filter((h) => hexDistance(h, coord) <= 2)])
+            // Section 48.6: no camera move after a build: an arrow at the edge of the screen, with the place's name.
+            onShow: () => this.ctx.pointTo?.(coord, place)
           });
         } else if (this.warned.has(next.id)) {
           this.maya.say({ id: `fixed:${next.id}`, text: warningLine("fixed", this.lastPlace ?? "Panjim", next.kind), state: "celebrates", urgent: true });

@@ -1,0 +1,31 @@
+== 1920x1080 low
+frames board {"frames":22,"meanMs":190.5,"p50":200,"p95":216.7}
+frames dredging {"frames":16,"meanMs":195.6,"p50":216.6,"p95":216.7}
+frames storm {"frames":17,"meanMs":242.2,"p50":250.1,"p95":283.3}
+errors 0
+== 1920x1080 medium
+frames board {"frames":11,"meanMs":389.3,"p50":433.2,"p95":449.9}
+frames dredging {"frames":8,"meanMs":398.2,"p50":450,"p95":466.7}
+frames storm {"frames":9,"meanMs":462.9,"p50":516.7,"p95":550}
+errors 0
+== 1920x1080 high
+frames board {"frames":10,"meanMs":408.7,"p50":450,"p95":483.3}
+frames dredging {"frames":8,"meanMs":419.3,"p50":483.3,"p95":500}
+frames storm {"frames":9,"meanMs":487,"p50":549.9,"p95":583.4}
+errors 0
+== 1366x768 low
+frames board {"frames":33,"meanMs":123.2,"p50":133.3,"p95":133.5}
+frames dredging {"frames":25,"meanMs":123,"p50":133.3,"p95":133.4}
+frames storm {"frames":28,"meanMs":146.9,"p50":150,"p95":166.7}
+errors 0
+== 1366x768 medium
+frames board {"frames":15,"meanMs":276.8,"p50":299.9,"p95":333.3}
+frames dredging {"frames":12,"meanMs":269,"p50":299.9,"p95":316.7}
+frames storm {"frames":14,"meanMs":299.6,"p50":316.7,"p95":366.6}
+errors 0
+== 1366x768 high
+frames board {"frames":14,"meanMs":292.4,"p50":316.6,"p95":350}
+frames dredging {"frames":12,"meanMs":274,"p50":300,"p95":316.7}
+frames storm {"frames":13,"meanMs":311.4,"p50":333.3,"p95":350.1}
+errors 0
+EXIT

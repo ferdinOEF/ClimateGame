@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { axialToWorld, axialKey, neighbor, type AxialCoord } from "@core/hex";
-import { STORM_TIMING, combinedDepth, type DepthField } from "@core/hazard";
+import { DAMAGE_DEPTH, STORM_TIMING, combinedDepth, waterEnvelope, type DepthField } from "@core/hazard";
 import { FRONTS, type ZoneIndex } from "@core/zones";
 import { buildStormScript, stormStartTime, testedDefences, type StormEvent, type StormScript } from "@core/stormScript";
 import type { StormRecord } from "@core/stormRecord";
+import { PLURAL } from "@core/phaseResult";
 import type { StormWater, WaterTile } from "@render/storm/stormWater";
 import type { StormSky } from "@render/storm/stormSky";
 import type { StormManager } from "@render/stormManager";
@@ -51,9 +52,16 @@ export interface StormDirectorDeps {
    * (beside its glow), in place of the word on the first few. Absent: the words as before.
    */
   defenceName?: (elementId: string) => string | null;
+  /** Section 48.7 (review): whether the defense on this tile stood from the first turn (not the player's own). */
+  standingNature?: (key: string) => boolean;
   /** A capped, rate-limited lightning flash on screen (alpha ≤ 0.25). */
   screenFlash: () => void;
   reducedMotion: () => boolean;
+  /**
+   * Section 49.5: St Inez creek's wave (render/creekVisual.ts `setSurge`): set every frame while a storm with a creek
+   * plays, null at its end. `centres` the bed's tile centres, mouth first, for the camera.
+   */
+  creek?: { setSurge: (surge: { front: number; swell: readonly number[]; banks: readonly number[]; clean: boolean } | null) => void; centres: readonly { x: number; z: number }[] };
   /** Sound cues: thunder, a defence answering, the end. */
   sound?: (cue: StormCue) => void;
   /** The storm's sound levels, 0–1 each: wind, sea, rain. */
@@ -68,11 +76,19 @@ export interface StormPlayHooks {
   hurry: () => boolean;
   /** The storm moves into a new phase; `line` is what Maya says about it. */
   onPhase?: (phase: string, line: string) => void;
+  /** Section 48.7: every phase as it comes, hurried or not (the banner's steps): its name and its index. */
+  onStage?: (phase: string, index: number) => void;
 }
 
 const SLOW_SCALE = 0.4;
 const SLOW_SECONDS = 1.5;
 const HURRY_SCALE = 4;
+/**
+ * Section 48.7 (owner decision of 17 December 2026): a storm plays in about 8 s, then the result. The clock runs at
+ * the pace that fits the storm's script (from its start to its end) into this many seconds; the slow beat and the
+ * hurry are relative to it.
+ */
+export const STORM_PLAY_SECONDS = 8;
 /** Section 37.1: seconds (storm time) over which the sky, the wind, the rain and the water come in from the start. */
 const LEAD_RAMP = 1.5;
 const WET_SAND = new THREE.Color("#c9b98f");
@@ -168,6 +184,9 @@ export class StormDirector {
     this.hooks = hooks;
     this.start = stormStartTime(record.field);
     this.t = this.start;
+    this.pace = Math.max(1, (this.script.duration - this.start) / STORM_PLAY_SECONDS);
+    if (this.skipPending) this.t = Math.max(this.t, this.script.duration);
+    this.skipPending = false;
     this.nextEvent = 0;
     this.lastMs = null;
     this.slowUntilMs = 0;
@@ -179,7 +198,12 @@ export class StormDirector {
     this.nextPhase = 0;
     this.fills.clear();
     this.layoutPaths(record);
-    const tiles: WaterTile[] = this.deps.tiles.map(({ coord, terrainId }) => ({ key: axialKey(coord), q: coord.q, r: coord.r, terrainId, top: this.deps.heightAt(coord) }));
+    // Section 49.5: St Inez creek's bed and banks are drawn by the creek itself (its wave, the brown overflow with
+    // plastic), not by the storm's water layer, when the creek is drawn (`deps.creek`).
+    const creekKeys = new Set(this.deps.creek && record.field.creek ? [...record.field.creek.order, ...record.field.creek.banks] : []);
+    const tiles: WaterTile[] = this.deps.tiles
+      .map(({ coord, terrainId }) => ({ key: axialKey(coord), q: coord.q, r: coord.r, terrainId, top: this.deps.heightAt(coord) }))
+      .filter((tile) => !creekKeys.has(tile.key));
     this.khazans = [...tested].filter(([, id]) => id === "khazan").map(([key]) => key);
     this.deps.water.begin(
       record.field,
@@ -285,6 +309,32 @@ export class StormDirector {
     }
   }
 
+  /**
+   * Section 49.5: the wave up St Inez creek, from the core's creek timing (`DepthField.creek`): its front climbs one
+   * bed tile every `perTile` seconds from the mouth; each bed tile rises behind it (a clean creek a little, and drains
+   * back), and a bank's overflow is the core's own water there (only a choked creek's banks have any), so the homes
+   * fall as the brown water reaches them.
+   */
+  private creekFrame(t: number): void {
+    const creek = this.field?.creek;
+    if (!creek || !this.deps.creek || !this.field) return;
+    const front = (t - creek.start) / creek.perTile;
+    const swell = creek.order.map((_key, i) => waterEnvelope(t - (creek.start + i * creek.perTile), 1.2, creek.clean ? 0.8 : 4, creek.clean ? 2.5 : 5));
+    const field = this.field;
+    const banks = creek.banks.map((key) => Math.min(1, combinedDepth(field, key, t) / DAMAGE_DEPTH));
+    this.deps.creek.setSurge({ front: front >= -1 && front <= creek.order.length + 2 ? front : -10, swell, banks, clean: creek.clean });
+  }
+
+  /** Section 49.5: whether the creek's banks take water in this storm (choked, with homes beside it). */
+  private creekInPath(): boolean {
+    const creek = this.field?.creek;
+    if (!creek || !this.field) return false;
+    return creek.banks.some((key) => {
+      const tile = this.field!.tiles.get(key);
+      return !!tile && tile.house && (tile.surgePeak > 0 || tile.floodPeak > 0);
+    }) || creek.clean;
+  }
+
   private frameCamera(): void {
     const kind = this.record?.kind;
     if (kind === "flood") {
@@ -292,9 +342,38 @@ export class StormDirector {
       this.deps.fitTo(34, 22);
     } else {
       const at = this.landfall.clone().addScaledVector(this.seaward, kind === "compound" ? 1.5 : 3);
+      let width = kind === "compound" ? 34 : 30;
+      let depth = kind === "compound" ? 22 : 20;
+      // Section 49.5: when the creek's homes are in the storm's path, the frame takes in the creek too.
+      const centres = this.deps.creek?.centres ?? [];
+      if (this.creekInPath() && centres.length > 0) {
+        const c = centroid([]);
+        for (const p of centres) c.add(new THREE.Vector2(p.x, p.z));
+        c.divideScalar(centres.length);
+        const span = at.distanceTo(c);
+        at.lerp(c, 0.5);
+        width = Math.max(width, span * 1.6 + 14);
+        depth = Math.max(depth, span * 1.0 + 10);
+      }
       this.deps.focusOn(at.x, at.y);
-      this.deps.fitTo(kind === "compound" ? 34 : 30, kind === "compound" ? 22 : 20);
+      this.deps.fitTo(width, depth);
     }
+  }
+
+  private skipPending = false;
+
+  /** Section 48.7: storm seconds per second, so the storm plays in about STORM_PLAY_SECONDS. */
+  private pace = 1;
+
+  /** Section 48.7: "Skip to result": the clock jumps to the storm's end (every moment it passes still fires). */
+  skipToEnd(): void {
+    // Pressed in the lead in, before this storm's script is set (review): play() honours it.
+    if (!this.record) {
+      this.skipPending = true;
+      return;
+    }
+    if (!this.script || this.frozenAt !== null) return;
+    this.t = Math.max(this.t, this.script.duration);
   }
 
   /** Called every frame. */
@@ -303,9 +382,9 @@ export class StormDirector {
     const dt = this.lastMs === null ? 0 : Math.min(0.1, (nowMs - this.lastMs) / 1000);
     this.lastMs = nowMs;
     const reduced = this.deps.reducedMotion();
-    let scale = 1;
-    if (nowMs < this.slowUntilMs && !reduced) scale = SLOW_SCALE;
-    if (this.hooks.hurry()) scale = HURRY_SCALE;
+    let scale = this.pace;
+    if (nowMs < this.slowUntilMs && !reduced) scale = this.pace * SLOW_SCALE;
+    if (this.hooks.hurry()) scale = this.pace * HURRY_SCALE;
     if (this.frozenAt !== null) {
       this.t = this.frozenAt;
     } else {
@@ -332,7 +411,9 @@ export class StormDirector {
       this.pulses.set(key, wet ? Math.max(beat, was - dt * 2) : Math.max(0, was - dt * 0.8));
     }
     while (this.nextPhase < this.phases.length && this.phases[this.nextPhase].t <= t) {
+      const index = this.nextPhase;
       const phase = this.phases[this.nextPhase++];
+      this.hooks.onStage?.(phase.name, index);
       if (!this.hooks.hurry()) this.hooks.onPhase?.(phase.name, phase.line);
     }
     // Khazans fill as the flood reaches them, and hold it.
@@ -352,6 +433,7 @@ export class StormDirector {
     this.deps.ambience?.(levels.wind, kind === "flood" ? 0.25 : Math.max(0.25, levels.wind), levels.rain);
 
     this.deps.water.update({ t, wind: levels.wind, fade: fadeIn * fadeOut, pulses: this.pulses, fills: this.fills });
+    this.creekFrame(t);
     this.deps.water.tick(nowMs / 1000, this.windDir);
     this.updateSky(t, kind, duration);
     this.drawBack(t);
@@ -460,7 +542,11 @@ export class StormDirector {
         } else if (event.first || this.labelled < 4) {
           // A word over the first few, so the screen does not fill with them.
           this.labelled++;
-          this.deps.label(coord, event.result === "held" ? "Absorbed" : event.result === "overwhelmed" ? "Overwhelmed" : "Failed", event.result === "held" ? "good" : event.result === "overwhelmed" ? "warn" : "bad");
+          // Section 48.7: the foam stops at a defense that holds: "Held by your dunes".
+          // "Your" only for the player's own (Section 41.6): the nature that stood from the first turn is "the".
+          const owner = this.deps.standingNature?.(event.key) ? "the" : "your";
+          const held = `Held by ${owner} ${(PLURAL[event.elementId] ?? "defenses").toLowerCase()}`;
+          this.deps.label(coord, event.result === "held" ? held : event.result === "overwhelmed" ? "Overwhelmed" : "Failed", event.result === "held" ? "good" : event.result === "overwhelmed" ? "warn" : "bad");
         }
         if (event.first && !reduced && !this.hooks?.hurry()) {
           this.slowUntilMs = nowMs + SLOW_SECONDS * 1000;
@@ -519,6 +605,7 @@ export class StormDirector {
       if (event.type === "house" || event.type === "landmark" || (event.type === "defence" && event.result !== "held")) this.fire(event, 0, true);
     }
     for (const coord of this.shoreSea) this.deps.setTint(coord, null);
+    this.deps.creek?.setSurge(null);
     this.deps.water.end();
     this.deps.sky.hide();
     this.deps.weather.setWind(null);

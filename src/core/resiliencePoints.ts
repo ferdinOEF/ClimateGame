@@ -7,6 +7,7 @@ import { placesInArea, type Place } from "./phaseResult";
 import type { StormArgs, StormRecord } from "./stormRecord";
 import type { ScheduledChallenge } from "./climate";
 import type { ActionRun } from "./actionRun";
+import { DREDGE } from "./creek";
 
 /**
  * Section 35.1: Play Panjim's points (a game rule: "In this game, points…"). Counted only when a storm resolves, from
@@ -45,13 +46,14 @@ export interface PointValues {
 }
 
 /**
- * Section 35.6: tuned on the bots (docs/qa/section35/points.md): from the brief's starting values only Iconic places
- * moved, 250 to 150, so no single source passes 40% of a best play run's total (it was 46%, Places).
+ * Section 35.6: tuned on the bots (docs/qa/section35/points.md). Section 48.5 (owner decision of 17 December 2026):
+ * homes count most: a home 10 to 30, an iconic place 150 to 50, an objective 300 to 100, so homes are the biggest
+ * share of a median run's points.
  */
 export const POINT_VALUES: Readonly<PointValues> = {
-  home: 10,
-  place: 150,
-  objective: 300,
+  home: 30,
+  place: 50,
+  objective: 100,
   coastStanding: 20,
   coastProtecting: 30,
   biodiversity: 5,
@@ -230,7 +232,7 @@ export function replayBuilds(builds: readonly BuildEntry[], model: PointsModel):
     const match = /^(-?\d{1,3}),(-?\d{1,3})$/.exec(entry.tile);
     if (!match) return done(`action ${i + 1}: bad tile`);
     const coord = { q: Number(match[1]), r: Number(match[2]) };
-    const outcome = entry.element === SKIP ? run.skipYear() : entry.element === REPAIR ? run.repair(coord) : entry.element === DEMOLISH ? run.demolish(coord) : run.build(coord, entry.element);
+    const outcome = entry.element === DREDGE ? run.dredge() : entry.element === SKIP ? run.skipYear() : entry.element === REPAIR ? run.repair(coord) : entry.element === DEMOLISH ? run.demolish(coord) : run.build(coord, entry.element);
     if (!outcome.ok) return done(`action ${i + 1}: ${outcome.reason ?? "refused"}`);
   }
   return done(null);

@@ -3,6 +3,7 @@ import { axialDistance, axialKey, axialToWorld, neighbor } from "./hex";
 import { ELEMENT_BY_ID, type ElementDef } from "./elements";
 import type { GameState } from "./gameState";
 import type { ChallengeKind, WindOverride } from "./climate";
+import { CREEK_CHOKED_M, CREEK_MOUTH_REACH_HEX, creekBankTiles } from "./creek";
 
 /**
  * The hazard model: where the water goes, tile by tile. Section 4.
@@ -375,6 +376,13 @@ export interface WaterField {
   /** The surge's level where it came ashore, and the flood's level at its source, game metres. */
   surgeLevel: number;
   floodLevel: number;
+  /**
+   * Section 49.2: St Inez creek in this storm (core/creek.ts), absent on a map without it. `atMouthM` is the water's
+   * level where it enters at the mouth; `levelM` the level a choked creek holds (null when the creek is clean); `banks`
+   * the depth of the creek's water on each bank tile it reaches (also in `depth`, and in `flood`, or in a cyclone `surge`); `side` the depth on
+   * the creek's own tiles.
+   */
+  creek?: { clean: boolean; atMouthM: number; levelM: number | null; banks: Map<string, number>; side: Map<string, number> };
 }
 
 /**
@@ -592,18 +600,21 @@ class LevelHeap {
  * highest level any path brings it; water moves on only from tiles where it
  * stands above the ground. Returns the level on every wet tile.
  */
-function spread(board: WaterBoard, sources: Map<string, number>, loss: (tile: BoardTile) => number, shield: Map<string, number>): Map<string, number> {
+function spread(board: WaterBoard, sources: Map<string, number>, loss: (tile: BoardTile) => number, shield: Map<string, number>, only?: ReadonlySet<string>): Map<string, number> {
   const level = new Map<string, number>();
   const heap = new LevelHeap();
   for (const [key, l] of sources) heap.push(l, key);
   while (heap.size > 0) {
-    const { level: l, key } = heap.pop();
+    const popped = heap.pop();
+    const key = popped.key;
+    const l = popped.level;
     if (level.has(key)) continue;
     const tile = board.tiles.get(key)!;
     if (l <= tile.ground) continue;
     level.set(key, l);
     for (const n of tile.neighbours) {
-      if (level.has(n)) continue;
+      // Section 49.2: the creek's water spreads only over the creek and its banks.
+      if (level.has(n) || (only && !only.has(n))) continue;
       const next = board.tiles.get(n)!;
       const drop = Math.max(0, loss(next) + (shield.get(n) ?? 0));
       const nl = l - drop;
@@ -687,11 +698,15 @@ function pass(state: GameState, board: WaterBoard, storm: StormInput, combos: Re
   const c = config.compound;
   let surgeLevel = 0;
   let surge = new Map<string, number>();
+  /** The surge's and the flood's levels before any defence's protection (Section 49.2 reads them at the creek's mouth). */
+  let surgeReached = new Map<string, number>();
+  let floodReached = new Map<string, number>();
   if (hasSurge) {
     surgeLevel = (config.surge.baseM + config.surge.perStrengthM * storm.strength) * (storm.kind === "compound" ? c.surgeShare : 1);
     const site = board.sites[Math.max(0, Math.min(board.sites.length - 1, storm.landfall!))];
     const own = ownMetres(state, "cyclone", skip, weaken, combos, config, storm.kind);
     const reached = spread(board, new Map([[site, surgeLevel]]), surgeLoss(config, storm.strength), pathDrag(board, own, config, kindOf));
+    surgeReached = reached;
     surge = protect(reached, areaProtection(board, own, config, kindOf));
     pushAtWallEnds(state, board, reached, surge, own);
   }
@@ -718,7 +733,10 @@ function pass(state: GameState, board: WaterBoard, storm: StormInput, combos: Re
     // Section 41.2: in the storm that brings both, every standing seawall counts here too (`answersHazard`), with the
     // metres it has against the cyclone; in a flood on its own (`storm.kind` "flood") it does not.
     const own = ownMetres(state, "flood", skip, weaken, combos, config, storm.kind);
-    flood = protect(spread(board, sources, floodLoss(config), pathDrag(board, own, config, kindOf)), areaProtection(board, own, config, kindOf));
+    const drag = pathDrag(board, own, config, kindOf);
+    const reached = spread(board, sources, floodLoss(config), drag);
+    floodReached = reached;
+    flood = protect(reached, areaProtection(board, own, config, kindOf));
   }
   const surgeDepth = depthOf(board, surge);
   const floodDepth = depthOf(board, flood);
@@ -733,7 +751,82 @@ function pass(state: GameState, board: WaterBoard, storm: StormInput, combos: Re
       wind.delete(key);
     }
   }
-  return { depth, surge: surgeDepth, flood: floodDepth, wind, surgeLevel, floodLevel };
+  const creek = creekWater(state, board, surgeReached, floodReached, config);
+  if (creek) {
+    // Section 49.2 (core/creek.ts), a game rule: the creek's banks take no wind, no surge from the beaches and no flood
+    // water from the Mandovi; their one water is the creek's, the same in every storm (the sheltered middle of
+    // Taleigao too). Nothing built changes it.
+    for (const key of creekBankTiles(state)) {
+      depth.delete(key);
+      surgeDepth.delete(key);
+      floodDepth.delete(key);
+      wind.delete(key);
+    }
+    // In a cyclone it is the surge pushed up the creek; in a storm that brings a flood, it is drawn as the river's.
+    const as = hasFlood ? floodDepth : surgeDepth;
+    for (const [key, d] of creek.banks) {
+      depth.set(key, d);
+      as.set(key, d);
+    }
+    for (const [key, d] of creek.side) {
+      depth.set(key, Math.max(depth.get(key) ?? 0, d));
+      as.set(key, Math.max(as.get(key) ?? 0, d));
+    }
+  }
+  return { depth, surge: surgeDepth, flood: floodDepth, wind, surgeLevel, floodLevel, ...(creek ? { creek } : {}) };
+}
+
+const mouthCache = new WeakMap<WaterBoard, Map<string, string[]>>();
+/** Section 49.2: the water tiles (sea, river, estuary; not the creek) within `reach` hexes of the creek's mouth. Fixed for a board. */
+function mandoviAtMouth(board: WaterBoard, mouthKey: string, creekKeys: ReadonlySet<string>, reach: number): string[] {
+  const id = `${mouthKey}@${reach}`;
+  const cached = mouthCache.get(board)?.get(id);
+  if (cached) return cached;
+  const [mq, mr] = mouthKey.split(",").map(Number);
+  const out: string[] = [];
+  for (const [key, tile] of board.tiles) {
+    if (creekKeys.has(key) || !(tile.terrainId === "coast" || CHANNEL.has(tile.terrainId))) continue;
+    const [q, r] = key.split(",").map(Number);
+    if (axialDistance({ q, r }, { q: mq, r: mr }) <= reach) out.push(key);
+  }
+  const map = mouthCache.get(board) ?? new Map<string, string[]>();
+  map.set(id, out);
+  mouthCache.set(board, map);
+  return out;
+}
+
+/**
+ * Section 49.2: St Inez creek's water in a storm (core/creek.ts). It enters at the mouth at the highest level the
+ * surge or the flood brings to the Mandovi there (within `CREEK_MOUTH_REACH_HEX` of the mouth; never below the bed). A choked creek holds it `CREEK_CHOKED_M` higher all along its
+ * length and spreads it over its banks, losing the flood's height per hex; a clean creek carries it away, and its banks
+ * stay dry. Null on a map without the creek.
+ */
+function creekWater(state: GameState, board: WaterBoard, surgeReached: ReadonlyMap<string, number>, floodReached: ReadonlyMap<string, number>, config: HazardModelConfig): WaterField["creek"] | null {
+  const creek = state.creek;
+  if (!creek || creek.order.length === 0) return null;
+  const mouth = board.tiles.get(creek.order[0]);
+  if (!mouth) return null;
+  // The Mandovi at Campal: its water tiles within `mouthReachHex` of the creek's mouth (the mouth tile is ringed by land).
+  let atMouthM = mouth.ground;
+  for (const key of [mouth.key, ...mandoviAtMouth(board, creek.order[0], creek.keys, CREEK_MOUTH_REACH_HEX)]) {
+    atMouthM = Math.max(atMouthM, surgeReached.get(key) ?? -Infinity, floodReached.get(key) ?? -Infinity);
+  }
+  const banks = new Map<string, number>();
+  const side = new Map<string, number>();
+  if (creek.clean) return { clean: true, atMouthM, levelM: null, banks, side };
+  const levelM = atMouthM + CREEK_CHOKED_M;
+  const bankTiles = creekBankTiles(state);
+  const only = new Set<string>([...creek.order, ...bankTiles]);
+  const sources = new Map<string, number>();
+  for (const key of creek.order) if (board.tiles.has(key)) sources.set(key, levelM);
+  const level = spread(board, sources, floodLoss(config), new Map(), only);
+  for (const [key, l] of level) {
+    const d = l - board.tiles.get(key)!.ground;
+    if (d <= 0) continue;
+    if (bankTiles.has(key)) banks.set(key, d);
+    else if (creek.keys.has(key)) side.set(key, d);
+  }
+  return { clean: false, atMouthM, levelM, banks, side };
 }
 
 /**

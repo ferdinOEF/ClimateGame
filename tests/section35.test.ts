@@ -36,9 +36,9 @@ describe("result card 1: Points this storm", () => {
     const html = stormPointsHtml(storm2030);
     expect(text(html)).toContain(`Points this storm ${storm2030.total}`);
     expect(html.match(/class="result-points-chip"/g)?.length).toBe(4);
-    expect(text(html)).toContain("Homes +420");
+    expect(text(html)).toContain(`Homes +${42 * POINT_VALUES.home}`);
     expect(text(html)).toContain(`Places +${POINT_VALUES.place}`);
-    expect(text(html)).toContain("Objective +300");
+    expect(text(html)).toContain(`Objective +${POINT_VALUES.objective}`);
     expect(text(html)).toContain(`Living coast +${3 * 20 + 2 * 30}`);
     expect(html).not.toMatch(/·|•/);
     // A storm that earned only homes shows one chip.
@@ -46,7 +46,7 @@ describe("result card 1: Points this storm", () => {
   });
 
   it("is shown on card 1 only when the run counts points", () => {
-    expect(controller).toMatch(/resultCard\(result, points\)/);
+    expect(controller).toMatch(/stormResultCard\(result, points[,)]/);
     expect(controller).toMatch(/this\.tutorial \? \{\} : \{ points: pointsConfig\(host\) \}/);
   });
 });
@@ -225,5 +225,22 @@ describe("Help", () => {
   it("has one short paragraph on points, as a game rule", () => {
     expect(POINTS_HELP.startsWith("In this game, points")).toBe(true);
     expect(readFileSync("src/ui/panjim/panjimHelp.ts", "utf8")).toContain('${input.tutorial ? "" : `<p>${POINTS_HELP}</p>`}');
+  });
+});
+
+describe("Section 48.7: card 1 (mockup 06)", () => {
+  it("shows the homes kept safe, what nothing built would have hit, the points bar by source and Try this next time", async () => {
+    const { nothingBuiltLine, tryNextTime, stormPointsBarHtml } = await import("../src/ui/panjim/resultCards");
+    expect(nothingBuiltLine(13, 13)).toBe("With nothing built, all 13 would have been hit");
+    expect(nothingBuiltLine(9, 13)).toBe("With nothing built, 9 of them would have been hit");
+    expect(nothingBuiltLine(0, 13)).toBe("");
+    const bar = text(stormPointsBarHtml(storm2030));
+    expect(bar).toContain(`Homes 42 x ${POINT_VALUES.home} ${42 * POINT_VALUES.home}`);
+    expect(bar).toContain(`Places 1 x ${POINT_VALUES.place} ${POINT_VALUES.place}`);
+    expect(bar).toContain(`Objective done ${POINT_VALUES.objective}`);
+    const base = { homesSaved: 8, homesTotal: 13, windLost: 0 } as never;
+    expect(tryNextTime(base, { clean: false, homes: 4 })).toBe("Dredge and clean St Inez creek before the next storm.");
+    expect(tryNextTime(base)).toBe("Before the next storm, build where its ghost water still reaches homes.");
+    expect(tryNextTime({ homesSaved: 13, homesTotal: 13, windLost: 0 } as never)).toBeNull();
   });
 });

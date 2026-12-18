@@ -63,7 +63,8 @@ describe("protectsHere (the outside-the-area line, and Section 13's build cards)
     const run = newRun("s12", BOT_LEVEL);
     const cyclone = run.schedule[0];
     // Section 16.4: the first cyclone comes ashore in front of Sharada Mandir School; a breakwater just off that beach.
-    const coord = { q: -4, r: 17 };
+    // Section 49.2: off its south end (-5,19), where it keeps a home; the creek side homes are the creek's now.
+    const coord = { q: -5, r: 19 };
     const n = run.protectsHere(cyclone, coord, "breakwater");
     expect(n).toBeGreaterThan(0);
     const before = run.exposureFor(cyclone)!.housesAtRisk.length;

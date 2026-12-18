@@ -3,6 +3,7 @@ import { HEAT_LEAD_YEARS } from "@core/exposure";
 import { CLEAR_TOTAL_STARS } from "@core/panjimIndex";
 import type { HouseStars } from "@core/zones";
 import { SHOW_MAYA } from "@services/features";
+import { howToHelpHtml, type HowToPlayModel } from "./howToPlay";
 
 /**
  * How to Play for the Panjim game (Section 15): a short page in the result
@@ -24,6 +25,8 @@ export interface PanjimHelpInput {
   houseStars?: HouseStars;
   /** The Tutorial (Section 34): it has no clear rule, and its stars count homes only. */
   tutorial?: boolean;
+  /** Section 48.6: Play Panjim's How to play model; its builds and icons show at the top of Help. */
+  howTo?: HowToPlayModel;
 }
 
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
@@ -93,6 +96,7 @@ export function panjimHelpHtml(input: PanjimHelpInput): string {
     <button type="button" class="help-close" aria-label="Close">&times;</button>
   </div>
   <div class="help-body panjim-help-body">
+    ${input.howTo ? howToHelpHtml(input.howTo) : ""}
 
     <section class="panjim-help-item">
       ${picture("help-clock.jpg", "The year at the top of the screen, with the next storm and the homes at risk")}

@@ -1,5 +1,6 @@
 import { type AxialCoord, axialKey, neighbor } from "./hex";
 import { ELEMENT_BY_ID, RETIRED_ELEMENTS, type ElementDef } from "./elements";
+import type { CreekState } from "./creek";
 
 export interface PlacedTile {
   coord: AxialCoord;
@@ -99,6 +100,8 @@ const FLOOD_BUFFER_RECOVERY_RATE = 0.15;
 export class GameState {
   readonly placed = new Map<string, PlacedTile>();
   readonly claimed = new Set<string>();
+  /** Section 48.4: St Inez creek (Panjim), choked until dredged; null on a board without one. */
+  creek: CreekState | null = null;
   readonly elements = new Map<string, ElementInstance>(); // coord key -> instance
   /**
    * Tiles that are spoken for and cannot be built on, but hold no element.
@@ -246,6 +249,7 @@ export class GameState {
     copy.economyEnabled = this.economyEnabled;
     copy.growthEnabled = this.growthEnabled;
     for (const key of this.reserved) copy.reserved.add(key);
+    if (this.creek) copy.creek = { ...this.creek, order: [...this.creek.order], keys: new Set(this.creek.keys) };
     return copy;
   }
 
@@ -304,6 +308,8 @@ export class GameState {
     // Section 25.1: a broken seawall or dam leaves its tile free for a new build, which replaces it.
     const there = this.elements.get(key);
     if (!tile || tile.scenery || !this.claimed.has(key) || (there && !there.broken) || this.reserved.has(key) || this.unbuildable.has(key)) return [];
+    // Section 48.4: nothing is built on the creek; its one action is Dredge and clean (ActionRun.dredge).
+    if (this.creek?.keys.has(key)) return [];
     const results: ElementDef[] = [];
     for (const def of ELEMENT_BY_ID.values()) {
       // Section 17.3: a retired element (sand mining) is never offered, on any level.

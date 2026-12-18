@@ -34,7 +34,7 @@ export const KEYS_STILL_USED: Readonly<Record<string, string>> = {
   "riptide-rising:calm-motion": "Calm motion on or off, a preference (defaults to the system's reduced motion).",
   "riptide-rising:large-text": "Section 30.12: Larger text. Named for its switch only, never written: it is not remembered (each visitor starts with the usual size).",
   "riptide-rising:maya-voice:v1": "Maya's voice on or off (M), a preference.",
-  "riptide-rising:map-layer:v4": "The street map's opacity, a preference (v2 and v3 read once to carry an old choice over).",
+  "riptide-rising:map-layer:v5": "The street map on or off and its opacity, a preference (Section 48: off by default; older saves are not read).",
   "root-and-ruin:display-name": "The name shown on the leaderboard; written from Settings (which no button reaches) or an account sign up (only with VITE_REQUIRE_EMAIL).",
   "root-and-ruin:player:v1": "The sign up sheet (name, age, email); used only with VITE_REQUIRE_EMAIL, off by default."
 };

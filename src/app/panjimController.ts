@@ -10,7 +10,7 @@ import { markTutorialPlayed, tutorialPlayedThisVisit } from "@services/visit";
 import { testTag } from "@services/testTag";
 import { pointsConfig } from "@levels/panjimRun";
 import type { GameState } from "@core/gameState";
-import { FrameSampler, autoStep, nextChoice, type Quality, type QualityChoice } from "@core/quality";
+import { FIRST_LOOK_SECONDS, FrameSampler, autoStep, firstLookStep, nextChoice, type Quality, type QualityChoice } from "@core/quality";
 import type { StormRecord } from "@core/stormRecord";
 import { drawStormCard, type StormCardInput } from "@ui/panjim/stormCard";
 import { forecastPlaceCandidates } from "@ui/panjim/forecastPlaces";
@@ -33,7 +33,7 @@ import { COMBO_INFO, comboNote, type ComboId } from "@core/combos";
 import { strengthIcons, challengeStrength, type ScheduledChallenge } from "@core/climate";
 import { FRONTS, type ChallengeOutcome, type ZoneDef, type ZoneOutcome, starsForHouses } from "@core/zones";
 import type { RunSnapshot } from "@core/actionRun";
-import { ResultCards, resultCard, defencesCard, comingUpCard, retryLabel, type RankState, tutorialFinalCard, tutorialResultCard, type CardSpec, type CardsChoice, type TutorialDefenceRow } from "@ui/panjim/resultCards";
+import { ResultCards, resultCard, defencesCard, comingUpCard, retryLabel, type RankState, tutorialFinalCard, tutorialResultCard, type CardSpec, type CardsChoice, type TutorialDefenceRow, stormResultCard, resultDetailsHtml, comingUpCompact } from "@ui/panjim/resultCards";
 import { biodiversityByKind, BUILDING_KINDS, campalWindNote, natureReason, phaseResult, shortOfThree, type PhaseResult, type Place } from "@core/phaseResult";
 import { stormCardPlan } from "@core/resultFlow";
 import { starRule } from "@ui/panjim/panjimHelp";
@@ -54,6 +54,9 @@ import { HudPanels } from "@ui/panjim/hudPanels";
 import type { ConeShow } from "@render/forecastConeOverlay";
 import { factNote } from "@core/mayaLines";
 import { NuggetPopup } from "@ui/nuggetPopup";
+import { EdgeArrow } from "@ui/panjim/edgeArrow";
+import { buildMomentTags } from "@ui/panjim/buildMoment";
+import { StormBanner, stageOf } from "@ui/panjim/stormBanner";
 import { isPhaseLine, MAYA, noteIdsFor, stormWord, TUTORIAL_LINES } from "@core/mayaLines";
 import type { RunThen } from "@core/levelScore";
 import { PANAJI_LEVEL_ID } from "@ui/screens/runWords";
@@ -83,7 +86,13 @@ export interface ChallengeFx {
    * sky, the defences answering and the houses going, all from the
    * resolution. Resolves once the water has drained.
    */
-  play: (record: StormRecord, defences: ReadonlyMap<string, string>, hooks: { onHouseLost: () => void; hurry: () => boolean; onPhase?: (phase: string, line: string) => void }) => Promise<void>;
+  play: (
+    record: StormRecord,
+    defences: ReadonlyMap<string, string>,
+    hooks: { onHouseLost: () => void; hurry: () => boolean; onPhase?: (phase: string, line: string) => void; onStage?: (phase: string, index: number) => void }
+  ) => Promise<void>;
+  /** Section 48.7: "Skip to result": the storm jumps to its end. */
+  skip?: () => void;
   /** Holds the storm clock at `seconds` for screenshots (null lets it run); the hold applies to the next storm too. */
   freeze: (seconds: number | null) => void;
   /** True while a storm plays. */
@@ -94,8 +103,22 @@ export interface ChallengeFx {
   end: () => void;
 }
 
+/** Section 48.4: Maya's two creek lines (the locked screens' words; Section 49.3's choked line, for every storm). */
+export const CREEK_LINES = {
+  // Section 49.8: the warning names the storm that is coming (the nudge comes before every storm).
+  choked: "St Inez creek is full of plastic and mud. When the cyclone comes, its surge will push up the creek, and the water will have nowhere to go.",
+  chokedFlood: "St Inez creek is full of plastic and mud. When the flood comes, the Mandovi's water will push up the creek, and the water will have nowhere to go.",
+  chokedStorm: "St Inez creek is full of plastic and mud. When the storm comes, its surge will push up the creek, and the water will have nowhere to go.",
+  clean: "The creek can breathe again! Now the water has a way out to the Mandovi."
+} as const;
+
 export interface PanjimHost {
   container: HTMLElement;
+  /**
+   * Section 48.4: the Dredge and clean moment (5 s, skippable; screen 14). Resolves when it ends or is skipped. Absent
+   * on a board without a creek.
+   */
+  playDredge?: () => Promise<void>;
   /** Section 35.3: the name the player gave for the board, this run only (memory only); null without one. */
   playerName?: () => string | null;
   /** Section 35.5: a name added or changed on the feedback form (kept for Play again, memory only). */
@@ -117,6 +140,12 @@ export interface PanjimHost {
   showBanner: (text: string, ms?: number) => void;
   /** A short note beside a tile for `ms` (Section 16 B6; Section 30.11: a defence broken or cracked with age). */
   noteAt: (coord: AxialCoord, text: string, ms: number) => void;
+  /** Section 48.6: the build moment's tags over a tile ("+3 biodiversity", "Homes at risk 8 → 5"). */
+  buildTags?: (coord: AxialCoord, tags: { text: string; tone: "good" | "bad" | "plain" }[]) => void;
+  /** Section 48.7: the ghost water on these tiles ("q,r"), or none (null). */
+  ghostWater?: (keys: readonly string[] | null) => void;
+  /** Section 48.7: the storm's flood marks (water and a red outline on each home it took) go, as the result opens. */
+  clearFlooded?: () => void;
   /**
    * The landmarks whose labels show at the usual zoom (Section 16 B6): those in the current storm's area, and the
    * ones its objective pins (`pinned`: the pin carries the name, so the label stands aside).
@@ -130,6 +159,8 @@ export interface PanjimHost {
   tintTiles: (tints: { key: string; color: string; blend: number }[] | null) => void;
   /** Applies a graphics quality (rain, cloud, wave detail and pixel ratio). */
   setQuality: (quality: Quality) => void;
+  /** Section 49.1: false while the board's shaders compile (its frames are held, so they say nothing of its speed). */
+  boardReady?: () => boolean;
   /** Reduced motion on or off for the storm effects, the sway and Maya. */
   setReducedMotion: (reduced: boolean) => void;
   /** The calm after the finale's storm: the sun back out, birds, the calm bed. Resolves after `ms` or on a click. */
@@ -288,6 +319,11 @@ export class PanjimController {
   private readonly qualityButton: HTMLButtonElement;
   private qualityChoice: QualityChoice = "auto";
   private autoQuality: Quality = "high";
+  /** Section 49.1: Auto's first look at the board's speed, and whether it put the quality on Low by itself. */
+  private readonly firstLook = new FrameSampler(FIRST_LOOK_SECONDS);
+  private firstLookDone = false;
+  private slowStart = false;
+  private readonly qualityNote: HTMLElement;
   private readonly sampler = new FrameSampler();
   private lastFrameMs: number | null = null;
   /** Sound on or off (S), with the master volume beside it. Off until the first click whatever it says: browsers require one. */
@@ -327,6 +363,26 @@ export class PanjimController {
     // Section 33b.2: one HUD card, top left: the countdown chip beside the year, the two tiles under the timeline.
     this.outlook.mountCountdown(this.clock.countdownSlot);
     this.outlook.mountRisk(this.clock.riskSlot);
+    // Section 48.7: "Homes at risk" brings the ghost water back for a while.
+    const risk = this.outlook.riskEl;
+    risk.setAttribute("role", "button");
+    risk.tabIndex = 0;
+    risk.classList.add("ghost-toggle");
+    // Not while a storm plays (review): its ghost would be the next storm's, over this one.
+    const ghost = (): void => {
+      if (this.busy) return;
+      if (this.ghostOn) this.hideGhost();
+      else this.showGhost(PanjimController.GHOST_MS);
+    };
+    risk.addEventListener("click", (event) => {
+      event.stopPropagation();
+      ghost();
+    });
+    risk.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      ghost();
+    });
     this.clock.onCountdown = (text) => this.outlook.setCountdown(text);
     // ECONOMY_DISABLED_V1: coin mechanics reserved for a future version
     this.jar = this.run.economyEnabled ? new CoinJar(host.container, () => this.collectJar()) : null;
@@ -436,6 +492,11 @@ export class PanjimController {
     this.volumeSlider.addEventListener("pointerdown", (event) => event.stopPropagation());
     this.soundToggle.el.after(this.volumeSlider);
     this.motionToggle.el.after(this.qualityButton);
+    this.qualityNote = document.createElement("p");
+    this.qualityNote.className = "quality-note";
+    this.qualityNote.textContent = "Auto chose Low: the board ran slowly at first on this computer.";
+    this.qualityNote.hidden = true;
+    this.qualityButton.after(this.qualityNote);
     host.setReducedMotion(this.motionToggle.value);
     this.applyQuality();
     document.addEventListener(
@@ -451,12 +512,22 @@ export class PanjimController {
     // Section 17c: hidden, she is muted for good and never drawn (`no-maya`, panjim.css).
     this.maya = new Maya(host.container, { muted: !SHOW_MAYA || !this.mayaToggle.value, reducedMotion: prefersReducedMotion() });
     host.container.classList.toggle("no-maya", !SHOW_MAYA);
+    this.edgeArrow = new EdgeArrow(host.container, (coord) => this.host.moveCamera([coord], coord, true));
+    this.stormBanner = new StormBanner(host.container, () => {
+      this.skippedToResult = true;
+      this.host.challengeFx.skip?.();
+      this.stormBanner.hide();
+    });
     this.mayaDirector = new MayaDirector(this.maya, {
       run: this.run,
       exposure: () => this.exposure,
       blocked: () => this.busy || this.host.uiBlocked() || this.resultCards.isOpen || this.fieldGuide.isOpen,
       project: (coord) => this.host.project(coord),
       focus: (coord, tiles) => this.host.moveCamera(tiles ?? [coord], coord),
+      pointTo: (coord, name) => {
+        this.edgeArrow.show(coord, name);
+        this.edgeArrowMoment = this.run.moment;
+      },
       landmarks: host.landmarks,
       quiet: this.tutorial
     });
@@ -781,6 +852,8 @@ export class PanjimController {
   private pulseKeys(job: PrepObjective): string[] {
     const zones = this.run.zones;
     if (zones && prepProgress(job, this.host.state, zones).done) return [];
+    // Section 48.4: the creek's row pulses the whole creek until it is dredged.
+    if (job.elementId === "dredge") return [...(job.tiles ?? [])];
     const tiles = new Set(job.tiles ?? []);
     const picks = [...(this.run.objective?.picks ?? []), ...this.aheadPicks].filter((pick) => pick.elementId === job.elementId && tiles.has(pick.key)).map((pick) => pick.key);
     const fits = (key: string): boolean => this.host.state.elements.get(key)?.elementId !== job.elementId && this.host.state.canBuild({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, job.elementId);
@@ -959,6 +1032,30 @@ export class PanjimController {
     const next = this.run.nextChallenge();
     this.outlook.renderRisk(next ? this.run.homesAtRisk(next) : null);
     this.outlook.renderBiodiversity(this.biodiversityView());
+    // Section 48.7: the ghost water, while it shows, follows the homes at risk as the player builds.
+    if (this.ghostOn) this.showGhost();
+  }
+
+  /** Section 48.7: the ghost water is up (for the Coming up card, or for a while after "Homes at risk" was pressed). */
+  private ghostOn = false;
+  /** When a ghost water the HUD asked for goes (0: it stays until it is taken away). */
+  private ghostUntil = 0;
+  /** How long "Homes at risk" brings the ghost water back for. */
+  static readonly GHOST_MS = 8000;
+
+  /** The ghost water over the next storm's homes at risk now (the HUD's own count), or none. */
+  private showGhost(ms = 0): void {
+    const next = this.run.nextChallenge();
+    const keys = next ? this.run.homesAtRiskKeys(next) : [];
+    this.ghostOn = keys.length > 0;
+    if (ms > 0) this.ghostUntil = performance.now() + ms;
+    this.host.ghostWater?.(this.ghostOn ? keys : null);
+  }
+
+  private hideGhost(): void {
+    this.ghostOn = false;
+    this.ghostUntil = 0;
+    this.host.ghostWater?.(null);
   }
 
   /**
@@ -1043,6 +1140,10 @@ export class PanjimController {
     // so the count starts at 0 and ends at the card's homes not saved, the ones this storm destroyed.
     let lost = outcome.housesTotal - outcome.housesSaved - outcome.housesDamaged;
     this.outlook.renderLost(lost);
+    // Section 48.7: the banner: the steps, the homes hit and held (held ends as the card's homes kept safe).
+    this.skippedToResult = false;
+    this.hideGhost();
+    if (!this.tutorial) this.stormBanner.show(challenge.kind, challenge.year, lost, outcome.housesTotal - lost);
 
     // Section 37.1: armed at the build's click (endTurn), so Speed up and a click on the board work through the lead in.
     const hurrying = this.leadIn ?? this.armHurry();
@@ -1055,8 +1156,12 @@ export class PanjimController {
         // The storm itself, from its depth field: the houses go when their
         // water passes the line, the defences answer when it reaches them.
         await this.host.challengeFx.play(record, this.preChallengeIds, {
-          onHouseLost: () => this.outlook.renderLost(++lost),
-          hurry: () => (hurry = hurrying.hurried()),
+          onHouseLost: () => {
+            this.outlook.renderLost(++lost);
+            this.stormBanner.setCounts(lost, outcome.housesTotal - lost);
+          },
+          hurry: () => (hurry = hurrying.hurried() || this.skippedToResult),
+          onStage: (phase, index) => this.stormBanner.setStage(stageOf(phase, index)),
           // Maya calls the storm's phases as they come.
           onPhase: (phase, line) => {
             this.maya.dismiss();
@@ -1080,6 +1185,7 @@ export class PanjimController {
     } finally {
       hurry = hurrying.hurried();
       hurrying.stop();
+      this.stormBanner.hide();
       this.host.container.classList.remove("slowmo", "storm-playing");
       // The storm's own count, exactly: the pill holds it through the result cards.
       this.outlook.renderLost(outcome.housesTotal - outcome.housesSaved);
@@ -1093,8 +1199,8 @@ export class PanjimController {
         this.maya.next();
         await this.host.calmEnding(4500);
       }
-      // The Tutorial goes straight to its one result card.
-      if (!this.tutorial) await this.replay(challenge, record);
+      // The Tutorial goes straight to its one result card; so does "Skip to result" (Section 48.7).
+      if (!this.tutorial && !this.skippedToResult) await this.replay(challenge, record);
     }
     this.host.challengeFx.end();
     this.renderOutlook();
@@ -1173,6 +1279,8 @@ export class PanjimController {
     // Help opened during the storm closes first: the cards never open under it (Section 16 B5).
     await this.untilLayersShut();
     if (this.disposed) return;
+    // Section 48.7: the flooded homes' water and red outlines stay until the result opens.
+    this.host.clearFlooded?.();
     // Section 25.2: the biodiversity line, where the level's stars count it (every defence on the board, broken ones too).
     const stormStars = this.run.houseStarsFor(challenge);
     const bioThree = stormStars?.bioThree;
@@ -1226,6 +1334,8 @@ export class PanjimController {
     if (points) this.clock.setPoints(runPoints(this.run).total, points.total + (next ? 0 : (this.run.endPoints?.total ?? 0)), this.calmMotion());
     // Section 17c: with Maya hidden, the cards carry no line of hers.
     const defences = defencesCard(result, SHOW_MAYA && top ? results.byDefence[top.elementId] ?? null : null, (id) => ELEMENT_BY_ID.get(id)?.targetsHazards ?? [], challenge.kind);
+    // Section 48.7: card 1's other lines go on card 2, after its title.
+    defences.querySelector(".result-title")?.insertAdjacentHTML("afterend", `<div class="result-details">${resultDetailsHtml(result, this.run.creekEffects.get(challenge.id))}</div>`);
     // Section 38.1: card 1 then the outlook card; card 2 opens from card 1's link ("What protected your homes") and
     // comes back with "Back". Card 1's main button says where the game goes next.
     const plan = stormCardPlan(next, this.run.year);
@@ -1239,12 +1349,25 @@ export class PanjimController {
     const cards: CardSpec[] = [
       // Section 28.1 (owner decision): back to the start of this storm's build years, no confirm.
       // Section 34b.12 (owner decision 8): the button says where it goes ("Try again from 2026").
-      { body: resultCard(result, points), button: plan.resultButton, alt: retryLabel(this.run.phaseStartYear(challenge)), detail: { link: plan.detailLink, body: defences } }
+      {
+        body: stormResultCard(result, points, this.run.nothingBuilt.get(challenge.id), this.run.creekEffects.get(challenge.id), this.run.nextChallenge() !== null),
+        button: plan.resultButton,
+        alt: retryLabel(this.run.phaseStartYear(challenge)),
+        detail: { link: plan.detailLink, body: defences }
+      }
     ];
     if (next && plan.outlookButton) {
       cards.push({
-        body: comingUpCard(comingUpTitle(next.name, next.year, this.run.yearsUntil(next)), this.forecastPreview(next, false), SHOW_MAYA ? results.comingUp[next.kind] ?? null : null),
-        button: plan.outlookButton
+        // Section 48.7: compact, over the board: the camera frames the next storm (the forecast's own move) and the
+        // ghost water lies on its homes at risk until the card closes. The flat map is gone.
+        body: comingUpCompact(comingUpTitle(next.name, next.year, this.run.yearsUntil(next)), next.kind, this.run.homesAtRisk(next), SHOW_MAYA ? results.comingUp[next.kind] ?? null : null),
+        button: plan.outlookButton,
+        compact: true,
+        onOpen: () => {
+          this.frameNextStorm();
+          this.showGhost();
+        },
+        onLeave: () => this.hideGhost()
       });
     }
     // Section 41.6 (review): the player's own rows, as before 41.6 (the "Standing nature" row is not counted), so the series does not shift.
@@ -1708,6 +1831,9 @@ export class PanjimController {
   private applyQuality(): void {
     this.qualityButton.innerHTML = `<span class="toggle-label"></span>`;
     (this.qualityButton.querySelector(".toggle-label") as HTMLElement).textContent = `Quality: ${this.qualityLabel()}`;
+    // Section 49.1: ☰ says when Auto went to Low by itself because the first frames were slow.
+    const note = this.slowStart && this.qualityChoice === "auto" && this.autoQuality === "low";
+    this.qualityNote.hidden = !note;
     this.host.setQuality(this.quality);
     this.recheckRiskIntroMode();
   }
@@ -1738,15 +1864,47 @@ export class PanjimController {
     this.panels.status?.setDanger(false);
   }
 
+  /** Section 48.7: the storm's banner, and whether "Skip to result" was pressed for the storm now playing. */
+  private readonly stormBanner: StormBanner;
+  private skippedToResult = false;
+
+  /** Section 48.6: the arrow at the edge of the screen toward a place Maya named, and the moment it was set (it goes with the next build). */
+  private readonly edgeArrow: EdgeArrow;
+  private edgeArrowMoment = -1;
+
   frame(): void {
     const now = performance.now();
+    if (this.edgeArrow.showing && this.run.moment !== this.edgeArrowMoment) this.edgeArrow.hide();
+    if (this.ghostUntil > 0 && now >= this.ghostUntil) this.hideGhost();
+    this.edgeArrow.frame(
+      (coord) => this.host.project(coord),
+      this.host.container.clientWidth,
+      this.host.container.clientHeight,
+      this.busy || this.host.uiBlocked() || this.resultCards.isOpen
+    );
     if (now >= this.nextDangerMs) {
       this.nextDangerMs = now + 300;
       this.updateDanger();
     }
     // Auto quality: average the frame rate a few seconds at a time and step down if it is low.
-    const fps = this.sampler.frame(now, this.lastFrameMs);
-    this.lastFrameMs = now;
+    // Section 49.1: frames held while the board compiles say nothing of its speed.
+    const ready = !this.host.boardReady || this.host.boardReady();
+    if (!ready) this.lastFrameMs = null;
+    // Section 49.1: Auto's first look, once, over the first two seconds on the board.
+    if (ready && !this.firstLookDone) {
+      const first = this.firstLook.frame(now, this.lastFrameMs);
+      if (first !== null) {
+        this.firstLookDone = true;
+        if (this.qualityChoice === "auto" && firstLookStep(this.autoQuality, first) !== this.autoQuality) {
+          this.autoQuality = "low";
+          this.slowStart = true;
+          this.applyQuality();
+          this.host.telemetry.emit("quality_auto", { quality: "low", fps: Math.round(first), firstLook: true });
+        }
+      }
+    }
+    const fps = ready ? this.sampler.frame(now, this.lastFrameMs) : null;
+    this.lastFrameMs = ready ? now : null;
     if (fps !== null) {
       this.lastFps = fps;
       if (this.qualityChoice === "auto") {
@@ -1874,10 +2032,16 @@ export class PanjimController {
     const credit = this.tutorial && buildable
       ? this.run.schedule.filter((c) => !this.run.landed.has(c.id)).map((c) => ({ id: c.id, saves: this.run.riskChangeBy(c, coord, elementId)?.saved ?? [], net: Math.max(0, this.run.homesSavedBy(c, coord, elementId) ?? 0), atRisk: this.run.homesAtRisk(c) }))
       : [];
+    // Section 48.6: the build moment's tags: the next storm's homes at risk (the HUD's count) before and after.
+    const riskFor = this.run.nextChallenge();
+    const riskBefore = riskFor && !this.run.landed.has(riskFor.id) ? this.run.homesAtRisk(riskFor) : null;
+    const bioBefore = this.host.state.biodiversity;
     // No pop-up over the tile after a build (Section 23.2, owner decision), and no note beside it when it is off the
     // objective's tiles (Section 32, owner decision): it just goes down.
     const outcome = this.run.build(coord, elementId);
     if (!outcome.ok) return false;
+    const risk = riskFor && riskBefore !== null && !this.run.landed.has(riskFor.id) ? { before: riskBefore, after: this.run.homesAtRisk(riskFor) } : null;
+    this.host.buildTags?.(coord, buildMomentTags(this.host.state.biodiversity - bioBefore, risk));
     // Section 34b.2: a build closes her line (lines with Got it no longer close on a timer).
     this.maya.dismiss();
     // Section 34b.4: a build of a row's defence in its place that took no home out of the storm's risk says so.
@@ -2018,7 +2182,65 @@ export class PanjimController {
       else await this.finale();
     } else {
       this.coachYear();
+      this.creekNudge();
     }
+  }
+
+  /**
+   * Section 49.3: Maya's warning while St Inez creek is choked, before every storm from the 2030 cyclone on (Section
+   * 48.4 had only the 2040 flood). Once a phase (its id carries the storm's); not sticky, so it fades by itself.
+   */
+  creekNudge(): void {
+    const creek = this.run.state.creek;
+    const next = this.run.nextChallenge();
+    // Not over the guided start: it is said when the guide hands over (gameSession), or at the next year's end.
+    if (this.tutorial || !creek || creek.clean || !next || this.host.uiBlocked()) return;
+    const text = next.kind === "flood" ? CREEK_LINES.chokedFlood : next.kind === "compound" ? CREEK_LINES.chokedStorm : CREEK_LINES.choked;
+    this.maya.say({ id: `creek:choked:${next.id}`, text, state: "warning" });
+  }
+
+  /**
+   * Section 48.4: Dredge and clean the creek, the year's action. The moment plays (5 s, Skip), Maya cheers, then the
+   * year moves on as after a build (a storm due this year comes after it).
+   */
+  async dredge(): Promise<boolean> {
+    this.host.cancelRiskIntro("build");
+    if (this.busy || !this.run.canDredge()) return false;
+    this.noteBoard();
+    const turn = this.run.turnNumber;
+    const outcome = this.run.dredge();
+    if (!outcome.ok) return false;
+    this.maya.dismiss();
+    // Section 49.8: a choked warning still waiting is not said after the creek is clean.
+    this.maya.withdraw((line) => line.id.startsWith("creek:choked"));
+    this.lastTurnEnded = turn;
+    this.host.telemetry.action("dredge", 0);
+    this.busy = true;
+    this.syncControls();
+    try {
+      await this.host.playDredge?.();
+    } finally {
+      this.busy = false;
+    }
+    if (this.disposed) return true;
+    this.maya.say({ id: "creek:clean", text: CREEK_LINES.clean, state: "celebrates", urgent: true, hint: true });
+    void this.endTurn(outcome);
+    return true;
+  }
+
+  /** Section 48.4: the homes Dredge and clean keeps dry in the next storm (its card's number); null when no storm is to come. */
+  dredgeKeeps(): number | null {
+    const storm = this.run.nextCreekStorm();
+    if (!storm || !this.run.canDredge()) return null;
+    return this.run.dredgeChange(storm)?.saved.length ?? 0;
+  }
+
+  /** Section 48.4: the Dredge and clean button hovered: the homes it keeps dry glow green (as a build card's do). */
+  dredgeHover(on: boolean): void {
+    const storm = this.run.nextCreekStorm();
+    const change = on && storm ? this.run.dredgeChange(storm) : null;
+    this.host.dimCone(change !== null);
+    this.host.tintTiles(change ? change.saved.map((key) => ({ key, color: "#59d47e", blend: 0.62 })) : null);
   }
 
   private handleEvent(event: RunEvent): void {
@@ -2330,6 +2552,20 @@ export class PanjimController {
   private frameNextStorm(): void {
     const next = this.run.nextChallenge();
     if (!next || !this.run.zones) return;
+    // Section 48.7: frame the homes its ghost water reaches, all of them in view.
+    const homes = this.run.homesAtRiskKeys(next).map((key) => {
+      const [q, r] = key.split(",").map(Number);
+      return { q, r };
+    });
+    if (homes.length > 0) {
+      const xs = homes.map((c) => Math.sqrt(3) * (c.q + c.r / 2));
+      const zs = homes.map((c) => 1.5 * c.r);
+      const centre = { q: homes.reduce((s, c) => s + c.q, 0) / homes.length, r: homes.reduce((s, c) => s + c.r, 0) / homes.length };
+      const wide = (Math.max(...xs) - Math.min(...xs) + 4) / 26;
+      const tall = (Math.max(...zs) - Math.min(...zs) + 4) / 16;
+      this.host.focusCamera(centre, true, Math.max(1, wide, tall) * 1.15);
+      return;
+    }
     const site = this.run.landfallOf(next);
     if (site !== null) {
       const key = this.run.board().sites[site];
@@ -2714,6 +2950,8 @@ export class PanjimController {
   }
 
   dispose(): void {
+    this.edgeArrow.dispose();
+    this.stormBanner.dispose();
     // Section 38.4: the idle reset (or Leave) with the last card up still counts the form opened.
     if (this.cardOpenedAt > 0) this.sendFeedback({});
     this.reportEarlyStop();
@@ -2726,6 +2964,7 @@ export class PanjimController {
     this.soundToggle.dispose();
     this.motionToggle.dispose();
     this.qualityButton.remove();
+    this.qualityNote.remove();
     this.volumeSlider.remove();
     this.riskToggle.dispose();
     this.returnButton?.remove();

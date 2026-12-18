@@ -3404,3 +3404,227 @@ through the Vercel connector. Production was loaded from this laptop by plain re
 all"; `GET /api/board` answers 10 rows, each with `season` "", and no top level label. Nothing was posted. Not done:
 a play through on the live site, Firefox, Safari by hand. No schema change, so no migration. `BOARD_SEASON` is still
 set on Vercel and may be removed (docs/DEPLOY.md). Undo with `git revert -m 1 02bb185`.
+
+## Section 48 — Riptide Rising Panjim: the rework (branch `section-48-panjim-rework`, not merged)
+
+From master `846d3dd`; safety copy `backup/pre-section-48` on GitHub (the tag `pre-section-48` is local only: pushing
+tags is refused here). One commit a step, each pushed: `1c73ba5` 48.0 bundle, `eef993a` 48.1 golden hour, `52c22e8`
+48.2 buildable tiles, `44db6aa` and `b044ec7` 48.4 creek, `8037619` 48.5 storm 1 and points, `f1aa2b7` 48.6 teach by
+playing, `0d62938` 48.7 storm, result and forecast, `c5597be` 48.3 landmarks and life, `a62da18` 48.8 best plan, bots
+and review fixes, then 48.9 (these records and CLAUDE.md). Master is untouched. Screenshots beside the mockups:
+docs/qa/section48/README.md.
+
+**Owner decisions of 17 December 2026** (written into CLAUDE.md): the OSM street map is off by default (was 21%);
+map geography and elevation stay fixed except St Inez creek's bed, changed in the generator; How to play is one
+screen (was three).
+
+### The default gate
+
+- `npx tsc --noEmit` clean; `npm run test` 120 files, 1064 passed, 6 skipped; `npm run build` and `npm run build:api`
+  clean. The preview-equals-resolution tests pass (they are in the suite), and every new preview has its own test:
+  `homesAtRisk` behind the HUD, the ghost water and Coming up; `riskChangeBy` behind the build tags
+  (tests/buildMoment.test.ts); `dredgeChange` (tests/creek.test.ts); `nothingBuiltAtRisk` behind "With nothing built"
+  (tests/creek.test.ts, tests/section35.test.ts).
+- Bots over 20 seeds: docs/qa/section48/bots48.md (homes lost per storm) and points_shares.md (points by source).
+- Screenshots at 1366x768 and 1920x1080 of each changed screen, looked at and fixed (the Coming up card moved off the
+  HUD to the top left; the forecast camera now frames every home at risk). Zero console errors in every run.
+- Independent reviewer subagent on the whole diff: no BLOCKER; 2 MAJOR, both fixed in `a62da18` ("Held by your" over the
+  standing nature; a dredged creek's homes falling out of the storm's path, so earning no points); 5 MINOR, 3 fixed
+  (ghost water over a playing storm, Skip in the lead in, "Before the next storm" after the last one), 2 left (below).
+
+### St Inez creek (48.4)
+
+Its bed is 12 tiles from 7,9 to -1,19, elevation 0.5 m at the mouth to 2.5 m inland, terrain river, in the generator
+(tools/mapgen). `CREEK_CHOKED_M` 3 and `CREEK_CLEAN_M` 0.5 (src/data/hazardModel.json). The best plan with and
+without its dredge (the dredge year passing with nothing done): 2030 0 and 0 homes lost, 2040 0 and 13, 2050 0 and 3.
+The smart bot's medians over 20 seeds: 2040 1.5 dredging, 13 never dredging; 2050 5 and 9.
+
+### Storm 1 and points (48.5)
+
+The cyclone stays 1.15 at its landfall (-5,18): a sweep of the alternatives broke the guided tiles. Homes at risk are
+8 before the guided start (Miramar 2, Caranzalem 2, Taleigao 3, Santa Inez 1) and 2 after it (both Caranzalem).
+`POINT_VALUES`: home 30, place 50, objective 100 (living coast 20 and 30, biodiversity 5, veteran 50 unchanged). Homes
+are the biggest share of every bot's median run: random 51%, nature 56%, seawalls 85%, smart 63%, guided 56%, best
+66%, the best plan 59% of 6,015.
+
+### Best plan and bots (48.8)
+
+`npm run bestplan -- beam=20 keep=16 jobs=4 out=docs/qa/section48/bestplan seed=tools/bestPlan/seed48.json`, Dredge
+and clean among the actions: it dredges in 2033 and loses no home: 8 of 8, 55 of 55, 56 of 56, 9 of 9 stars.
+
+| Strategy (20 seeds, median homes lost) | 2030 | 2040 | 2050 | Stars |
+| --- | --- | --- | --- | --- |
+| Nothing built | 8 | 50 | 21 | 0 |
+| Smart, never dredging | 0 | 13 | 9 | 6 |
+| Smart, dredging | 0 | 1.5 | 5 | 7 |
+| Random | 8 | 30.5 | 19 | 2 |
+| Nature only | 0 | 4 | 10 | 8 |
+| Seawalls only | 2 | 42 | 5 | 2 |
+| Best plan | 0 | 0 | 0 | 9 |
+
+No number was tuned in 48.8.
+
+### Frame times (1920x1080, headless Chromium with software GL, 6 s on the board after the guided start)
+
+| Quality | Branch mean (p95) | Master `846d3dd` mean (p95) |
+| --- | --- | --- |
+| Low | 214 ms (250) | 237 ms (267) |
+| Medium | 464 ms (533) | 241 ms (267) |
+| High | 467 ms (533) | 229 ms (250) |
+
+Software GL makes the absolute numbers meaningless; the relative ones say medium and high cost about twice master's
+on the CPU renderer (the golden hour light, the water surface and the shadows). It needs a check on a real GPU.
+
+### Not run, not done
+
+- The Vercel preview of `61d9981` (the branch alias
+  climate-game-git-section-48-panjim-rework-ferdin-5189s-projects.vercel.app, `?qa=1`, quality low), played through
+  the game's own controller at 1366x768 and 1920x1080, zero console errors in all four runs. The best plan: 2030 0 lost
+  of 8, 2040 0 of 55, 2050 0 of 56, 9 of 9 stars, at both sizes. The same plan never dredging (that year passed): 2030 0
+  of 8, 2040 13 of 55 (2 stars), 2050 3 of 55, at both sizes. Both match the headless replay exactly.
+- The full browser check (walkthrough, labels, layout, Maya, four sizes, axe) was not asked for and not run.
+- 48.7: the storm's cooler, darker light and the foam pouring over an undefended beach were not done.
+- 48.3: Altinho's houses up the slope, new bridge models, Miramar's beach front, the Dona Paula jetty, canoes and a
+  ferry were not added (the map's bridges, the existing landmarks, the boats, egrets, kingfishers, otters and dolphins
+  stand as before; birds already flush when a storm comes). Done: the church 1.5 times with lit windows, Fontainhas'
+  colours from the Festa scene, two casino boats on the Mandovi, egrets and kingfishers on a clean creek.
+- Review MINORs left: "Skip the help" leaves focus on the page body; the buildable overlay re-checks every tile every
+  400 ms.
+
+## Section 49 — the creek surge, the freeze, and Section 48's open ends (branch `section-49-creek-surge`, not merged)
+
+From Section 48's branch at `ec3d96e` (not merged; master stays `846d3dd`). One commit per step: 49.1 `321addb`,
+49.2 `3113627`, 49.3 `de2797a`, 49.4 `c48e0ef`, 49.5 `929dca5`, 49.6 `295ea06`, 49.7 `b0ab00a` and `c2ecb5f`, the
+review fixes `28fb5d8`, then this record. The machine for every browser number: a cloud container, 4 CPU cores, no GPU,
+headless Chromium with SwiftShader (software GL). The owner's computer could not be attached.
+
+### 49.1 The freeze
+
+Cause (from the profile, `docs/qa/section49/freeze.md`): three.js read each new shader program's log on its first use
+(`checkShaderErrors`), so about 61 programs compiled one after another on the page's thread in the board's first frame;
+Auto's step to Low recompiled them all inside one frame again. Fix: programs compiled before the first frame in slices
+(`prepare`, scene.ts), waiting for the driver without blocking where the browser compiles in parallel; "Getting Panjim
+ready" over the board meanwhile; Auto's step compiled the same way; the context released on dispose. Longest main
+thread task from Play Panjim to the board, five runs each (SwiftShader, which has no parallel compile, so the gain on a
+real GPU is larger and not measured here):
+
+| Size | Before (ms) | After (ms) |
+| --- | --- | --- |
+| 1366x768 | 2014, 1959, 2024, 1718, 1868 | 1777, 1818, 1910, 1911, 1983 |
+| 1920x1080 | 2131, 2016, 1981, 2010, 2001 | 1835, 1919, 1890, 1921, 1930 |
+
+### 49.2 The creek surge (game rule, owner decision of 18 December 2026)
+
+Creek side homes (8): Miramar 0,19 (2.0 m); Santa Inez 2,16 (3.5 m), 2,18 (2.0 m), 3,17 (3.0 m); Taleigao -1,21
+(3.5 m), 0,20 (3.5 m), 1,19 (2.0 m), 2,19 (3.0 m). None is a Miramar or Caranzalem beach front home
+(`docs/qa/section49/49_2_creek_side_homes.png`). `CREEK_CHOKED_M` 3.5 m; the clean rule: a clean creek carries the water
+away and its bank tiles take none. Homes lost on a fresh board, choked and dredged: 2030 cyclone 4 of 8 and 0; 2040
+flood 8 of 8 and 0; 2050 storm 8 of 8 and 0. In one game that never dredges: 4 in 2030, the other 4 in 2040, 0 in 2050
+(a ruined home stays ruined). Preview equals result: `tests/section49Creek.test.ts` (10 tests).
+
+### 49.3 Storm 1
+
+Homes at risk in the 2030 cyclone with nothing built: 7 (Miramar beach -3,19; Caranzalem -5,22 and -6,23; creek side
+0,19, 1,19, 2,18, 3,17). After the guided start (the dune at -5,21 and the pandanus at -5,20): 4, all creek side; the
+dredge row, second in the first objective, clears them. Caranzalem is no longer at risk after the guide's own builds.
+
+### 49.4 Every good plan dredges
+
+`npm run bestplan` (seed `tools/bestPlan/seed49.json`, 567 s): the best plan dredges in 2026 and keeps 7 of 7, 50 of
+50 and 62 of 62 homes, 9 of 9 stars. All 20 final plans dredge; the top 10 all keep every home and dredge in 2026
+(`docs/qa/section49/bestplan/top10.json`). With the dredge removed (`nodredge=1`): the best is 7 of 9 stars with 8 homes
+lost (2030: 1,19 0,19 2,18 3,17; 2040: 2,16 0,20 2,19 -1,21), and no final plan dredges. The best plan without its
+dredge loses 4, 4 and 0 creek side homes (all 8 by 2050) and does not reach 9 stars (`tests/bestPlan.test.ts`). Bots
+over 20 seeds, each strategy dredging and never dredging: `docs/qa/section49/bots49.md`. Every never dredging row loses
+4 creek side homes in 2030 and 4 in 2040; none is left for 2050. The prompt asked for losses in all three storms; that
+cannot hold while a ruined home stays ruined, and `CREEK_CHOKED_M` (the one number allowed) cannot change it. No
+number was tuned.
+
+### 49.5 The storm you can see
+
+A wave front up St Inez creek from Campal, timed by the core depth field (`DepthField.creek`); choked, brown water and
+plastic over its banks into the creek side homes; clean, in its channel. The rest was already in the game and stands:
+the light (the storm manager dims the sun and turns the sky storm grey by the storm's intensity, then eases back; older
+than Section 48, so 48.7's "not done" note on it was out of date), the foam and crests from the depth field, the water
+over an undefended beach, "Held by your dunes", the red outline kept until the result card, the 8 s storm with Skip. Screenshots:
+`49_5_storm_creek_choked_*` and `49_5_storm_creek_clean_*`.
+
+### 49.6 The look
+
+Flat ground flat with terraces only within 3 tiles of Altinho; the far sea as open water; a lower, warmer sun; calm
+buildable tiles (10% fill, thinner lighter rims) with the next storm's path and the hovered tile at full colour; Maya's
+torso in the start brief; focus after "Skip the help"; `?fps=1`. Screenshots: `49_6_board_*`.
+
+### 49.7 Frame times
+
+`docs/qa/section49/frames.md`: SwiftShader only (no GPU); 1366x768 low 123 ms mean on the board, medium 277, high 292;
+1920x1080 low 191, medium 389, high 409; a storm 10 to 25% more, dredging the same as the board. The goal (30 fps at
+medium on Iris Xe) is left for the owner with `?fps=1`.
+
+### 49.8 The gate
+
+| Check | Result |
+| --- | --- |
+| `tsc --noEmit`, `npm run test`, `npm run build` | Clean: 1093 passed, 6 skipped (125 files); build clean; `api/_lib/server.mjs` rebuilt. |
+| Preview equals resolution | `tests/section49Creek.test.ts`, `section49Storm1`, `section49Storm`, `liveRisk`, `actionRun` pass. |
+| Bots over 20 seeds | `docs/qa/section49/bots49.md`; `tests/panjimBots.test.ts` passes. |
+| Console errors | 0 in every screenshot, frame and preview run. |
+| Reviewer subagent on the diff since `ec3d96e` | 3 MAJOR, fixed in `28fb5d8`: calm buildable tiles never drawn (instance count 0); the creek's overflow placed before the terrain loaded, so under the ground; Maya's choked warning naming the cyclone before the flood. MINORs fixed: a waiting choked warning withdrawn on dredge; the compile wait stops on a lost context or after 10 s. MINORs left: `board_ready` telemetry can fire after a disposed session; the 49.6 tests are mostly source checks (one behaviour test added); `objectivesPanel.ts` draws Maya's torso in the start brief (the art is not redrawn, but the file is outside the three Maya files). No BLOCKER. |
+
+### The preview runs
+
+The branch's Vercel preview (climate-game-git-section-49-creek-surge-ferdin-5189s-projects.vercel.app, serving
+`28fb5d8`, reached after the owner allowed the host on 18 December 2026), `?qa=1` (the test tag, the name card and the
+guide skipped), quality low, from the main screen via Play Panjim and Let's play, every action through the game's own
+controller and every result card pressed through to the last card (`tools/section49/previewRuns.ts`). Zero console
+errors in all six runs; every storm equals the headless replay (`docs/qa/section49/preview/runs_*.json`, shots beside).
+
+| Run | 2030 cyclone | 2040 flood | 2050 storm | Same at 1366x768 and 1920x1080 |
+| --- | --- | --- | --- | --- |
+| Best plan (dredges in 2026) | 0 of 7 lost, 3 stars | 0 of 50, 3 stars | 0 of 62, 3 stars | yes |
+| Never dredging (the dam in 2026, a mangrove at 10,15 in 2050) | 4 of 7 (all creek side), 1 star | 4 of 46 (the other creek side 4), 3 stars | 0 of 54, 3 stars | yes |
+| Dredging only after 2040 (in 2041) | 4 of 7, 1 star | 4 of 46, 3 stars | 0 of 54, 3 stars | yes |
+
+The late dredge saves nothing: by 2041 all 8 creek side homes are ruined, and a ruined home stays ruined. Its only
+difference from never dredging is the board (the seawall at 2,12 built in 2050 instead of 2041).
+
+### Bugs found in Section 49, worst first
+
+1. The way into the game froze for seconds (shader programs compiled one by one inside the first frame). Fixed, 49.1.
+2. The calm buildable tiles were never drawn: most of the board lost its buildable marking (reviewer MAJOR). Fixed.
+3. The creek's overflow and plastic sat inside the ground (placed before the terrain loaded) (reviewer MAJOR). Fixed.
+4. Maya's choked creek warning named the cyclone before the 2040 flood (reviewer MAJOR, honesty). Fixed.
+5. `api/_lib/server.mjs` was stale from 49.5 to 49.7 (hazard.ts changed; `tests/apiBundle.test.ts` caught it). Rebuilt.
+6. A waiting choked warning could play after the dredge. Fixed.
+7. The compile wait could hang for good on a lost WebGL context. Fixed (stops on loss or after 10 s).
+8. The `?fps=1` readout covered the creek chip. Moved bottom right.
+9. Not fixed (Section 48.6): a build's tags ("+2 biodiversity") stay where they were on screen while the storm's
+   camera moves, so one can hang over the sea (`preview/best_1920_storm_2030_cyclone.jpg`).
+10. Not fixed: `board_ready` telemetry can fire after a disposed session.
+11. Tools: the frames step of `shots.ts` broke under tsx (`__name`), and the Far bot ignored `BOTS_DREDGE_FIRST`. Fixed.
+
+### Copy changed in Section 49
+
+- "Getting Panjim ready" (the board's cover while it compiles; "Getting the board ready" on other levels).
+- "Auto chose Low: the board ran slowly at first on this computer." (main screen, when Auto stepped down).
+- Dredge card: "Scoops out the mud and the plastic, so the creek can carry a storm's water back to the Mandovi."
+- Its Why: "Think of a cup that holds water. Fill it with mud and plastic and it overflows much sooner. A choked creek
+  does the same: the storm's water spills into homes."
+- Its rule: "In this game a storm's water comes up the creek from the Mandovi, and one clean up clears the whole creek
+  at once. A real clean up takes months of digging."
+- Its preview: "Keeps N creek side home(s) dry in the next storm".
+- Result card's try line: "Dredge and clean St Inez creek before the next storm."
+- Objective row: "Dredge and clean St Inez creek".
+- Maya, choked, before the cyclone: "St Inez creek is full of plastic and mud. When the cyclone comes, its surge will
+  push up the creek, and the water will have nowhere to go."; before the flood: "… When the flood comes, the Mandovi's
+  water will push up the creek, and the water will have nowhere to go."; before the 2050 storm: "… When the storm comes,
+  its surge will push up the creek, and the water will have nowhere to go."
+- Maya, clean: "The creek can breathe again! Now the water has a way out to the Mandovi."
+
+### Not run, not done
+
+- Frame times on a real GPU (none here; the owner's computer could not be attached): the `?fps=1` steps are in
+  `frames.md`.
+- The full browser check (walkthrough, labels, layout, Maya, four sizes, axe) was not asked for and not run.
+- 48.3's landmarks stay undone: Altinho's slope, new bridge models, Miramar's beach front, the Dona Paula jetty, canoes
+  and a ferry.

@@ -28,6 +28,7 @@ import { STEP_BY_ID } from "../src/ui/panjim/tutorialSteps";
 import { discoveryFacts, factById, isShown } from "../src/core/facts";
 import { punctuationProblems } from "./helpers/uiStrings";
 import { guideDune, guideTiles } from "../src/core/guide";
+import { creekSideHomes } from "../src/core/creek";
 import { resolveStorm } from "../src/core/stormRecord";
 import { testedDefences } from "../src/core/stormScript";
 import { prepProgress } from "../src/core/prep";
@@ -99,15 +100,21 @@ describe("41.1: seawalls and breakwaters at the shore", () => {
       expect(firstSea.filter((key) => axialDistance({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, { q: 6, r: 10 }) <= 6)).toHaveLength(17);
     });
 
-    it("a breakwater fits those 83 tiles and no other; every one of them takes a seawall too", () => {
-      expect(keysWhere(state, (c) => state.canBuild(c, "breakwater")).sort()).toEqual([...firstSea].sort());
-      for (const key of firstSea) expect(state.canBuild({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, "seawall"), key).toBe(true);
+    // Section 50.2 (owner decision of 18 December 2026): nothing is built on the south shore (core/southCoast.ts), so of
+    // the 83 first sea tiles those off the south shore take a defense.
+    const open = firstSea.filter((key) => !state.unbuildable.has(key));
+
+    it("a breakwater fits those 83 tiles, less the south shore's (46 left), and no other; every one of them takes a seawall too", () => {
+      expect(open).toHaveLength(46);
+      expect(firstSea.filter((key) => state.unbuildable.has(key)).every((key) => Number(key.split(",")[1]) >= 31)).toBe(true);
+      expect(keysWhere(state, (c) => state.canBuild(c, "breakwater")).sort()).toEqual([...open].sort());
+      for (const key of open) expect(state.canBuild({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, "seawall"), key).toBe(true);
     });
 
     it("a seawall fits its shore tiles as before and the first sea tiles, and nothing else at sea", () => {
       const seawall = keysWhere(state, (c) => state.canBuild(c, "seawall"));
       const atSea = seawall.filter((key) => state.placed.get(key)!.terrainId === "coast");
-      expect(atSea.sort()).toEqual([...firstSea].sort());
+      expect(atSea.sort()).toEqual([...open].sort());
       for (const key of seawall) {
         if (state.placed.get(key)!.terrainId === "coast") continue;
         expect(state.placementFits(state.placed.get(key)!.coord, "shoreline"), key).toBe(true);
@@ -213,7 +220,8 @@ describe("41.2: in the 2050 storm a seawall holds back the river too", () => {
   it("in a flood on its own (2040) a seawall changes nothing, wherever it stands", () => {
     const bare = waterOf(run, withSeawall(run, flood, null), flood);
     const tiles = [...run.state.placed.values()].filter((t) => run.state.canBuild(t.coord, "seawall")).map((t) => t.coord);
-    expect(tiles.length).toBeGreaterThan(83);
+    // Section 50.2: the south shore takes no seawall (69 tiles take one).
+    expect(tiles.length).toBeGreaterThan(60);
     for (const coord of tiles) {
       const walled = waterOf(run, withSeawall(run, flood, coord), flood);
       expect([...walled.flood], axialKey(coord)).toEqual([...bare.flood]);
@@ -494,6 +502,8 @@ describe("41.5: Campal can be defended in 2050", () => {
       if (id && state.build(tile.coord, id, false)) built++;
     }
     expect(built).toBeGreaterThan(50);
+    // Section 49.2: and St Inez creek dredged, the one thing that keeps the creek side homes dry.
+    state.creek!.clean = true;
     const before = previewLost(run, yearBefore(), storm).filter((key) => fromCampal(key) <= 12);
     expect(before.length).toBeGreaterThan(10);
     expect(previewLost(run, state, storm).filter((key) => fromCampal(key) <= 12)).toEqual([]);
@@ -521,14 +531,15 @@ describe("41.5: Campal can be defended in 2050", () => {
   });
 });
 
-describe("41.5: the guided start still runs (the 2026 objective is two pandanus since the cyclone is 1.15)", () => {
+describe("41.5: the guided start still runs (Section 49.3: the 2026 objective is one pandanus by the school, then Dredge and clean)", () => {
   const level = LEVEL_BY_ID.get(PANJIM_LEVEL_ID)!;
 
-  it("the opening objective asks for two pandanus in front of the school and no dune; they save all 8 homes", () => {
+  it("the opening objective asks for one pandanus in front of the school, then Dredge and clean St Inez creek; together they save all 7 homes", () => {
     const run = sessionRun(level);
-    expect(run.prep.map((row) => row.label)).toEqual(["Plant 2 pandanus in front of Sharada Mandir School"]);
-    expect(run.objective!.picks.map((p) => `${p.elementId}@${p.key}`)).toEqual(["sandy_vegetation@-3,17", "sandy_vegetation@-5,20"]);
-    expect(run.objective).toMatchObject({ lostBefore: 8, lostAfter: 0 });
+    expect(run.prep.map((row) => row.label)).toEqual(["Plant 1 pandanus in front of Sharada Mandir School", "Dredge and clean St Inez creek"]);
+    expect(run.objective!.picks.map((p) => `${p.elementId}@${p.key}`)).toEqual(["sandy_vegetation@-5,20"]);
+    expect(run.prep[1].homes).toBe(4);
+    expect(run.objective).toMatchObject({ lostBefore: 7, lostAfter: 0 });
     // Without a dune pick the guide had nothing to walk through.
     expect(guideTiles(run.objective!.picks)).toBeNull();
   });
@@ -537,29 +548,33 @@ describe("41.5: the guided start still runs (the 2026 objective is two pandanus 
     const run = sessionRun(level);
     const next = run.nextChallenge()!;
     const dune = guideDune(run)!;
-    expect(dune).toEqual({ key: "-4,18", elementId: "dune" });
+    expect(dune).toEqual({ key: "-5,21", elementId: "dune" });
     expect(run.prep[0].tiles).toContain(dune.key);
     expect(run.objective!.picks.map((p) => p.key)).not.toContain(dune.key);
-    expect(run.homesSavedBy(next, { q: -4, r: 18 }, "dune")).toBeGreaterThanOrEqual(1);
-    expect(guideTiles(run.objective!.picks, dune)).toEqual([dune, { key: "-3,17", elementId: "sandy_vegetation" }]);
+    expect(run.homesSavedBy(next, { q: -5, r: 21 }, "dune")).toBeGreaterThanOrEqual(1);
+    expect(guideTiles(run.objective!.picks, dune)).toEqual([dune, { key: "-5,20", elementId: "sandy_vegetation" }]);
     // An objective with a dune pick of its own keeps it: the fallback is not used.
     const withDune = [{ key: "-5,21", elementId: "sandy_vegetation" }, { key: "-6,22", elementId: "dune" }];
     expect(guideTiles(withDune, dune)).toEqual([{ key: "-6,22", elementId: "dune" }, { key: "-5,21", elementId: "sandy_vegetation" }]);
     expect(read("src/app/gameSession.ts")).toContain('const tiles = guideTiles(picks, picks.some((pick) => pick.elementId === "dune") ? null : guideDune(run));');
   });
 
-  it("after the guided dune and pandanus, the objective's last pick still counts: the objective is done and every home is saved by the third build", () => {
+  it("after the guided dune and pandanus the school's row is done and only the 4 creek side homes are at risk; the dredge saves them", () => {
     const run = sessionRun(level);
     const next = run.nextChallenge()!;
+    expect(run.exposureFor(next)!.housesAtRisk.length).toBe(7);
     const [dune, pandanus] = guideTiles(run.objective!.picks, guideDune(run))!;
     const at = (key: string): { q: number; r: number } => ({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) });
     expect(run.build(at(dune.key), "dune").ok).toBe(true);
     const second = run.build(at(pandanus.key), "sandy_vegetation");
     expect(second).toMatchObject({ ok: true });
     expect(second.rowMiss).toBeUndefined();
-    const third = run.build({ q: -5, r: 20 }, "sandy_vegetation");
-    expect(third.rowMiss).toBeUndefined();
-    expect(prepProgress(run.prep[0], run.state, run.zones!)).toMatchObject({ current: 2, target: 2, done: true });
+    expect(prepProgress(run.prep[0], run.state, run.zones!)).toMatchObject({ current: 1, target: 1, done: true });
+    const side = new Set(creekSideHomes(run.state));
+    const left = run.exposureFor(next)!.housesAtRisk;
+    expect([...left].sort()).toEqual(["0,19", "1,19", "2,18", "3,17"]);
+    expect(left.every((key) => side.has(key))).toBe(true);
+    expect(run.dredge().ok).toBe(true);
     expect(run.exposureFor(next)!.housesAtRisk).toEqual([]);
   });
 });

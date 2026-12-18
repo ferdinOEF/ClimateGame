@@ -1,0 +1,150 @@
+diff --git a/src/app/gameSession.ts b/src/app/gameSession.ts
+index f17c321..0fa9755 100644
+--- a/src/app/gameSession.ts
++++ b/src/app/gameSession.ts
+@@ -261,7 +261,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
+ 
+   const terrain = new TerrainMeshManager();
+   // Panaji (Section 14): the estuary a dark slate tidal water, clearly apart from the sea's bright turquoise and from the fields.
+-  if (level.timeModel === "years" && level.timeline) terrain.colorOverrides.set("estuary", new THREE.Color("#2c5560"));
++  if (level.timeModel === "years" && level.timeline) terrain.colorOverrides.set("estuary", new THREE.Color("#2B7A7C"));
+   // Panaji (Section 14): the redrawn defences with their rings and shader motion; the Tutorial keeps its own.
+   const redrawnDefences = level.timeModel === "years" && Boolean(level.timeline);
+   const elements = new ElementMeshManager({ redrawnDefences });
+diff --git a/src/render/boardSkirtManager.ts b/src/render/boardSkirtManager.ts
+index 6dcca94..be335a4 100644
+--- a/src/render/boardSkirtManager.ts
++++ b/src/render/boardSkirtManager.ts
+@@ -37,7 +37,7 @@ import { patchForOverlay, type OverlayUniforms } from "./mapOverlayShader";
+ /** How many rings of skirt surround the board. */
+ const RINGS = 6;
+ /** World units each water ring sinks below the last. */
+-const SEA_SINK_PER_RING = 0.05;
++const SEA_SINK_PER_RING = 0.0;
+ /**
+  * Peak height the land ramp reaches at the outer ring, above the board's land
+  * height. Modest on purpose: the camera looks north, so hills on the north
+@@ -208,7 +208,7 @@ export class BoardSkirtManager {
+   ): void {
+     if (tiles.length === 0) return;
+     // Height 1, scaled per instance: one geometry serves every height.
+-    const geometry = createHexPrismGeometry(HEX_SIZE * 0.98, 1);
++    const geometry = createHexPrismGeometry(HEX_SIZE * 1.0, 1);
+     geometry.setAttribute("aFade", new THREE.InstancedBufferAttribute(new Float32Array(tiles.map((tile) => tile.fade)), 1));
+     geometry.setAttribute("aGrey", new THREE.InstancedBufferAttribute(new Float32Array(tiles.map((tile) => tile.grey)), 1));
+     const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.95, metalness: 0 });
+diff --git a/src/render/palette.ts b/src/render/palette.ts
+index fac8620..2cbaaa3 100644
+--- a/src/render/palette.ts
++++ b/src/render/palette.ts
+@@ -19,17 +19,17 @@ import * as THREE from "three";
+  * this file's `fog`) — see its comment.
+  */
+ export const PALETTE: Record<string, THREE.Color> = {
+-  mangroveTeal: new THREE.Color("#1F5C4E"), // estuary — deep mangrove teal
+-  seaTurquoise: new THREE.Color("#167C77"), // coast — Arabian Sea turquoise
+-  riverBlue: new THREE.Color("#3E86B0"), // river
++  mangroveTeal: new THREE.Color("#1E5E57"), // estuary — deep mangrove teal
++  seaTurquoise: new THREE.Color("#1F7385"), // coast — Arabian Sea turquoise
++  riverBlue: new THREE.Color("#2E86A6"), // river
+   // Land: a calm, slightly olive green, 28% less saturated than the
+   // lime it was (#8FBF3E). The lime fought the buildings and the heat for
+   // attention; this sits back, and still parts clearly from sand, wetland,
+   // river and sea (luminance about 160, as before).
+-  landGreen: new THREE.Color("#8EAB4F"), // land (interior)
+-  sandGold: new THREE.Color("#F0B94A"), // beach — sun-bleached sand gold
++  landGreen: new THREE.Color("#8DBE6C"), // land (interior)
++  sandGold: new THREE.Color("#EFCB8E"), // beach — sun-bleached sand gold
+   fog: new THREE.Color("#D9E6E0"),
+-  sky: new THREE.Color("#CFE6E8"),
++  sky: new THREE.Color("#F7D9B4"),
+   // Element accent colors — deliberately distinct from every terrain
+   // colorKey above so a prop never blends into the tile it sits on. Organic
+   // greens for NBS, flat concrete gray for engineered, earthy bund-brown
+diff --git a/src/render/scene.ts b/src/render/scene.ts
+index 5825f13..ed19156 100644
+--- a/src/render/scene.ts
++++ b/src/render/scene.ts
+@@ -355,12 +355,13 @@ export function createScene(container: HTMLElement): KhazanScene {
+   renderer.setSize(container.clientWidth, container.clientHeight);
+   container.appendChild(renderer.domElement);
+ 
+-  const sun = new THREE.DirectionalLight(0xfff3d6, 2.2);
+-  sun.position.set(-8, 14, 6);
++  const sun = new THREE.DirectionalLight(0xffc98f, 2.9);
++  sun.position.set(-14, 7.5, 5);
+   scene.add(sun);
+ 
+-  const ambient = new THREE.HemisphereLight(PALETTE.sky.getHex(), 0x3a3a2a, 0.65);
++  const ambient = new THREE.HemisphereLight(0xffe2c4, 0x3b4a6b, 0.8);
+   scene.add(ambient);
++  (window as any).__mock = { scene, renderer, sun, ambient, THREE };
+ 
+   // --- Pan (pointer drag) + zoom (wheel, or pinch on touch) -------------------
+ 
+diff --git a/src/render/terrainMeshManager.ts b/src/render/terrainMeshManager.ts
+index 7668c8e..08c0a8f 100644
+--- a/src/render/terrainMeshManager.ts
++++ b/src/render/terrainMeshManager.ts
+@@ -105,9 +105,9 @@ interface SwellProfile {
+ }
+ 
+ const SWELL_BY_TERRAIN: Record<string, SwellProfile> = {
+-  coast: { amplitudeY: 0.045, lightnessGain: 0.1, periodSeconds: 4.2 },
+-  river: { amplitudeY: 0.022, lightnessGain: 0.06, periodSeconds: 5.6 },
+-  estuary: { amplitudeY: 0.014, lightnessGain: 0.045, periodSeconds: 7.1 }
++  coast: { amplitudeY: 0, lightnessGain: 0, periodSeconds: 4.2 },
++  river: { amplitudeY: 0, lightnessGain: 0, periodSeconds: 5.6 },
++  estuary: { amplitudeY: 0, lightnessGain: 0, periodSeconds: 7.1 }
+ };
+ 
+ /**
+@@ -237,14 +237,15 @@ export class TerrainMeshManager {
+ 
+   constructor() {
+     for (const terrain of TERRAIN_DEFS) {
+-      const geometry = createHexPrismGeometry(HEX_SIZE * 0.98, terrain.height);
++      const water = terrain.id === "coast" || terrain.id === "river" || terrain.id === "estuary" || terrain.id === "land";
++      const geometry = createHexPrismGeometry(water ? HEX_SIZE * 1.0 : HEX_SIZE * 0.98, terrain.height);
+       // Per-instance tint comes from InstancedMesh.instanceColor, which the
+       // renderer picks up automatically — vertexColors is for a per-vertex
+       // `color` geometry attribute we don't have, and would otherwise force
+       // the shader to multiply against a missing (black) attribute.
+       const material = new THREE.MeshStandardMaterial({
+-        flatShading: true,
+-        roughness: 0.9,
++        flatShading: !water || terrain.id === "land",
++        roughness: water && terrain.id !== "land" ? 0.32 : 0.9,
+         metalness: 0.0
+       });
+       patchForOverlay(material, this.overlay, OVERLAY_STRENGTH[terrain.id] ?? 0.5, { greyAttribute: true });
+@@ -329,15 +330,16 @@ export class TerrainMeshManager {
+ 
+       const { x, z } = axialToWorld(coord, HEX_SIZE);
+       const key = `${coord.q},${coord.r}`;
+-      const claimed = claimedKeys.has(key);
++      const isWater = terrainId === "coast" || terrainId === "river" || terrainId === "estuary" || terrainId === "land";
++      const claimed = isWater || claimedKeys.has(key);
+       const seed = coord.q * 31 + coord.r * 17;
+-      const lift = terrainId === "land" ? reliefLift(elevationM) : 0;
++      const lift = terrainId === "land" ? Math.round(reliefLift(elevationM) * 0.6 / 0.3) * 0.3 : 0;
+       const fullColor =
+         terrainId === "land"
+           ? relief
+             ? paletteColor(terrain.colorKey).clone().lerp(HIGH_GROUND_TINT, Math.sqrt((elevationM ?? 0) / highest) * RELIEF.highGroundBlend)
+-            : jitterGrass(paletteColor(terrain.colorKey), seed)
+-          : jitterColor(this.colorOverrides.get(terrainId) ?? paletteColor(terrain.colorKey), seed);
++            : paletteColor(terrain.colorKey).clone()
++          : isWater ? (this.colorOverrides.get(terrainId) ?? paletteColor(terrain.colorKey)).clone() : jitterColor(this.colorOverrides.get(terrainId) ?? paletteColor(terrain.colorKey), seed);
+       const dimColor = dim(fullColor);
+ 
+       this.counts.set(terrainId, index + 1);
+@@ -360,7 +362,7 @@ export class TerrainMeshManager {
+       mesh.setColorAt(index, claimed ? fullColor : dimColor);
+       (mesh.geometry.getAttribute("aGrey") as THREE.InstancedBufferAttribute).setX(index, greyLevels.get(key) ?? 0);
+     }
+-    if (relief) this.buildContours(mapTiles);
++    if (relief && false) this.buildContours(mapTiles);
+ 
+     // One flat list of just the water tiles, built once here rather than
+     // filtered out of `placed` on every frame. On the largest map that is 130

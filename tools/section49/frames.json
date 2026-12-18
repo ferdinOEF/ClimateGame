@@ -1,0 +1,3 @@
+[{"do":"wait","ms":3000},{"do":"frames","name":"board","ms":4000},
+ {"do":"js","code":"window.__panjimForTest.dredge(); true"},{"do":"wait","ms":800},{"do":"frames","name":"dredging","ms":3000},{"do":"wait","ms":6000},
+ {"do":"js","code":"window.__panjimScenarioForTest('storm-10')"},{"do":"frames","name":"storm","ms":4000}]

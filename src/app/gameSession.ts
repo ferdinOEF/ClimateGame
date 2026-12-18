@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { NameCard } from "@ui/panjim/nameCard";
+import { GettingReady } from "@ui/panjim/gettingReady";
 import { fetchTop } from "@services/board";
 import { testTag } from "@services/testTag";
 import { getPlayerName, setPlayerName } from "@services/playerName";
@@ -10,6 +11,15 @@ import { ElementReactions, releaseSharedReactionMaterials } from "@render/elemen
 import { HazardOverlayManager, FLOOD_OVERLAY_COLORS, CYCLONE_OVERLAY_COLORS, type HazardKind } from "@render/floodOverlayManager";
 import { CloudLayerManager } from "@render/cloudLayerManager";
 import { BoardSkirtManager } from "@render/boardSkirtManager";
+import { WaterSurface } from "@render/waterSurface";
+import { CreekVisual } from "@render/creekVisual";
+import { creekBankTiles } from "@core/creek";
+import { axialDistance as hexDistance } from "@core/hex";
+import { FpsReadout, fpsReadoutOn } from "@ui/panjim/fpsReadout";
+import { CreekChip } from "@ui/panjim/creekChip";
+import { playDredgeMoment } from "./dredgeMoment";
+import { BuildableOverlay } from "@render/buildableOverlay";
+import { boardSignature, buildFamilies, type CreekMarks } from "@core/buildableTiles";
 import { WaveFrontManager } from "@render/waveFrontManager";
 import { StormManager } from "@render/stormManager";
 import { StormWater } from "@render/storm/stormWater";
@@ -74,6 +84,12 @@ import { hashSeed, Rng } from "@core/rng";
 import { Telemetry } from "@core/telemetry";
 import { PanjimController } from "./panjimController";
 import { panjimHelpHtml } from "@ui/panjim/panjimHelp";
+import { howToPlayModel } from "@ui/panjim/howToPlay";
+import { BUILD_TAGS_MS } from "@ui/panjim/buildMoment";
+import { GhostWater } from "@render/ghostWater";
+
+/** Section 48.6: the build moment's flash on the tile. */
+const BUILD_FLASH = new THREE.Color("#fff6d8");
 import { ModalStack, STORM_WAITS_FOR } from "@ui/panjim/modalStack";
 import type { LevelDef } from "@levels/levels";
 import { mapForLevel, tilesForLevel } from "@levels/levelMap";
@@ -83,6 +99,9 @@ import { AreaOutline } from "@render/areaOutline";
 import { LeaveConfirm } from "@ui/panjim/leaveConfirm";
 import { greyColor, sceneryGreyLevels } from "@render/sceneryGrey";
 import startingStateData from "@data/startingState.json";
+
+/** Section 49.6: how far round Altinho's label its terraces reach (hexes). */
+const ALTINHO_TERRACE_HEX = 3;
 
 interface StartingStateFile {
   startingCoin: number;
@@ -149,6 +168,8 @@ function prefersReducedMotionNow(): boolean {
 }
 
 export function startGameSession(options: GameSessionOptions): GameSessionHandle {
+  /** Section 49.1: when the session started, for the board_ready telemetry. */
+  const sessionStartMs = performance.now();
   // Section 34b.10: the test hooks and the telemetry's console lines, for the QA tools only.
   const qaHooks = qaHooksOn();
   const { container, level } = options;
@@ -165,6 +186,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     setShake,
     focusPoint,
     cameraDistance,
+    glideTo,
     wasDrag,
     frameStats,
     zoomBy,
@@ -172,7 +194,10 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     setZoomKeysBlocked,
     zoomLimits,
     zoomTargetDistance,
-    dispose: disposeScene
+    dispose: disposeScene,
+    setShadowQuality,
+    prepare: prepareScene,
+    isPreparing
   } = createScene(container);
 
   // Severity rolls come from here, never Math.random() — seeded on the
@@ -259,7 +284,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // already holds itself to (see devAutoBuild's own comment further down).
   const params = new URLSearchParams(location.search);
 
-  const terrain = new TerrainMeshManager();
+  /** Section 48.1: Panjim's golden hour board: one water surface, one ground, the sun's shadows. */
+  const goldenHour = level.timeModel === "years" && Boolean(level.timeline);
+  const terrain = new TerrainMeshManager({ goldenHour });
   // Panaji (Section 14): the estuary a dark slate tidal water, clearly apart from the sea's bright turquoise and from the fields.
   if (level.timeModel === "years" && level.timeline) terrain.colorOverrides.set("estuary", new THREE.Color("#2c5560"));
   // Panaji (Section 14): the redrawn defences with their rings and shader motion; the Tutorial keeps its own.
@@ -274,7 +301,13 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // Purely cosmetic and never fed into GameState: the ground past the edge of
   // play, so the board dissolves into sea and hills instead of ending in a
   // cut. Replaces the old four-column Ghats backdrop — see the manager.
-  const boardSkirt = new BoardSkirtManager(levelTiles, terrain.overlayUniforms, levelMap.skirtOpenSeaWestFromRow, { clean: redrawnDefences, colors: terrain.colorOverrides });
+  const boardSkirt = new BoardSkirtManager(levelTiles, terrain.overlayUniforms, levelMap.skirtOpenSeaWestFromRow, { clean: redrawnDefences, colors: terrain.colorOverrides, goldenHour });
+  /** Section 48.1: the sea, the Mandovi, the estuary and the creek as one surface. */
+  const waterSurface = goldenHour ? new WaterSurface(levelTiles, 1.0, levelMap.skirtOpenSeaWestFromRow) : null;
+  if (waterSurface) {
+    waterSurface.setReducedMotion(prefersReducedMotionNow());
+    scene.add(waterSurface.mesh);
+  }
   // STEP_PROMPT_ghats_wave_demo.md Section 2/3: the wave-front spectacle —
   // layered on top of hazardOverlay's own per-tile reveals, not a
   // replacement for them (see WaveFrontManager's own comment).
@@ -410,11 +443,26 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
    */
   const heatOverlay = new HeatOverlay(levelTiles.length, prefersReducedMotionNow());
   scene.add(heatOverlay.mesh);
+  // Section 48.7: the forecast's ghost water over the next storm's homes at risk.
+  const ghostWater = new GhostWater(levelTiles.length, (coord) => terrain.heightAt(coord), prefersReducedMotionNow());
+  scene.add(ghostWater.mesh);
+  // Section 48.7: a home the storm floods keeps its water and a red outline until the result.
+  const floodMarks = new GhostWater(levelTiles.length, (coord) => terrain.heightAt(coord), true, { color: "#6fa8cf", outline: "#d8453a", breathe: false });
+  scene.add(floodMarks.mesh);
+  if (floodMarks.outline) scene.add(floodMarks.outline);
+  const flooded: string[] = [];
   /** Panjim 2050: the forecast cone at the start of each storm's phase (Section 6). Empty on every other level. */
   const coneOverlay = new ForecastConeOverlay(levelTiles.length);
   coneOverlay.reducedMotion = prefersReducedMotionNow();
   scene.add(coneOverlay.group);
   scene.add(coneOverlay.trail);
+  /** Section 48.2: the tiles where a build fits, in the colour of what fits (Panjim). */
+  const buildableOverlay = goldenHour ? new BuildableOverlay((q, r) => terrain.heightAt({ q, r })) : null;
+  if (buildableOverlay) scene.add(buildableOverlay.group);
+  /** Section 49.1: the board the overlay last drew (core/buildableTiles.ts `boardSignature`). */
+  let buildableSignature = "";
+  /** The creek's marks for the overlay (Section 48.4 sets them). */
+  let creekMarks: CreekMarks | undefined;
   /** Section 30.9: the objective's tiles still to build pulse until built. */
   const objectivePulse = new ObjectivePulse();
   scene.add(objectivePulse.mesh);
@@ -526,8 +574,43 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
+  // Section 48.4: St Inez creek's look (choked, clean, the moment between) and its HUD chip, on Panjim's board.
+  /** Section 50.1: the middle of the Mandovi water beside the creek's mouth tile (null: none beside it). */
+  function creekMouthOut(mouthKey: string, creekKeys: ReadonlySet<string>): { x: number; z: number } | undefined {
+    const [q, r] = mouthKey.split(",").map(Number);
+    const wet: { x: number; z: number }[] = [];
+    for (let dir = 0; dir < 6; dir++) {
+      const n = neighbor({ q, r }, dir);
+      const key = `${n.q},${n.r}`;
+      const terrainId = state.placed.get(key)?.terrainId;
+      if (creekKeys.has(key) || (terrainId !== "river" && terrainId !== "coast" && terrainId !== "estuary")) continue;
+      wet.push(axialToWorld(n, 1.0));
+    }
+    if (wet.length === 0) return undefined;
+    return { x: wet.reduce((a, p) => a + p.x, 0) / wet.length, z: wet.reduce((a, p) => a + p.z, 0) / wet.length };
+  }
+  // Section 50.1: one channel at the level of its banks (the bed tiles drawn as ground), led out at the mouth toward the
+  // Mandovi water beside it.
+  const creekVisual = goldenHour && state.creek ? new CreekVisual(state.creek.order.map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), { bankY: terrain.channelGroundY, mouthOut: creekMouthOut(state.creek.order[0], state.creek.keys) }) : null;
+  if (creekVisual) terrain.setChannelTiles(state.creek!.keys);
+  /** Section 50.1: a tile's drawn top: the creek's bed tiles are drawn at their banks' level, under the channel. */
+  const surfaceAt = (coord: AxialCoord): number => (creekVisual && state.creek?.keys.has(`${coord.q},${coord.r}`) ? terrain.channelGroundY : terrain.heightAt(coord));
+  if (creekVisual) {
+    creekVisual.setReducedMotion(prefersReducedMotionNow());
+    creekVisual.setProgress(state.creek!.clean ? 1 : 0);
+    scene.add(creekVisual.group);
+  }
+  let creekPlaying = false;
+  const creekChip = creekVisual ? new CreekChip(container, state.creek!.name) : null;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
+  // Section 49.6: flat ground is flat; only Altinho's hill (within ALTINHO_TERRACE_HEX of its label) keeps terraces.
+  const altinho = levelMap.localities?.find((l) => l.name === "Altinho");
+  if (goldenHour && altinho) terrain.setTerraceArea(new Set(levelTiles.filter((t) => hexDistance(t.coord, altinho) <= ALTINHO_TERRACE_HEX).map((t) => `${t.coord.q},${t.coord.r}`)));
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
+  // Section 49.5: the banks the storm's overflow fills when the creek is choked; after loadMap, so each sits on its
+  // tile's top (heightAt reads the placed tiles).
+  creekVisual?.setBanks([...creekBankTiles(state)].map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), (coord) => terrain.heightAt(coord));
 
   /**
    * The map's historic buildings.
@@ -986,13 +1069,20 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             forecastOutline.group.visible = !(warning && tiles.some((tile) => tile.heat > 0));
           },
           showCone: (cone) => {
-            if (cone) coneOverlay.show(cone, (coord) => terrain.heightAt(coord));
+            // Section 49.6: the far sea reads as open water. On the golden hour board the water is one surface over the
+            // sea tiles, so a band drawn on a sea tile showed through it as a dark hex: the bands are drawn on land only.
+            if (cone) coneOverlay.show(goldenHour ? { ...cone, bands: new Map([...cone.bands].filter(([key]) => state.placed.get(key)?.terrainId !== "coast")) } : cone, (coord) => surfaceAt(coord));
             else coneOverlay.hide();
           },
-          showObjectiveTiles: (keys) => objectivePulse.show(keys.map((key) => {
-            const [q, r] = key.split(",").map(Number);
-            return { q, r };
-          }), (coord) => terrain.heightAt(coord)),
+          showObjectiveTiles: (keys) => {
+            // Section 50.1: the creek's row pulses the creek's one outline, not its tiles.
+            const creekKeys = creekVisual ? state.creek?.keys : undefined;
+            creekVisual?.setPulse(keys.some((key) => creekKeys?.has(key)));
+            objectivePulse.show(keys.filter((key) => !creekKeys?.has(key)).map((key) => {
+              const [q, r] = key.split(",").map(Number);
+              return { q, r };
+            }), (coord) => terrain.heightAt(coord));
+          },
           dimCone: (dimmed) => coneOverlay.setDimmed(dimmed),
           showStormTrail: (trail) => {
             if (trail) coneOverlay.showTrail(trail.key, trail.tracks, (coord) => terrain.heightAt(coord));
@@ -1005,6 +1095,35 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           areaProtected: () => {
             const at = areaOutline.centre;
             if (at) mapPins.say("Area protected", { name: "", x: at.x, y: 0.6, z: at.z });
+          },
+          ghostWater: (keys) => ghostWater.show(keys),
+          clearFlooded: () => {
+            flooded.length = 0;
+            floodMarks.show(null);
+          },
+          buildTags: (coord, tags) => {
+            const { x, z } = axialToWorld(coord, 1.0);
+            const at = worldToScreen(x, terrain.heightAt(coord) + 0.6, z);
+            const el = document.createElement("div");
+            el.className = "build-tags";
+            el.setAttribute("aria-hidden", "true");
+            el.style.left = `${Math.round(at.x)}px`;
+            el.style.top = `${Math.round(at.y)}px`;
+            // Sparkles round the tile, then the tags rise.
+            for (let i = 0; i < 6; i++) {
+              const spark = document.createElement("i");
+              spark.className = "build-spark";
+              spark.style.setProperty("--a", `${i * 60 + 15}deg`);
+              el.appendChild(spark);
+            }
+            for (const tag of tags) {
+              const t = document.createElement("span");
+              t.className = `build-tag ${tag.tone}`;
+              t.textContent = tag.text;
+              el.appendChild(t);
+            }
+            container.appendChild(el);
+            later(() => el.remove(), BUILD_TAGS_MS);
           },
           noteAt: (coord, text, ms) => {
             const { x, z } = axialToWorld(coord, 1.0);
@@ -1025,6 +1144,29 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             // The bottom prompt too (Section 13.4): not during a storm or its result cards.
             container.querySelector(".empty-prompt")?.classList.toggle("held", !visible);
           },
+          playDredge: creekVisual
+            ? () => {
+                creekPlaying = true;
+                buildPopover.hide();
+                return playDredgeMoment({
+                  container,
+                  visual: creekVisual,
+                  chip: creekChip,
+                  reduced: prefersReducedMotionNow(),
+                  frameCreek: () => {
+                    const was = focusPoint();
+                    const wasDistance = cameraDistance();
+                    const xs = creekVisual.centres.map((c) => c.x);
+                    const zs = creekVisual.centres.map((c) => c.z);
+                    focusOn((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2, false);
+                    fitTo(Math.max(14, (Math.max(...xs) - Math.min(...xs)) * 1.5), Math.max(10, (Math.max(...zs) - Math.min(...zs)) * 1.3), false);
+                    return () => glideTo(was.x, was.z, wasDistance);
+                  }
+                }).finally(() => {
+                  creekPlaying = false;
+                });
+              }
+            : undefined,
           frameWorld: (box, keepClear, arrows, places) => {
             // A gentle glide (cancelled by any drag) to frame the box, a little wider than it.
             focusOn((box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2, false);
@@ -1054,7 +1196,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             }
           },
           moveCamera: (tiles, centre, asked) => moveCameraClear(tiles, centre, asked),
-          flashTiles: (tiles) => objectivePulse.flash([...tiles], (coord) => terrain.heightAt(coord), performance.now()),
+          flashTiles: (tiles) => objectivePulse.flash([...tiles].filter((c) => !(creekVisual && state.creek?.keys.has(`${c.q},${c.r}`))), (coord) => terrain.heightAt(coord), performance.now()),
           landmarks: levelMap.landmarks,
           localities: levelMap.localities,
           monuments: levelMap.monuments.map((m) => ({ name: m.name, q: m.q, r: m.r, kind: m.kind })),
@@ -1106,6 +1248,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             play: (record, defences, hooks) => stormDirectorFor().play(record, defences, hooks),
             freeze: (seconds) => stormDirectorFor().freezeAt(seconds),
             isPlaying: () => stormDirector?.playing ?? false,
+            skip: () => stormDirector?.skipToEnd(),
             begin: (challenge) => panjimFxBegin(challenge.kind),
             zone: (zone, outcome, slow, durationMs, onHouseLost) => panjimFxZone(zone, outcome, slow, durationMs, onHouseLost),
             end: () => panjimFxEnd()
@@ -1121,7 +1264,9 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             }
           },
           calmEnding: (ms) => calmEnding(ms),
+          boardReady: () => !isPreparing(),
           setQuality: (quality) => {
+            if (goldenHour) setShadowQuality(quality);
             stormWater.setQuality(quality);
             stormSky.setQuality(quality);
             storm.setQuality(quality);
@@ -1136,6 +1281,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
             wildlife?.setLite(puffMotion.low);
           },
           setReducedMotion: (reduced) => {
+            waterSurface?.setReducedMotion(reduced);
             storm.setReducedMotion(reduced);
             stormWater.setReducedMotion(reduced);
             elements.setSwayEnabled(!reduced);
@@ -1157,7 +1303,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   if (panjim)
     hud.useYearClock(
       panjim.run.economyEnabled,
-      panjimHelpHtml({ startYear: panjim.run.config.startYear, endYear: panjim.run.config.endYear, storms: panjim.run.schedule, heatLeadYears: panjim.heatLeadYears, houseStars: panjim.run.houseStars, tutorial: level.tutorial === true })
+      panjimHelpHtml({ startYear: panjim.run.config.startYear, endYear: panjim.run.config.endYear, storms: panjim.run.schedule, heatLeadYears: panjim.heatLeadYears, houseStars: panjim.run.houseStars, tutorial: level.tutorial === true, howTo: level.tutorial ? undefined : howToPlayModel(level) })
     );
   /**
    * The step-by-step coach, on the tutorial level only.
@@ -1330,6 +1476,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       onEnd: () => {
         // Section 41.4: first her line about the nature already standing, then the facts kept from the two builds.
         panjim.mayaDirector.guideEnded();
+        // Section 49.3: then her creek warning, held back while the guide ran.
+        panjim.creekNudge();
         for (const id of guideFacts.splice(0)) nuggetPopup?.show(id);
       }
     });
@@ -1697,7 +1845,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       const coord = { q, r };
       const delayMs = (result.arrivalRound.get(key) ?? 0) * ROUND_DURATION_MS;
       const reveal = (revealNow: number) => {
-        hazardOverlay.show(kind, coord, terrain.heightAt(coord), damage, revealNow);
+        hazardOverlay.show(kind, coord, surfaceAt(coord), damage, revealNow);
         if (result.destroyedDefenses.includes(key)) playSound("hazard_breach");
         else if (result.overwhelmedDefenses.includes(key)) playSound("hazard_overwhelmed");
       };
@@ -2321,6 +2469,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   function stormDirectorFor(): StormDirector {
     if (stormDirector) return stormDirector;
     stormDirector = new StormDirector({
+      ...(creekVisual ? { creek: { setSurge: (surge) => creekVisual.setSurge(surge), centres: creekVisual.centres } } : {}),
       tiles: levelTiles,
       heightAt: (coord) => terrain.heightAt(coord),
       zones: panjim!.run.zones!,
@@ -2334,7 +2483,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       setTint: (coord, tint, blend) => terrain.setTint(coord, tint, blend),
       // Section 21.3: a home the storm takes drops into its ruin as the water or the wind reaches it; a landmark
       // the water reaches past the line shows its damage then.
-      houseLost: (coord) => elements.setBuildingRuinedVisual(coord),
+      houseLost: (coord) => {
+        elements.setBuildingRuinedVisual(coord);
+        flooded.push(`${coord.q},${coord.r}`);
+        floodMarks.show(flooded);
+      },
       landmarks: levelMap.monuments.map((m) => `${m.q},${m.r}`),
       landmarkDamaged: (coord, level) => monuments.setDamage(coord, level),
       defenceFailed: (coord) => {
@@ -2351,6 +2504,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       },
       // Section 31.4: in the Tutorial each defence says its name as the storm reaches it.
       defenceName: (elementId) => (panjim?.tutorial ? (CARD_NAME[elementId] ?? null) : null),
+      standingNature: (key) => !!state.elements.get(key)?.fromStart,
       label: (coord, text, tone, brief) => {
         const el = document.createElement("div");
         el.className = `storm-word ${tone}${brief ? " named" : ""}`;
@@ -2429,7 +2583,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     const kind: HazardKind = zone.hazard === "flood" ? "flood" : "storm";
     if (share > 0.05) {
       // Section 34b.14: a river flood never draws on the sea.
-      for (const coord of coords) if (!(kind === "flood" && state.placed.get(`${coord.q},${coord.r}`)?.terrainId === "coast")) hazardOverlay.show(kind, coord, terrain.heightAt(coord), 0.3 + share * 1.2, performance.now());
+      for (const coord of coords) if (!(kind === "flood" && state.placed.get(`${coord.q},${coord.r}`)?.terrainId === "coast")) hazardOverlay.show(kind, coord, surfaceAt(coord), 0.3 + share * 1.2, performance.now());
     }
     // The defences answer one at a time: a ring and their creatures, in turn.
     const defenders = keys.filter((key) => {
@@ -2586,7 +2740,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
 
     const key = `${coord.q},${coord.r}`;
-    const worldTop = terrain.heightAt(coord);
+    const worldTop = surfaceAt(coord);
     const { x: wx, z: wz } = axialToWorld(coord, 1.0);
     const screen = worldToScreen(wx, worldTop + 0.3, wz);
 
@@ -2614,6 +2768,18 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       // Selected: its name card stays up while its popover is open.
       selectedMonument = monument.name;
       mapLabels.setFocus(hoveredMonument ?? selectedMonument);
+      return;
+    }
+
+    // Section 48.4: a creek tile opens one card, Dredge and clean, while the creek is choked; once clean it takes no tap.
+    if (panjim && state.creek?.keys.has(key)) {
+      if (state.creek.clean || !panjim.run.canDredge()) return;
+      const controller = panjim;
+      buildPopover.showDredgeCard(screen.x, screen.y, controller.dredgeKeeps(), () => void controller.dredge(), {
+        avoid: [".panjim-clock", ".get-ready", ".maya-bubble:not([hidden])", ".maya-figure-wrap", ".creek-chip", ".map-corner", ".hud-chrome"],
+        blocked: controller.isBusy,
+        onHover: (on) => controller.dredgeHover(on)
+      });
       return;
     }
 
@@ -2783,6 +2949,20 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+  /**
+   * Section 50.1: the creek's click area is its channel (render/creekVisual.ts `contains`), on the plane of its water.
+   * Returns the bed tile nearest the point under the ray, or null when the ray is not over the channel.
+   */
+  const creekPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const creekPoint = new THREE.Vector3();
+  function creekOpenAt(ray: THREE.Raycaster): AxialCoord | null {
+    if (!creekVisual || !state.creek) return null;
+    creekPlane.constant = -creekVisual.waterY;
+    if (!ray.ray.intersectPlane(creekPlane, creekPoint)) return null;
+    if (!creekVisual.contains(creekPoint.x, creekPoint.z)) return null;
+    const [q, r] = state.creek.order[creekVisual.nearestTile(creekPoint.x, creekPoint.z)].split(",").map(Number);
+    return { q, r };
+  }
 
   /*
    * Monument name cards (Section 3): a mouse resting on a monument's tile
@@ -2821,11 +3001,16 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     hoveredMonument = name;
     mapLabels.setFocus(hoveredMonument ?? selectedMonument);
     if (tileHover && !keyboardCursor) {
-      const coord = hit && hit.instanceId !== undefined && !name ? terrain.coordForHit(hit.object, hit.instanceId) : null;
+      // Section 50.1: the pointer anywhere over the creek's channel brightens its whole outline, and no tile.
+      const overCreek = !name && !!panjim?.run.canDredge() && creekOpenAt(raycaster) !== null;
+      creekVisual?.setHovered(overCreek && !panjim?.isBusy && !overlayOpen());
+      const raw = hit && hit.instanceId !== undefined && !name && !overCreek ? terrain.coordForHit(hit.object, hit.instanceId) : null;
+      const coord = raw && creekVisual && state.creek?.keys.has(`${raw.q},${raw.r}`) ? null : raw;
       const buildable = coord && !panjim?.isBusy && !overlayOpen() && state.buildableAt(coord).length > 0;
       tileHover.show(buildable ? coord : null, coord ? terrain.heightAt(coord) : 0);
+      buildableOverlay?.setHovered(coord && !panjim?.isBusy && !overlayOpen() ? `${coord.q},${coord.r}` : null);
       // Section 16 B6: a pointer over a tile that can be built on (never the north bank or the east edge: they are scenery).
-      renderer.domElement.style.cursor = buildable ? "pointer" : "";
+      renderer.domElement.style.cursor = buildable || (overCreek && !panjim?.isBusy && !overlayOpen()) ? "pointer" : "";
     }
   };
   renderer.domElement.addEventListener("pointermove", (event: PointerEvent) => {
@@ -2860,6 +3045,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     const showCursor = (follow: boolean): void => {
       if (!cursor) return;
       keyboardCursor = true;
+      creekVisual?.setHovered(false);
       tileHover.setKeyboard(true);
       tileHover.show(cursor, terrain.heightAt(cursor));
       const world = axialToWorld(cursor, 1.0);
@@ -2932,6 +3118,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   }
   renderer.domElement.addEventListener("pointerleave", () => {
     hoverAt = null;
+    creekVisual?.setHovered(false);
     tileHover?.show(null);
     renderer.domElement.style.cursor = "";
     hoveredMonument = null;
@@ -2984,10 +3171,19 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     }
     // A monument building counts as its tile: a tall one hides the tile it stands on.
     const hits = raycaster.intersectObjects(hoverTargets);
+    const monumentHit = hits.length > 0 && hits[0].instanceId !== undefined ? monuments.atHit(hits[0].object, hits[0].instanceId) : null;
+    // Section 50.1: a click anywhere on the creek's channel is a click on the creek (its card opens at the bed tile
+    // nearest the click); a creek bed tile clicked outside the channel is its bank, and opens nothing.
+    const creekTile = monumentHit ? null : creekOpenAt(raycaster);
+    if (creekTile) {
+      openTilePopover(creekTile);
+      return;
+    }
     if (hits.length === 0 || hits[0].instanceId === undefined) return;
 
-    const coord = monuments.atHit(hits[0].object, hits[0].instanceId)?.coord ?? terrain.coordForHit(hits[0].object, hits[0].instanceId);
+    const coord = monumentHit?.coord ?? terrain.coordForHit(hits[0].object, hits[0].instanceId);
     if (!coord) return;
+    if (creekVisual && state.creek?.keys.has(`${coord.q},${coord.r}`)) return;
 
     // Section 34b.2: a click on the map with her bubble open still opens the tile, as if the bubble were not there (the
     // menu's cards ignore clicks for their first moment, so it never builds). Section 34b (owner, 28 October): her
@@ -3069,6 +3265,39 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     };
   }
 
+  /**
+   * Section 48.1: what throws a shadow. Every opaque mesh of the buildings, defenses, landmarks, the town's trees and
+   * gardens, and the land itself (so Altinho's terraces shade the ground below). Overlays and see through layers never
+   * do. Checked twice a second, so builds, storms and resets need no wiring of their own.
+   */
+  let shadowCastersAt = -Infinity;
+  const shadowCasterGroups = (): THREE.Object3D[] => [elements.group, monuments.group, terrain.group, boardSkirt.group, ...(townDecor ? [townDecor.group] : [])];
+  function markShadowCasters(): void {
+    for (const group of shadowCasterGroups()) {
+      group.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const material = mesh.material as THREE.Material | THREE.Material[];
+        const opaque = Array.isArray(material) ? material.every((m) => !m.transparent) : !material.transparent;
+        mesh.castShadow = opaque && mesh.visible;
+        mesh.receiveShadow = true;
+      });
+    }
+  }
+
+  // Section 49.1: every program compiled off the page's thread before the board's first frame, with the shadow casters
+  // marked (a mesh's shadow flags are part of its program) and the quality already applied by the controller. The
+  // loop runs meanwhile, holding the canvas, so the name card and How to play stay live; the state shows only if the
+  // player reaches the board first.
+  if (goldenHour) markShadowCasters();
+  // Section 49.6: `?fps=1`, the frame time readout.
+  const fpsReadout = fpsReadoutOn() ? new FpsReadout(container) : null;
+  const gettingReady = new GettingReady(container, panjim && !panjim.tutorial ? "Getting Panjim ready" : "Getting the board ready");
+  void prepareScene().then(() => {
+    gettingReady.done();
+    telemetry.emit("board_ready", { ms: Math.round(performance.now() - sessionStartMs) });
+  });
+
   start((nowMs) => {
     // Before the element tick, so the sway this frame uses this frame's wind
     // rather than the previous one's.
@@ -3100,6 +3329,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           // The khazan's pond is its west half (render/defenceGeometry.ts; a khazan is never turned).
           else if (placed.elementId === "khazan") khazanPonds.push({ x: placed.x - 0.3, y: placed.y + 0.035, z: placed.z, radius: 0.24 });
         }
+        // Section 48.4: a clean St Inez creek draws egrets and kingfishers, as a mangrove does (every third tile).
+        if (creekVisual && state.creek?.clean) creekVisual.centres.forEach((c, i) => i % 3 === 1 && mangroves.push({ x: c.x, y: 0.32, z: c.z }));
         const waters: { x: number; y: number; z: number }[] = [];
         for (const tile of dolphinWaterTilesOnce()) if (!state.elements.has(tile.key)) waters.push(tile.point);
         wildlife.setSources({ mangroves, khazanPonds, waters });
@@ -3114,10 +3345,50 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       khazanPeople.tick(nowMs);
     }
     panjim?.frame();
+    waterSurface?.tick(nowMs);
+    if (creekVisual && state.creek) {
+      // Not while the moment plays: the creek follows the run (an undo or a replay puts it back as it was).
+      if (!creekPlaying) {
+        creekVisual.setProgress(state.creek.clean ? 1 : 0);
+        creekChip?.set(state.creek.clean ? "clean" : "choked");
+      }
+      creekVisual.tick(nowMs);
+      creekChip?.setVisible(!stormDirector?.playing && !objectivesPanel.briefOpen && !document.querySelector(".result-cards:not([hidden])"));
+      creekMarks = { keys: state.creek.keys, clean: state.creek.clean };
+      // Section 50.1: the creek's one outline, while it can be dredged and nothing covers the board (as the buildable
+      // tiles); it goes after the dredge.
+      creekVisual.setOutlineVisible(!creekPlaying && !!panjim?.run.canDredge() && !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])"));
+      // A card or menu over the board takes the pointer: the outline goes back to its calm brightness.
+      if (overlayOpen()) creekVisual.setHovered(false);
+    }
+    if (buildableOverlay) {
+      const show = !stormDirector?.playing && !document.querySelector(".result-cards:not([hidden])");
+      buildableOverlay.setVisible(show);
+      // Section 49.1: the families are worked out again only when the board changed (a build, a removal, the dredge, a
+      // storm breaking a defense), not on a timer.
+      if (show) {
+        const next = panjim?.run.nextChallenge() ?? null;
+        const signature = `${boardSignature(state, creekMarks)}|${next?.id ?? ""}`;
+        if (signature !== buildableSignature) {
+          buildableSignature = signature;
+          // Section 49.6: the tiles in the next storm's path keep the full colour; the rest are calmer.
+          const path = next ? new Set(panjim!.run.forecastCone(next)?.bands.keys() ?? []) : new Set<string>();
+          // Section 50.1: the creek is marked by its own one outline (render/creekVisual.ts), never tile by tile.
+          const families = buildFamilies(state, creekMarks);
+          if (creekVisual && state.creek) for (const key of state.creek.keys) families.delete(key);
+          buildableOverlay.update(families, path);
+        }
+      }
+    }
+    if (goldenHour && nowMs - shadowCastersAt > 500) {
+      shadowCastersAt = nowMs;
+      markShadowCasters();
+    }
     stormDirector?.tick(nowMs);
     placeStormWords();
     forecastOutline.tick(nowMs);
     heatOverlay.tick(nowMs);
+    ghostWater.tick(nowMs);
     coneOverlay.tick(nowMs);
     // Section 30.7: the faint storm track stays all phase, but not while a storm plays.
     if (stormDirector?.playing) coneOverlay.trail.visible = false;
@@ -3222,8 +3493,14 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       const world = axialToWorld(coord, 1.0);
       buildFlourish.play(world.x, topY, world.z, performance.now());
       buildPuff?.play(elementId, world.x, topY, world.z, performance.now());
-      // Section 30.5: a planted mangrove sends its bird up once the year has passed.
-      if (elementId === "mangrove") wildlife?.birdFrom({ x: world.x, y: topY + 0.02, z: world.z });
+      // Section 48.6: the tile flashes as the defense goes down (the build moment, about 1 s).
+      if (panjim) {
+        terrain.setTint(coord, BUILD_FLASH, 0.6);
+        later(() => terrain.setTint(coord, null), 260);
+      }
+      // Section 30.5: a planted mangrove sends its bird up once the year has passed. Section 48.6: every nature based
+      // defense does (the ones that add to biodiversity).
+      if ((def?.effects.biodiversity ?? 0) > 0) wildlife?.birdFrom({ x: world.x, y: topY + 0.02, z: world.z });
       // The tile is taken now: no build outline on it until the pointer moves again.
       tileHover?.show(null);
     }
@@ -3252,10 +3529,14 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     __telemetry: telemetry.events,
     // Frame cost counters for tools/phaseShots.ts (see scene.ts `frameStats`).
     __frameStatsForTest: frameStats,
+    // Section 49.1: how many shader programs are alive (tools/section49/freezeTrace.ts).
+    __programsForTest: () => renderer.info.programs?.length ?? -1,
     __coneForTest: coneOverlay,
     __areaOutlineForTest: areaOutline,
     // Panjim 2050 only: the live controller and its screenshot scenarios.
     __panjimForTest: panjim,
+    // Section 50.1: the creek's one outline (visible, hovered, opacity), for tools/section50/creekShots.ts.
+    __creekForTest: creekVisual ? { get outlineState() { return creekVisual.outlineState; } } : null,
     // Section 39.4: the guided start's step ("none" when it is not running) and its Skip.
     __guideForTest: { step: () => (guide?.active ? guide.step : "none"), skip: () => guide?.skip() },
     __audioForTest: audioStateForTest,
@@ -3400,6 +3681,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       elements.place({ q, r }, elementId, terrain.heightAt({ q, r }), { animate });
     },
     __heatForTest: heatOverlay,
+    /** Section 48: the scene, for the golden hour checks (what draws where, frame times by quality). */
+    __sceneForTest: () => ({ scene, renderer, sun, camera }),
     __ambientLifeForTest: () => ambientLife,
     // The town plan as drawn: how many road tiles, and whether any holds a building.
     __townForTest: () =>
@@ -3565,6 +3848,13 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     heatOverlay.dispose();
     coneOverlay.dispose();
     townDecor?.dispose();
+    waterSurface?.dispose();
+    creekVisual?.dispose();
+    fpsReadout?.dispose();
+    creekChip?.dispose();
+    ghostWater.dispose();
+    floodMarks.dispose();
+    buildableOverlay?.dispose();
     ambientLife?.dispose();
     tooltips.dispose();
     // Section 34: before the renderer goes, so it drops the listeners it put on the materials shared across sessions.

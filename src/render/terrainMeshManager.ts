@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { sceneryGreyLevels } from "./sceneryGrey";
 import type { AxialCoord } from "@core/hex";
-import { axialKey, axialToWorld, neighbors } from "@core/hex";
-import { RELIEF, contoursBetween, reliefLift } from "@core/relief";
+import { axialKey, axialToWorld, neighbors, worldToAxial } from "@core/hex";
+import { RELIEF, contoursBetween, reliefLift, terraceLift } from "@core/relief";
 import { TERRAIN_DEFS, TERRAIN_BY_ID } from "@core/terrain";
 import { createHexPrismGeometry } from "./hexGeometry";
 import { jitterColor, jitterGrass, paletteColor } from "./palette";
@@ -134,8 +134,8 @@ const RELIEF_LAND_RADIUS = HEX_SIZE * 1.0;
  * Flat shading alone left a raised tile's sides almost as bright as its top
  * under the high sun, and the steps up Altinho barely showed.
  */
-function reliefLandGeometry(height: number): THREE.BufferGeometry {
-  const geometry = createHexPrismGeometry(RELIEF_LAND_RADIUS, height).toNonIndexed();
+function reliefLandGeometry(height: number, radiusScale = 1.0): THREE.BufferGeometry {
+  const geometry = createHexPrismGeometry(RELIEF_LAND_RADIUS * radiusScale, height).toNonIndexed();
   const normals = geometry.getAttribute("normal");
   const colors = new Float32Array(normals.count * 3);
   for (let i = 0; i < normals.count; i++) {
@@ -152,6 +152,15 @@ const SWELL_PHASE_PER_Z = 0.27;
 
 /** The crest tint target. Shared constant so the swell allocates nothing per frame. */
 const WHITE = new THREE.Color(0xffffff);
+
+/**
+ * Section 48.1: the golden hour board's tiles are a hair larger than the grid, so neighbouring tops overlap: at exactly
+ * the grid's size, rounding left hairline cracks through which the darker tile sides showed as a grid on the ground.
+ */
+const GOLDEN_RADIUS = 1.006;
+
+/** The water terrains (Section 48.1: drawn by the water surface, not as tiles). */
+const WATER_TERRAIN = new Set(["coast", "river", "estuary"]);
 
 /**
  * Whether the player has asked their system for reduced motion.
@@ -226,6 +235,15 @@ export class TerrainMeshManager {
   private overlayReady = false;
   private overlayOpacity = 0;
 
+  /**
+   * Section 48.1: the land and the sand drawn as one merged mesh (the golden hour board). Each tile's top, and a wall
+   * only where the ground steps down (to lower ground or to the water), so equal neighbours share an edge with no
+   * line on it. The instanced land and beach prisms stay, hidden, for clicks and heights.
+   */
+  private ground: THREE.Mesh | null = null;
+  /** Each ground tile's vertex range in `ground`, and the shade of each of its vertices (1 on the top, less on a wall). */
+  private groundRanges = new Map<string, { start: number; shades: number[] }>();
+
   /** Faint contour lines along the edges where the ground crosses a contour (see `buildContours`). */
   private contours: THREE.Mesh | null = null;
 
@@ -235,9 +253,29 @@ export class TerrainMeshManager {
    */
   readonly colorOverrides = new Map<string, THREE.Color>();
 
-  constructor() {
+  /**
+   * Section 48.1: true when the water is drawn as one surface (render/waterSurface.ts). The water tiles are then
+   * hidden (a raycast still finds them, so they stay clickable), and land is one ground: edge to edge, one colour,
+   * no jitter, no contour lines, its relief in a few clear steps (`terraceLift`).
+   */
+  private readonly goldenHour: boolean;
+  /**
+   * Section 49.6: the tiles that keep their terraces on the golden hour board (Altinho's hill, `setTerraceArea`). All
+   * other land is drawn flat: one ground, no hex steps. Drawing only; the ground's real height (elevationM) is unchanged.
+   */
+  private terraceArea: ReadonlySet<string> = new Set();
+  /**
+   * Section 50.1: St Inez creek's bed tiles, drawn as ground at the level of their banks (the golden hour board), so
+   * the creek shows no hex steps: its water is one channel drawn over them (render/creekVisual.ts). Drawing only: the
+   * tiles stay river tiles in the game, and their hidden prisms still answer heights and clicks.
+   */
+  private channelTiles: ReadonlySet<string> = new Set();
+
+  constructor(options: { goldenHour?: boolean } = {}) {
+    this.goldenHour = options.goldenHour === true;
     for (const terrain of TERRAIN_DEFS) {
-      const geometry = createHexPrismGeometry(HEX_SIZE * 0.98, terrain.height);
+      // Edge to edge on the golden hour board: the only lines on the ground are the playable tiles' rims (48.2).
+      const geometry = createHexPrismGeometry(HEX_SIZE * (this.goldenHour ? GOLDEN_RADIUS : 0.98), terrain.height);
       // Per-instance tint comes from InstancedMesh.instanceColor, which the
       // renderer picks up automatically — vertexColors is for a per-vertex
       // `color` geometry attribute we don't have, and would otherwise force
@@ -256,6 +294,9 @@ export class TerrainMeshManager {
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       mesh.name = `terrain-${terrain.id}`;
+      // Section 48.1: water is the water surface; land and sand are the merged ground (`buildGround`).
+      if (this.goldenHour) mesh.visible = false;
+      mesh.receiveShadow = this.goldenHour;
       this.meshes.set(terrain.id, mesh);
       this.counts.set(terrain.id, 0);
       this.group.add(mesh);
@@ -301,6 +342,21 @@ export class TerrainMeshManager {
   }
 
   /** Renders the entire fixed map at once, every tile dimmed/sunken (unclaimed) except `claimedCoords`. */
+  /** Section 49.6: where the golden hour board keeps its terraces (set before `loadMap`). */
+  setTerraceArea(keys: ReadonlySet<string>): void {
+    this.terraceArea = keys;
+  }
+
+  /** Section 50.1: the creek's bed tiles, drawn as ground (set before `loadMap`). */
+  setChannelTiles(keys: ReadonlySet<string>): void {
+    this.channelTiles = keys;
+  }
+
+  /** The ground's top on a creek bed tile (Section 50.1): the land's own height, as the flat banks around it. */
+  get channelGroundY(): number {
+    return this.height("land");
+  }
+
   loadMap(mapTiles: { coord: AxialCoord; terrainId: string; elevationM?: number; scenery?: boolean }[], claimedCoords: Iterable<AxialCoord>): void {
     const claimedKeys = new Set(Array.from(claimedCoords, (c) => `${c.q},${c.r}`));
     // A map with real ground heights draws its land as one surface (see RELIEF_LAND_RADIUS).
@@ -311,7 +367,7 @@ export class TerrainMeshManager {
       if (land) {
         const grey = land.geometry.getAttribute("aGrey");
         land.geometry.dispose();
-        land.geometry = reliefLandGeometry(this.height("land"));
+        land.geometry = reliefLandGeometry(this.height("land"), this.goldenHour ? GOLDEN_RADIUS : 1.0);
         land.geometry.setAttribute("aGrey", grey);
         (land.material as THREE.MeshStandardMaterial).vertexColors = true;
         (land.material as THREE.MeshStandardMaterial).needsUpdate = true;
@@ -331,9 +387,10 @@ export class TerrainMeshManager {
       const key = `${coord.q},${coord.r}`;
       const claimed = claimedKeys.has(key);
       const seed = coord.q * 31 + coord.r * 17;
-      const lift = terrainId === "land" ? reliefLift(elevationM) : 0;
-      const fullColor =
-        terrainId === "land"
+      const lift = terrainId === "land" ? (this.goldenHour ? (this.terraceArea.has(key) ? terraceLift(elevationM) : 0) : reliefLift(elevationM)) : 0;
+      const fullColor = this.goldenHour
+        ? (this.colorOverrides.get(terrainId) ?? paletteColor(terrain.colorKey)).clone()
+        : terrainId === "land"
           ? relief
             ? paletteColor(terrain.colorKey).clone().lerp(HIGH_GROUND_TINT, Math.sqrt((elevationM ?? 0) / highest) * RELIEF.highGroundBlend)
             : jitterGrass(paletteColor(terrain.colorKey), seed)
@@ -353,14 +410,15 @@ export class TerrainMeshManager {
         x,
         z,
         lift,
-        swellPhase: SWELL_BY_TERRAIN[terrainId] ? x * SWELL_PHASE_PER_X + z * SWELL_PHASE_PER_Z : undefined
+        swellPhase: SWELL_BY_TERRAIN[terrainId] && !this.goldenHour ? x * SWELL_PHASE_PER_X + z * SWELL_PHASE_PER_Z : undefined
       };
       this.placed.set(key, inst);
       mesh.setMatrixAt(index, this.restMatrix(inst, new THREE.Matrix4()));
       mesh.setColorAt(index, claimed ? fullColor : dimColor);
       (mesh.geometry.getAttribute("aGrey") as THREE.InstancedBufferAttribute).setX(index, greyLevels.get(key) ?? 0);
     }
-    if (relief) this.buildContours(mapTiles);
+    if (relief && !this.goldenHour) this.buildContours(mapTiles);
+    if (this.goldenHour) this.buildGround();
 
     // One flat list of just the water tiles, built once here rather than
     // filtered out of `placed` on every frame. On the largest map that is 130
@@ -371,7 +429,7 @@ export class TerrainMeshManager {
     // gaps between tiles read as shadow. Without it, the gaps that line up
     // with the camera showed the pale sky as thin bright lines (mistakable
     // for a road or a stream). One draw call, built once.
-    if (mapTiles.length > 0) {
+    if (mapTiles.length > 0 && !this.goldenHour) {
       const floorGeometry = new THREE.CylinderGeometry(HEX_SIZE * 1.02, HEX_SIZE * 1.02, 0.02, 6, 1, false);
       const floor = new THREE.InstancedMesh(floorGeometry, new THREE.MeshBasicMaterial({ color: "#22302a" }), mapTiles.length);
       floor.name = "terrain-floor";
@@ -422,6 +480,104 @@ export class TerrainMeshManager {
     const color = tint ? resting.clone().lerp(tint, blend) : resting;
     mesh.setColorAt(inst.index, color);
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.tintGround(`${coord.q},${coord.r}`, color);
+  }
+
+  /** Writes a ground tile's colour into the merged mesh (its walls take the colour times their shade). */
+  private tintGround(key: string, color: THREE.Color): void {
+    const range = this.groundRanges.get(key);
+    // Section 50.1: a creek bed tile's ground is never tinted on its own (it would show the hex the channel hides).
+    if (!this.ground || !range || this.channelTiles.has(key)) return;
+    const colors = this.ground.geometry.getAttribute("color") as THREE.BufferAttribute;
+    range.shades.forEach((shade, i) => colors.setXYZ(range.start + i, color.r * shade, color.g * shade, color.b * shade));
+    colors.needsUpdate = true;
+  }
+
+  /**
+   * Section 48.1: builds the merged ground from the placed land and beach tiles. Corners are snapped to a fine grid,
+   * so two tiles' shared corners are the same numbers and the ground has no cracks.
+   */
+  private buildGround(): void {
+    if (this.ground) {
+      this.group.remove(this.ground);
+      this.ground.geometry.dispose();
+    }
+    const snap = (v: number): number => Math.round(v * 1e4) / 1e4;
+    const corner = (x: number, z: number, i: number): [number, number] => {
+      // The prism's corners: CylinderGeometry's six segments start on +z.
+      const theta = (i * Math.PI) / 3;
+      return [snap(x + HEX_SIZE * Math.sin(theta)), snap(z + HEX_SIZE * Math.cos(theta))];
+    };
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const colors: number[] = [];
+    this.groundRanges.clear();
+    const sideShade = RELIEF.sideShade;
+    // Section 50.1: a creek bed tile is ground at the banks' level, in the land's colour.
+    const landColor = (this.colorOverrides.get("land") ?? paletteColor(TERRAIN_BY_ID.get("land")!.colorKey)).clone();
+    const topOf = (inst: TerrainInstance): number | null => {
+      if (this.channelTiles.has(`${inst.coord.q},${inst.coord.r}`)) return this.height("land");
+      return WATER_TERRAIN.has(inst.terrainId) ? null : this.height(inst.terrainId) + inst.lift;
+    };
+    for (const inst of this.placed.values()) {
+      const groundTop = topOf(inst);
+      if (groundTop === null) continue;
+      const key = `${inst.coord.q},${inst.coord.r}`;
+      const start = positions.length / 3;
+      const shades: number[] = [];
+      const top = groundTop;
+      const channel = this.channelTiles.has(key);
+      const c = channel ? landColor : inst.claimed ? inst.fullColor : inst.dimColor;
+      const push = (x: number, y: number, z: number, n: [number, number, number], shade: number): void => {
+        positions.push(x, y, z);
+        normals.push(...n);
+        colors.push(c.r * shade, c.g * shade, c.b * shade);
+        shades.push(shade);
+      };
+      const corners = Array.from({ length: 6 }, (_, i) => corner(inst.x, inst.z, i));
+      // The top: four triangles, counter clockwise seen from above (the corners run clockwise from +z).
+      for (const [a, b, d] of [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]]) {
+        for (const k of [a, b, d]) push(corners[k][0], top, corners[k][1], [0, 1, 0], 1);
+      }
+      // A wall on each edge where the neighbour across it is lower (or water, or off the board).
+      for (let i = 0; i < 6; i++) {
+        const [x0, z0] = corners[i];
+        const [x1, z1] = corners[(i + 1) % 6];
+        const mx = (x0 + x1) / 2;
+        const mz = (z0 + z1) / 2;
+        const nx = mx - inst.x;
+        const nz = mz - inst.z;
+        const len = Math.hypot(nx, nz);
+        const across = worldToAxial(inst.x + (nx / len) * Math.sqrt(3) * HEX_SIZE, inst.z + (nz / len) * Math.sqrt(3) * HEX_SIZE, HEX_SIZE);
+        const other = this.placed.get(`${across.q},${across.r}`);
+        const otherTop = other ? (topOf(other) ?? 0) : 0;
+        if (otherTop >= top - 1e-6) continue;
+        const n: [number, number, number] = [nx / len, 0, nz / len];
+        const bottom = otherTop;
+        // Two triangles, facing out.
+        push(x0, top, z0, n, sideShade);
+        push(x1, bottom, z1, n, sideShade);
+        push(x1, top, z1, n, sideShade);
+        push(x0, top, z0, n, sideShade);
+        push(x0, bottom, z0, n, sideShade);
+        push(x1, bottom, z1, n, sideShade);
+      }
+      this.groundRanges.set(key, { start, shades });
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    // Both sides, so a wall's winding never hides it; its normal is set, so it is lit the right way.
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+    patchForOverlay(material, this.overlay, OVERLAY_STRENGTH.land);
+    this.ground = new THREE.Mesh(geometry, material);
+    this.ground.name = "terrain-ground";
+    this.ground.receiveShadow = true;
+    this.ground.castShadow = true;
+    // Never a click target: the hidden prisms answer clicks.
+    this.ground.raycast = () => {};
+    this.group.add(this.ground);
   }
 
   /** Advances any in-flight settle animations. Call once per rendered frame. */
@@ -500,6 +656,7 @@ export class TerrainMeshManager {
       inst.claimed = claimedKeys.has(`${inst.coord.q},${inst.coord.r}`);
       mesh.setMatrixAt(inst.index, this.restMatrix(inst, new THREE.Matrix4()));
       mesh.setColorAt(inst.index, inst.claimed ? inst.fullColor : inst.dimColor);
+      this.tintGround(`${inst.coord.q},${inst.coord.r}`, inst.claimed ? inst.fullColor : inst.dimColor);
     }
     for (const mesh of this.meshes.values()) {
       mesh.instanceMatrix.needsUpdate = true;

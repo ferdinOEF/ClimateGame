@@ -3,7 +3,7 @@ import { describeObjective, type ObjectiveProgress } from "@core/objectives";
 import type { LevelDef } from "@levels/levels";
 import { boardDescription, type GameMap } from "@levels/levelMap";
 import { numberWord } from "./screens/runWords";
-import { fullFigureUrl } from "./panjim/mayaArt";
+import { TORSO_PX, torsoUrl } from "./panjim/mayaArt";
 import { fitHowToPlay, howToPlayCard, openHowToPlay } from "./panjim/howToPlay";
 
 /**
@@ -134,7 +134,8 @@ export class ObjectivesPanel {
       // Maya stands beside the brief, whole, with her pack: a sibling of the
       // card (which scrolls), in a box that is only as big as the card.
       stage.className = "brief-stage";
-      stage.innerHTML = `<img class="maya-full-figure" src="${fullFigureUrl({ pack: true })}" width="102" height="250" alt="" draggable="false">`;
+      // Section 49.6: her torso, in its white framed card, as in the game (mayaArt.ts torsoUrl; never redrawn).
+      stage.innerHTML = `<span class="maya-full-figure maya-brief-torso"><img class="maya-torso-crop" src="${torsoUrl()}" width="${TORSO_PX.w}" height="${TORSO_PX.h}" alt="" draggable="false"></span>`;
       stage.appendChild(card);
     }
     this.briefBackdrop.appendChild(stage);

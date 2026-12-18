@@ -14,6 +14,9 @@ export interface GetReadyRow {
   done: boolean;
 }
 
+/** Section 48.6: the objective card's button that takes the camera to its tiles. */
+export const GO_THERE = "Go there";
+
 export class GetReadyPanel {
   readonly el: HTMLElement;
   private readonly list: HTMLElement;
@@ -53,6 +56,7 @@ export class GetReadyPanel {
       <div class="get-ready-head">
         <span class="get-ready-flag" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 1.5v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><path d="M4.8 2.2h8.4l-2 3 2 3H4.8z" fill="currentColor"/></svg></span>
         <span class="get-ready-title">Get ready</span>
+        <button type="button" class="get-ready-go">${GO_THERE}</button>
         <button type="button" class="get-ready-toggle" aria-expanded="true" aria-label="Collapse the objective">–</button>
       </div>
       <ul class="get-ready-list"></ul>
@@ -66,10 +70,24 @@ export class GetReadyPanel {
     this.list = this.el.querySelector(".get-ready-list")!;
     this.titleEl = this.el.querySelector(".get-ready-title")!;
     this.toggle = this.el.querySelector(".get-ready-toggle")!;
+    // Section 48.6: the camera stays still after a build; "Go there" takes it to the objective's tiles when asked.
+    this.el.querySelector(".get-ready-go")!.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const job = this.goTarget();
+      if (job) this.click?.(job);
+    });
     this.toggle.addEventListener("click", (event) => {
       event.stopPropagation();
       this.setCollapsed(!this.collapsed);
     });
+  }
+
+  /** Section 48.6: the job "Go there" goes to: the first row still to do, else the first of Get ahead's still to do. */
+  goTarget(): PrepObjective | null {
+    for (const rows of [this.rows, this.aheadRows]) {
+      for (const [id, el] of rows) if (!el.classList.contains("done") && el.isConnected) return this.jobs.get(id) ?? null;
+    }
+    return null;
   }
 
   private setCollapsed(collapsed: boolean): void {
@@ -110,6 +128,8 @@ export class GetReadyPanel {
       this.aheadTitle.textContent = `Get ahead: the ${ahead!.storm.toLowerCase()}`;
       for (const row of ahead!.rows) this.paintRow(row, this.aheadRows, this.aheadList);
     }
+    // Nothing left to go to: no button.
+    this.el.querySelector<HTMLElement>(".get-ready-go")!.hidden = this.goTarget() === null;
   }
 
   private paintRow(row: GetReadyRow, rows: Map<string, HTMLElement>, list: HTMLElement): void {

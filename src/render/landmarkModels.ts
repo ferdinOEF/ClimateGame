@@ -27,6 +27,8 @@ const PAVE = "#d8ccae";
 const GOLD = "#d8b158";
 const GLASS = "#3f6f86";
 const DARK = "#4a3a2c";
+/** Section 48.3: a window lit from inside, warm in the golden hour. */
+const LIT = "#ffc36e";
 const LEAF_DARK = "#3f7f3a";
 const LEAF = "#5aa04c";
 const GRASS = "#8fbf5a";
@@ -175,7 +177,7 @@ function church(): Parts {
     p.push(move(box(0.11, 0.56, 0.11, WHITE, top), x, 0, fz));
     p.push(move(box(0.12, 0.03, 0.12, WHITE_SHADE, top + 0.56), x, 0, fz));
     p.push(move(coneFrustum(0.01, 0.08, 0.08, 4, WHITE_SHADE, top + 0.59), x, 0, fz));
-    p.push(...openings({ axis: "x", from: x, to: x, count: 1, face: fz + 0.055, dir: 1, y: top + 0.38, w: 0.04, h: 0.06, hex: DARK, arch: true }));
+    p.push(...openings({ axis: "x", from: x, to: x, count: 1, face: fz + 0.055, dir: 1, y: top + 0.38, w: 0.04, h: 0.06, hex: LIT, arch: true }));
   }
   // The central bell gable, with its open arch, the gold bell and the cross.
   p.push(move(box(0.2, 0.26, 0.06, WHITE, top + 0.42), 0, 0, fz));
@@ -185,7 +187,7 @@ function church(): Parts {
   p.push(move(box(0.014, 0.1, 0.014, WHITE, top + 0.76), 0, 0, fz), move(box(0.06, 0.014, 0.014, WHITE, top + 0.82), 0, 0, fz));
   // Door, windows and the small blue balcony.
   p.push(move(box(0.07, 0.12, 0.012, DARK, top), 0, 0, fz + 0.034));
-  p.push(...openings({ axis: "x", from: -0.08, to: 0.08, count: 2, face: fz + 0.03, dir: 1, y: top + 0.18, w: 0.035, h: 0.06, hex: DARK, arch: true }));
+  p.push(...openings({ axis: "x", from: -0.08, to: 0.08, count: 2, face: fz + 0.03, dir: 1, y: top + 0.18, w: 0.035, h: 0.06, hex: LIT, arch: true }));
   p.push(move(box(0.12, 0.016, 0.04, BLUE, top + 0.3), 0, 0, fz + 0.05), move(box(0.12, 0.03, 0.006, BLUE, top + 0.316), 0, 0, fz + 0.07));
   // The zigzag stair: three flights down the hill, white balustrades edged in blue.
   const flights: [number, number, number, number][] = [
@@ -595,6 +597,14 @@ export const LANDMARK_FACING: Readonly<Record<string, number>> = {
   panjim_church: -Math.PI / 3,
   sharada_mandir_school: -Math.PI / 2,
   kala_academy: (-3 * Math.PI) / 4
+};
+
+/**
+ * Section 48.3: landmarks drawn larger than their tile, on top of the fitted scale: the church (about 1.5 times), on its
+ * hill above Church Square, the city's mark.
+ */
+export const LANDMARK_EMPHASIS: Readonly<Record<string, number>> = {
+  panjim_church: 1.5
 };
 
 /** The merged model for a landmark id, or null when it has none of its own. */

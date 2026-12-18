@@ -42,8 +42,9 @@ changing anything. `docs/QA_REPORT.md` holds the latest QA evidence.
   name card, How to play, the result cards with the last card and the nudge, Leave Panjim?, the replay card, the idle
   warning) take their colours from Section 40's block in `src/ui/theme.css`, which sits on those screens' root
   elements; the game takes its from `:root` and `:root.storm`, which do not change (`tests/theme.test.ts`). A static
-  screen's own colour rules go in `src/ui/fiveColours.css`, every one under a root. How to play is three screens
-  (Next, Next, "Let's Play!"); a QA tool starts Play Panjim with `tools/letsPlay.ts`.
+  screen's own colour rules go in `src/ui/fiveColours.css`, every one under a root. How to play is one screen
+  (Section 48.6, owner decision of 17 December 2026; was three): "Three storms are coming", the three storm cards and
+  "Let's play"; the old screens' help lives in ? (`howToHelpHtml`). A QA tool starts Play Panjim with `tools/letsPlay.ts`.
 - **Scientific honesty.** Only verified, cited real-world facts. Game mechanics
   are labelled as game rules ("In this game, …"), never as science. No invented
   people, no unsourced statistics. `tests/facts.test.ts` and
@@ -70,8 +71,10 @@ changing anything. `docs/QA_REPORT.md` holds the latest QA evidence.
   are not at risk, not saved and earn nothing; words that credit "your" defenses count only the player's own; they
   have their own row, "Standing nature", last on "What protected your homes". Campal's
   four water edge tiles (6,9), (8,7), (4,11), (3,12) hold no home (`houses.openLand`). The committed best plan
-  (`docs/qa/section41-6/best_plan.json`, Section 41.6.2; its seed `tools/bestPlan/seed41_6.json`) loses no home in any storm and `tests/bestPlan.test.ts` pins it: after any
-  change to a rule or the map, search it again (`npm run bestplan`).
+  (`docs/qa/section49/bestplan/best_plan.json`, Section 49.4; its seed `tools/bestPlan/seed49.json`) dredges the creek
+  in 2026, loses no home in any storm and `tests/bestPlan.test.ts` pins it, with every plan the search keeps dredging
+  and none without a dredge reaching 9 stars: after any change to a rule or the map, search it again
+  (`npm run bestplan`; `nodredge=1` searches without the dredge).
 - **One board, tagless** (Section 41.6, owner decision: the festival is over). No season or festival label anywhere a
   player sees (the name card's Top 10, the last card's board box, their offline and empty states); no reply from
   `/api/board` carries the stored label. One board: old and new rows together, no reset. Test tags
@@ -79,8 +82,34 @@ changing anything. `docs/QA_REPORT.md` holds the latest QA evidence.
 - **Desktop browsers first** (Chrome, Edge, Firefox, Safari; mouse, wheel,
   keyboard; 1080p to 4K; test at 1920x1080 at least). Never make desktop worse
   to help phones.
-- **Fixed, do not change:** the OSM street map stays at 21%; map geography, CRZ,
-  OSM data and elevation.
+- **Fixed, do not change:** map geography, CRZ, OSM data and elevation, except St Inez creek's bed (Section 48.4,
+  owner decision of 17 December 2026), changed in the generator only. The OSM street map is off on the board by
+  default (Section 48, owner decision of 17 December 2026; was 21%); place names stay as labels and the ☰ toggle stays.
+- **St Inez creek** (Section 48.4; its water rule Section 49.2, owner decision of 18 December 2026; game rules). Its 12
+  bed tiles (from 7,9 to -1,19) hold no build; its one action is Dredge and clean, once a game, a year's action. Its
+  creek side homes (`creekSideHomes`: within 2 tiles of the bed, ground at most 4 m, no beach or sea next to them; 8 on
+  Panjim, none of them a Miramar or Caranzalem beach front home) take no wind and no beach surge in any storm: their
+  water comes only up the creek from its mouth at Campal, at the Mandovi's level there (the cyclone's surge, the
+  flood's water). Choked, the creek overflows `CREEK_CHOKED_M` (3.5 m) over that level into them; clean, it carries
+  the water away and they stay dry, in every storm after the dredge (`src/data/hazardModel.json`, `src/core/creek.ts`,
+  the one place `creekWater` in `hazardModel.ts`). Its preview is `ActionRun.dredgeChange`, from the exposure the next
+  storm resolves with. While it is choked, a phase's objective carries a "Dredge and clean St Inez creek" row when the
+  dredge keeps a home dry in its storm (Section 49.3; the first objective has it, as its second row), and Maya warns
+  before every storm, naming the storm that is coming (`creekNudge`). The storm shows the water up the creek from
+  Campal: brown over the banks with plastic when choked, in its channel when clean (Section 49.5, `creekFrame`).
+- **The way in and quality** (Section 49.1). Every shader is compiled before the board's first frame (`prepare`,
+  `src/render/scene.ts`), with "Getting Panjim ready" over the board meanwhile; never compile a new program inside a
+  frame. Quality starts on Auto, which drops to Low after a slow first look (and says so on the main screen); a
+  player's choice in ☰ (Quality) is kept. `?fps=1` shows a frame time readout (Section 49.6).
+- **The still camera** (Section 48.6). The camera never moves on its own except in three cases: framing a storm as it
+  plays, the forecast after a result (it frames the next storm's homes at risk) and dredging the creek. Everything
+  else (Maya's Last call, a place the player is told about) shows an edge arrow with "Go there" instead
+  (`src/ui/panjim/edgeArrow.ts`).
+- **Points** (Section 48.5, game rules, `POINT_VALUES`): a home kept safe 30, a place 50, an objective done 100, living
+  coast standing 20 and protecting 30, biodiversity 5 a point, veteran 50. Homes are the biggest share for every bot.
+- **Maya's torso and fading lines** (Section 48.6): she is drawn as a torso crop of her art (`TORSO_VIEWBOX`,
+  `torsoUrl`, in `mayaArt.ts`; never redrawn), in a white framed card. Every line that is not sticky fades on its own
+  after `fadeMs(text)` (6 to 15 s, with a timer bar), paused on hover, focus or tuck; there is no Got it button.
 
 ## QA gate (before every merge)
 

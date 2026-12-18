@@ -68,12 +68,11 @@ export class GuidedStart {
     this.sync();
   }
 
-  /** "Skip the help": step 3, its Got it focused (the Skip button it was pressed on is gone). */
+  /** "Skip the help": step 3 (Section 48.6: its line fades by itself, which ends the guide; there is no Got it). */
   skip(): void {
     if (this.ended) return;
     this.machine.skip();
     this.sync();
-    this.deps.container.querySelector<HTMLElement>(".maya-bubble:not([hidden]) .maya-dismiss:not([hidden])")?.focus({ preventScroll: true });
   }
 
   /** Every frame: the spotlight, rings and tags follow their tile; Maya's line goes up once she can say it. */
@@ -142,7 +141,7 @@ export class GuidedStart {
       urgent: true,
       ...(words.at !== null
         ? { sticky: true, steps: { at: words.at, of: 2, onSkip: () => this.skip() } }
-        : // Step 3: Got it, or the line closing any other way, ends the guide.
+        : // Step 3: the line closing (it fades by itself, Section 48.6) ends the guide.
           { onDismiss: () => this.finish() })
     };
     this.say();

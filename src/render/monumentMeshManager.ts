@@ -3,7 +3,7 @@ import { axialToWorld, type AxialCoord } from "@core/hex";
 import { HEX_SIZE } from "./terrainMeshManager";
 import { createMonumentGeometryFor, monumentGeometryKey, MONUMENT_BUILDING_KINDS } from "./monumentGeometry";
 import { monumentScale, planReach, type Size } from "./monumentScale";
-import { LANDMARK_FACING } from "./landmarkModels";
+import { LANDMARK_EMPHASIS, LANDMARK_FACING } from "./landmarkModels";
 import { landmarkDecals } from "./landmarkDecals";
 import { damagedLandmarkGeometry, landmarkRubble } from "./landmarkDamageGeometry";
 import { jitterColor } from "./palette";
@@ -164,7 +164,11 @@ export class MonumentMeshManager {
       const size: Size = { w: bounds.max.x - bounds.min.x, d: bounds.max.z - bounds.min.z, h: bounds.max.y, reach: planReach(geometry.getAttribute("position").array) };
       const isBuilding = MONUMENT_BUILDING_KINDS.includes(monument.kind);
       const neighbour = isBuilding ? neighbourAt(monument.coord) : null;
-      const { sx, sy } = neighbour ? monumentScale(size, neighbour) : { sx: OPEN_PLACE_SCALE, sy: OPEN_PLACE_SCALE };
+      const fit = neighbour ? monumentScale(size, neighbour) : { sx: OPEN_PLACE_SCALE, sy: OPEN_PLACE_SCALE };
+      // Section 48.3: the church stands out over the city, larger than its tile.
+      const emphasis = LANDMARK_EMPHASIS[monument.id] ?? 1;
+      const sx = fit.sx * emphasis;
+      const sy = fit.sy * emphasis;
       // Its front to its real street or water where that is known, else to the default camera.
       const turn = LANDMARK_FACING[monument.id] ?? 0;
       this.sizes.set(monument.id, { size, neighbour, sx, sy });

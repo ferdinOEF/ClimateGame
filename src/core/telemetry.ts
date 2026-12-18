@@ -23,7 +23,8 @@ export type TelemetryEventName =
   | "challenge_end"
   | "checkpoint"
   | "run_end"
-  | "quality_auto";
+  | "quality_auto"
+  | "board_ready";
 
 export interface TelemetryEvent {
   name: TelemetryEventName;

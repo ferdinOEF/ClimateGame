@@ -24,5 +24,6 @@
       "@services/*": ["src/services/*"]
     }
   },
-  "include": ["src", "tests", "tools", "server"]
+  "include": ["src", "tests", "tools", "server"],
+  "exclude": ["tools/panjim48/reference"]
 }

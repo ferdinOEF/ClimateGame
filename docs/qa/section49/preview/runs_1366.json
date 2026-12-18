@@ -1,0 +1,209 @@
+{
+ "best": {
+  "size": "1366x768",
+  "storms": [
+   {
+    "lost": 0,
+    "total": 7,
+    "stars": 3
+   },
+   {
+    "lost": 0,
+    "total": 50,
+    "stars": 3
+   },
+   {
+    "lost": 0,
+    "total": 62,
+    "stars": 3
+   }
+  ],
+  "expected": [
+   {
+    "lost": 0,
+    "total": 7,
+    "stars": 3,
+    "creek": 0
+   },
+   {
+    "lost": 0,
+    "total": 50,
+    "stars": 3,
+    "creek": 0
+   },
+   {
+    "lost": 0,
+    "total": 62,
+    "stars": 3,
+    "creek": 0
+   }
+  ],
+  "same": true,
+  "errors": [],
+  "actions": [
+   "dredge",
+   "sandy_vegetation@-3,17",
+   "sandy_vegetation@-5,20",
+   "mangrove@16,17",
+   "khazan@8,18",
+   "mangrove@10,20",
+   "khazan@12,16",
+   "mangrove@20,12",
+   "mangrove@24,6",
+   "mangrove@21,9",
+   "mangrove@7,24",
+   "mangrove@11,13",
+   "khazan@22,8",
+   "mangrove@14,14",
+   "khazan@14,11",
+   "seawall@2,12",
+   "sandy_vegetation@1,13",
+   "breakwater@3,11",
+   "sandy_vegetation@2,13",
+   "mangrove@20,9",
+   "khazan@19,12",
+   "mangrove@14,7",
+   "breakwater@6,0",
+   "mangrove@25,6",
+   "small_dam@23,0"
+  ]
+ },
+ "never": {
+  "size": "1366x768",
+  "storms": [
+   {
+    "lost": 4,
+    "total": 7,
+    "stars": 1
+   },
+   {
+    "lost": 4,
+    "total": 46,
+    "stars": 3
+   },
+   {
+    "lost": 0,
+    "total": 54,
+    "stars": 3
+   }
+  ],
+  "expected": [
+   {
+    "lost": 4,
+    "total": 7,
+    "stars": 1,
+    "creek": 4
+   },
+   {
+    "lost": 4,
+    "total": 46,
+    "stars": 3,
+    "creek": 4
+   },
+   {
+    "lost": 0,
+    "total": 54,
+    "stars": 3,
+    "creek": 0
+   }
+  ],
+  "same": true,
+  "errors": [],
+  "actions": [
+   "small_dam@23,0",
+   "sandy_vegetation@-3,17",
+   "sandy_vegetation@-5,20",
+   "mangrove@16,17",
+   "khazan@8,18",
+   "mangrove@10,20",
+   "khazan@12,16",
+   "mangrove@20,12",
+   "mangrove@24,6",
+   "mangrove@21,9",
+   "mangrove@7,24",
+   "mangrove@11,13",
+   "khazan@22,8",
+   "mangrove@14,14",
+   "khazan@14,11",
+   "seawall@2,12",
+   "sandy_vegetation@1,13",
+   "breakwater@3,11",
+   "sandy_vegetation@2,13",
+   "mangrove@20,9",
+   "khazan@19,12",
+   "mangrove@14,7",
+   "breakwater@6,0",
+   "mangrove@25,6",
+   "mangrove@10,15"
+  ]
+ },
+ "late": {
+  "size": "1366x768",
+  "storms": [
+   {
+    "lost": 4,
+    "total": 7,
+    "stars": 1
+   },
+   {
+    "lost": 4,
+    "total": 46,
+    "stars": 3
+   },
+   {
+    "lost": 0,
+    "total": 54,
+    "stars": 3
+   }
+  ],
+  "expected": [
+   {
+    "lost": 4,
+    "total": 7,
+    "stars": 1,
+    "creek": 4
+   },
+   {
+    "lost": 4,
+    "total": 46,
+    "stars": 3,
+    "creek": 4
+   },
+   {
+    "lost": 0,
+    "total": 54,
+    "stars": 3,
+    "creek": 0
+   }
+  ],
+  "same": true,
+  "errors": [],
+  "actions": [
+   "small_dam@23,0",
+   "sandy_vegetation@-3,17",
+   "sandy_vegetation@-5,20",
+   "mangrove@16,17",
+   "khazan@8,18",
+   "mangrove@10,20",
+   "khazan@12,16",
+   "mangrove@20,12",
+   "mangrove@24,6",
+   "mangrove@21,9",
+   "mangrove@7,24",
+   "mangrove@11,13",
+   "khazan@22,8",
+   "mangrove@14,14",
+   "khazan@14,11",
+   "dredge",
+   "sandy_vegetation@1,13",
+   "breakwater@3,11",
+   "sandy_vegetation@2,13",
+   "mangrove@20,9",
+   "khazan@19,12",
+   "mangrove@14,7",
+   "breakwater@6,0",
+   "mangrove@25,6",
+   "seawall@2,12"
+  ]
+ }
+}

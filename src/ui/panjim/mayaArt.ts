@@ -584,6 +584,20 @@ export function fullFigureUrl(options: { pack: boolean; expression?: MayaExpress
   return cachedUrl(`full:${options.pack}:${options.expression ?? "greet"}`, () => fullFigureSvg({ ...options, width: 200, height: 490, paint: "literal" }));
 }
 
+/**
+ * Section 48.6 (owner decision of 17 December 2026): in the game she shows as a torso, 140 x 176 px in a white
+ * border, bottom left: the full figure (no pack) cropped to this viewBox. A crop only: nothing is redrawn.
+ */
+export const TORSO_VIEWBOX = "8 18 184 232";
+export const TORSO_PX = { w: 140, h: 176 } as const;
+
+/** The torso crop as an image URL, one per expression, built once. */
+export function torsoUrl(expression: MayaExpression = "greet"): string {
+  return cachedUrl(`torso:${expression}`, () =>
+    fullFigureSvg({ pack: false, expression, width: TORSO_PX.w, height: TORSO_PX.h, paint: "literal" }).replace('viewBox="0 0 200 490"', `viewBox="${TORSO_VIEWBOX}"`)
+  );
+}
+
 /** Just the head (hair and face), for the minimised badge: a small image, built once. */
 export function headUrl(): string {
   return cachedUrl("head", () => {

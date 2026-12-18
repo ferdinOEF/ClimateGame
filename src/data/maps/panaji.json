@@ -2187,6 +2187,59 @@
     }
   ],
   "skirtOpenSeaWestFromRow": 10,
+  "creek": {
+    "name": "St Inez creek",
+    "tiles": [
+      [
+        7,
+        9
+      ],
+      [
+        7,
+        10
+      ],
+      [
+        6,
+        11
+      ],
+      [
+        5,
+        12
+      ],
+      [
+        4,
+        13
+      ],
+      [
+        3,
+        14
+      ],
+      [
+        3,
+        15
+      ],
+      [
+        3,
+        16
+      ],
+      [
+        2,
+        17
+      ],
+      [
+        1,
+        18
+      ],
+      [
+        0,
+        18
+      ],
+      [
+        -1,
+        19
+      ]
+    ]
+  },
   "unplayable": [
     [
       0,
@@ -6531,7 +6584,7 @@
       "q": 7,
       "r": 9,
       "terrainId": "river",
-      "elevationM": 7.5
+      "elevationM": 0.5
     },
     {
       "q": 8,
@@ -6741,7 +6794,7 @@
       "q": 7,
       "r": 10,
       "terrainId": "river",
-      "elevationM": 7.5
+      "elevationM": 0.68
     },
     {
       "q": 8,
@@ -6945,7 +6998,7 @@
       "q": 6,
       "r": 11,
       "terrainId": "river",
-      "elevationM": 7
+      "elevationM": 0.86
     },
     {
       "q": 7,
@@ -7149,7 +7202,7 @@
       "q": 5,
       "r": 12,
       "terrainId": "river",
-      "elevationM": 5
+      "elevationM": 1.05
     },
     {
       "q": 6,
@@ -7353,7 +7406,7 @@
       "q": 4,
       "r": 13,
       "terrainId": "river",
-      "elevationM": 5
+      "elevationM": 1.23
     },
     {
       "q": 5,
@@ -7557,7 +7610,7 @@
       "q": 3,
       "r": 14,
       "terrainId": "river",
-      "elevationM": 6
+      "elevationM": 1.41
     },
     {
       "q": 4,
@@ -7767,7 +7820,7 @@
       "q": 3,
       "r": 15,
       "terrainId": "river",
-      "elevationM": 5
+      "elevationM": 1.59
     },
     {
       "q": 4,
@@ -7977,7 +8030,7 @@
       "q": 3,
       "r": 16,
       "terrainId": "river",
-      "elevationM": 4.5
+      "elevationM": 1.77
     },
     {
       "q": 4,
@@ -8181,7 +8234,7 @@
       "q": 2,
       "r": 17,
       "terrainId": "river",
-      "elevationM": 4.5
+      "elevationM": 1.95
     },
     {
       "q": 3,
@@ -8379,13 +8432,13 @@
       "q": 0,
       "r": 18,
       "terrainId": "river",
-      "elevationM": 3
+      "elevationM": 2.32
     },
     {
       "q": 1,
       "r": 18,
       "terrainId": "river",
-      "elevationM": 3.5
+      "elevationM": 2.14
     },
     {
       "q": 2,
@@ -8583,7 +8636,7 @@
       "q": -1,
       "r": 19,
       "terrainId": "river",
-      "elevationM": 1.5
+      "elevationM": 2.5
     },
     {
       "q": 0,

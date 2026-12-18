@@ -90,16 +90,19 @@ describe("34b.2: Maya's bubble, and tips one a year", () => {
   const challenge = { id: "c2030", kind: "cyclone", turn: 5 };
   const runAt = (year: number, moment: number) => ({ year, moment, prep: [], nextChallenge: () => challenge, buildsUntil: () => 5, state: { elements: new Map() } });
 
-  it("a line with Got it has no hide timer; only a passing line closes by itself", () => {
+  it("Section 48.6: every line fades by itself with a bar, but a guided step (sticky); there is no Got it", () => {
     const maya = readFileSync("src/ui/panjim/maya.ts", "utf8");
-    const armHide = maya.slice(maya.indexOf("  private armHide("), maya.indexOf("  private shield("));
-    expect(armHide).toContain("if (!line.hint) return;");
-    expect(maya).toContain("if (line.hint && !this.holdLines) this.armHide(line);");
-    // Section 39.4: a guided step (sticky) has no Got it either.
-    expect(maya).toContain("this.dismissEl.hidden = !!line.hint || !!line.sticky;");
-    // The storm's calls, the calm and the replay are the passing lines.
+    const armHide = maya.slice(maya.indexOf("  private armHide("), maya.indexOf("  private startFade("));
+    expect(armHide).toContain("if (line.sticky) return;");
+    expect(maya).toContain("if (!this.holdLines) this.armHide(line);");
+    expect(maya).toContain("this.fadeEl.hidden = !!line.sticky;");
+    expect(maya).not.toContain("Got it</button>");
+    // The pointer or the keyboard on the bubble pauses it.
+    expect(maya).toContain("if (on) this.pauseFade();");
+    // The storm's calls, the calm and the replay are still marked as passing lines.
     const controller = readFileSync("src/app/panjimController.ts", "utf8");
-    expect(controller.match(/hint: true/g)).toHaveLength(3);
+    // Section 48.4: and Maya's cheer when the creek is clean.
+    expect(controller.match(/hint: true/g)).toHaveLength(4);
   });
 
   it("says at most one fact or tip a year, and never the same one twice in a run", () => {
@@ -166,8 +169,9 @@ describe("34b.3: the camera moves only at its set moments", () => {
   const challenge = { id: "c2030", kind: "cyclone", turn: 5 };
   const exposure = { kind: "cyclone", intensity: new Map([["1,1", 2], ["2,1", 2]]), exposure: new Map(), housesAtRisk: ["1,1", "2,1"] };
 
-  it("a build in a heat year moves nothing: the heat's warning has no camera move; Last call moves it once, with its tiles", () => {
+  it("a build in a heat year moves nothing: the heat's warning has no camera move; Section 48.6: Last call points an edge arrow, the camera stays", () => {
     const focused: { coord: { q: number; r: number }; tiles: readonly { q: number; r: number }[] | undefined }[] = [];
+    const pointed: { coord: { q: number; r: number }; name: string }[] = [];
     const { maya, said } = sayer();
     const run = { yearsUntil: () => 2, nextChallenge: () => challenge, state: { elements: new Map() }, prep: [], zones: null, objective: null };
     const director = new MayaDirector(maya, {
@@ -176,6 +180,7 @@ describe("34b.3: the camera moves only at its set moments", () => {
       blocked: () => false,
       project: () => null,
       focus: (coord: { q: number; r: number }, tiles?: readonly { q: number; r: number }[]) => focused.push({ coord, tiles }),
+      pointTo: (coord: { q: number; r: number }, name: string) => pointed.push({ coord, name }),
       landmarks: [{ name: "Miramar", q: 1, r: 1 }],
       quiet: false
     } as never);
@@ -195,8 +200,9 @@ describe("34b.3: the camera moves only at its set moments", () => {
     const last = said.filter((l) => l.id === "last:c2030");
     expect(last).toHaveLength(1);
     last[0].onShow?.();
-    expect(focused).toHaveLength(1);
-    expect(focused[0].tiles?.length).toBeGreaterThan(1);
+    expect(focused).toHaveLength(0);
+    expect(pointed).toHaveLength(1);
+    expect(pointed[0].name).toBeTruthy();
   });
 
   it("the controller moves the camera for the heat once a storm, the row click and Maya's Last call through the clear move", () => {
@@ -205,9 +211,9 @@ describe("34b.3: the camera moves only at its set moments", () => {
     expect(controller).toContain("const framing = warning && !this.heatFramed.has(next.id) && !this.tutorial;");
     expect(controller).toContain("focus: (coord, tiles) => this.host.moveCamera(tiles ?? [coord], coord),");
     expect(controller).toContain("this.host.moveCamera((keys.length ? keys : [key]).map(coordOf), coordOf(key), true);");
-    // focusCamera is left to the storms' replay and the test scenarios.
+    // focusCamera is left to the storms' replay, the test scenarios and (Section 48.7) the forecast framing the homes at risk.
     const uses = controller.split("\n").filter((l) => l.includes("this.host.focusCamera(")).length;
-    expect(uses).toBe(5);
+    expect(uses).toBe(6);
     const session = readFileSync("src/app/gameSession.ts", "utf8");
     // Held while a build menu or tile card is open, made as it closes.
     // Section 37.5: and while the pointer is moving on the board (the player is choosing).
@@ -274,6 +280,8 @@ describe("34b.4: rows count the place they name", () => {
     expect(prepProgress(row!, run.state, run.zones!).current).toBeGreaterThanOrEqual(1);
     // The review's MAJOR: the target counts the credited builds too, so no row starts done.
     for (const r of run.prep) {
+      // Section 48.4: the creek's row is an action (one Dredge and clean), not builds.
+      if (r.elementId === "dredge") continue;
       expect(r.count, r.label).toBe(new Set(r.credited).size + (run.objective?.picks.filter((p) => p.elementId === r.elementId && r.placeTiles!.includes(p.key)).length ?? 0));
       expect(prepProgress(r, run.state, run.zones!).done, `${r.label} starts done`).toBe(false);
     }
@@ -705,5 +713,15 @@ describe("owner, 28 October: Maya's bubble steps aside for an open build menu or
     // The Tutorial's coaching lines are about the open menu: they speak over it (review, MAJOR).
     expect(readFileSync("src/app/panjimController.ts", "utf8")).toContain("    this.maya.setTucked(false);\n    this.maya.next();");
     expect(session).not.toContain("if (panjim?.maya.speaking) panjim.maya.dismiss();\n    openTilePopover(coord);");
+  });
+});
+
+describe("Section 48.6: how long a line stays", () => {
+  it("about 6 s, longer for a long line, never past 15 s", async () => {
+    const { fadeMs, FADE_MIN_MS, FADE_MAX_MS } = await import("../src/ui/panjim/maya");
+    expect(FADE_MIN_MS).toBe(6000);
+    expect(fadeMs("The school is safe.")).toBe(6000);
+    expect(fadeMs("x".repeat(150))).toBeGreaterThan(6000);
+    expect(fadeMs("x".repeat(1000))).toBe(FADE_MAX_MS);
   });
 });

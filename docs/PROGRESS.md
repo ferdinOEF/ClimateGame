@@ -1,3 +1,34 @@
+## Section 49 — the creek surge, the freeze, and Section 48's open ends — NOT MERGED (branch `section-49-creek-surge`)
+
+From Section 48's branch at `ec3d96e` (both unmerged; master stays `846d3dd`). QA in docs/QA_REPORT.md ("Section 49").
+- 49.1 The way in never freezes: shaders compiled before the board's first frame, "Getting Panjim ready" meanwhile.
+- 49.2 The creek surge (owner decision of 18 December 2026): the 8 creek side homes take water only up the creek from
+  Campal; choked, 3.5 m over the Mandovi's level; clean, none, in every storm.
+- 49.3 Storm 1: the first objective's second row is Dredge and clean; Maya warns before every storm while it is choked.
+- 49.4 The best plan dredges in 2026 and loses no home (9 of 9); every kept plan dredges; none without it reaches 9.
+- 49.5 The storm up the creek: a wave front from Campal, brown water and plastic over the banks when choked.
+- 49.6 Flat ground (Altinho keeps terraces), a lower golden sun, calmer buildable tiles, Maya's torso in the brief,
+  focus after Skip the help, `?fps=1`.
+- 49.7 Frame times on software GL only (no GPU); the real GPU check is the owner's.
+- 49.8 QA, review fixes (3 MAJOR fixed), the preview runs, the records.
+
+## Section 48 — Riptide Rising Panjim: the rework — NOT MERGED (branch `section-48-panjim-rework`)
+
+From master `846d3dd` (untouched). Owner decisions of 17 December 2026: the street map off by default, St Inez creek's
+bed in the generator, How to play on one screen. QA in docs/QA_REPORT.md ("Section 48").
+- 48.1 Golden hour board. 48.2 Buildable tiles by colour.
+- 48.4 St Inez creek: choked (+3 m) until Dredge and clean (once a game, a year's action; then capped 0.5 m under
+  the flood). Creek chip, dredge card and moment, the creek on the result card; facts "creek-path" and "creek-silt".
+- 48.5 Storm 1 kept at 1.15; points: home 30, place 50, objective 100; homes the biggest share for every bot.
+- 48.6 How to play on one screen; Maya as a torso in a white card, every line fading on its own; a still camera with
+  an edge arrow and "Go there"; the build moment (sparks, flash, tags of homes saved).
+- 48.7 The storm in about 8 s with a Wind, Surge, After banner, live homes hit and held, Skip to result; card 1 fits
+  1366x768; Coming up on the board with ghost water over the homes at risk.
+- 48.3 The church 1.5 times with lit windows; Fontainhas' colours; casino boats on the Mandovi.
+- 48.8 The best plan dredges in 2033 and loses no home (9 of 9 stars, 6,015 points); bot tables per storm; a
+  dredged creek's homes count in the path; review fixes.
+- 48.9 Records and CLAUDE.md.
+
 ## Section 41.6 — the owner's answers, a tagless board, full QA, every home saveable — MERGED (`02bb185`)
 
 Branch from master `ad727b0` (Section 41 merged and live; safety copy: `backup/pre-section-41.6`, same point). The

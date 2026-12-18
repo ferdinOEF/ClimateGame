@@ -101,7 +101,10 @@ describe("try this storm again (Section 28.1)", () => {
     const controller = fs.readFileSync("src/app/panjimController.ts", "utf8");
     // Section 34b.12: the button says where it goes ("Try again from 2026").
     // Section 38.1: card 1's main button is the outlook's old label; card 2 is behind its link.
-    expect(controller).toContain(`{ body: resultCard(result, points), button: plan.resultButton, alt: retryLabel(this.run.phaseStartYear(challenge)), detail: { link: plan.detailLink, body: defences } }`);
+    // Section 48.7: card 1 is the new storm result card (mockup 06).
+    expect(controller).toContain("body: stormResultCard(result, points, this.run.nothingBuilt.get(challenge.id), this.run.creekEffects.get(challenge.id), this.run.nextChallenge() !== null),");
+    expect(controller).toContain("alt: retryLabel(this.run.phaseStartYear(challenge)),");
+    expect(controller).toContain("detail: { link: plan.detailLink, body: defences }");
     expect(controller).toMatch(/\(await this\.resultCards\.show\(cards\)\) === "alt"\) this\.retryRequested = challenge\.id/);
     expect(controller).toMatch(/button: "Play Panjim", alt: "Try again", link: "Back to the menu"/);
     expect(controller).toMatch(/this\.tutorialChoice === "alt" \? "again"/);
@@ -190,7 +193,7 @@ describe("no saved progress (Section 28.2)", () => {
       for (const m of text.matchAll(/"((?:riptide-rising|root-and-ruin):[a-z0-9:-]+)"/g)) keys.add(m[1]);
     }
     for (const key of keys) {
-      const listed = key in KEYS_STILL_USED || OLD_PROGRESS_KEYS.includes(key) || key.startsWith("riptide-rising:panjim2050:") || /map-layer:v[23]$/.test(key) || key === "riptide-rising:show-risk:v1";
+      const listed = key in KEYS_STILL_USED || OLD_PROGRESS_KEYS.includes(key) || key.startsWith("riptide-rising:panjim2050:") || /map-layer:v[234]$/.test(key) || key === "riptide-rising:show-risk:v1";
       expect(listed, key).toBe(true);
     }
     // No run is saved: the save module and the controller's saving are gone.
