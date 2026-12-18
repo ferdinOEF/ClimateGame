@@ -106,7 +106,7 @@ export interface ChallengeFx {
 /** Section 48.4: Maya's two creek lines (the locked screens' words). */
 export const CREEK_LINES = {
   choked: "St Inez creek is full of plastic and mud. When the flood comes, the water has nowhere to go.",
-  clean: "The creek can breathe again! Now the flood has a way out to the Mandovi."
+  clean: "The creek can breathe again! Now the water has a way out to the Mandovi."
 } as const;
 
 export interface PanjimHost {
@@ -2218,16 +2218,16 @@ export class PanjimController {
     return true;
   }
 
-  /** Section 48.4: the homes Dredge and clean keeps dry in the next flood (its card's number); null when no flood is to come. */
+  /** Section 48.4: the homes Dredge and clean keeps dry in the next storm (its card's number); null when no storm is to come. */
   dredgeKeeps(): number | null {
-    const storm = this.run.nextFloodStorm();
+    const storm = this.run.nextCreekStorm();
     if (!storm || !this.run.canDredge()) return null;
     return this.run.dredgeChange(storm)?.saved.length ?? 0;
   }
 
   /** Section 48.4: the Dredge and clean button hovered: the homes it keeps dry glow green (as a build card's do). */
   dredgeHover(on: boolean): void {
-    const storm = this.run.nextFloodStorm();
+    const storm = this.run.nextCreekStorm();
     const change = on && storm ? this.run.dredgeChange(storm) : null;
     this.host.dimCone(change !== null);
     this.host.tintTiles(change ? change.saved.map((key) => ({ key, color: "#59d47e", blend: 0.62 })) : null);

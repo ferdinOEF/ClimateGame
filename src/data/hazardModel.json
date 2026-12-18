@@ -70,8 +70,8 @@
     "sandReachHex": 2
   },
   "creek": {
-    "_comment": "Section 48.4, a game rule (owner decision of 17 December 2026), not a measurement. St Inez creek starts choked: in a storm that brings a flood (the 2040 flood, the 2050 storm) the water along the creek stands chokedM higher than the flood alone would bring it, because a creek full of silt and plastic cannot carry it to the Mandovi, and it overflows into the creek side homes. After Dredge and clean (once a game, for the whole creek) the creek carries the water away: the water on its tiles stands cleanM lower than the flood alone would bring it.",
-    "chokedM": 3,
-    "cleanM": 0.5
+    "_comment": "St Inez creek, a game rule (Section 48.4, owner decision of 17 December 2026; Section 49.2, owner decision of 18 December 2026), not a measurement. The creek side homes (within 2 hexes of the creek, ground at or below 4 m, not on a beach's front line) take no wind, no surge from the beaches and no flood water from the Mandovi: what takes them, in every storm, is water coming up the creek from its mouth on the Mandovi at Campal. It enters at the mouth at the surge's level there in a cyclone, the flood's in a flood, the higher of the two in the storm that brings both; \"there\" is the Mandovi at Campal, its water within mouthReachHex hexes of the creek's mouth tile (which land rings), and never below the creek's bed. Choked (as the game starts), the creek holds it chokedM higher all along its length; it overflows and spreads over the banks, losing the flood's landM per hex, into the creek side homes. Clean (after Dredge and clean, once a game), the creek carries the water away to the Mandovi and no water stands on its banks: every creek side home stays dry.",
+    "chokedM": 3.5,
+    "mouthReachHex": 3
   }
 }

@@ -425,8 +425,8 @@ export class BuildPopover {
   /** A one-line note in place of a build menu (a tile that is not part of the game). */
   /**
    * Section 48.4 (screen 13): the one card a creek tile opens, while the creek is choked. Its words are the locked
-   * screen's; `keeps` is the model's number (ActionRun.dredgeChange, the same exposure the flood resolves with), null
-   * when no flood is still to come. `blocked`: the action cannot be taken now (a storm is playing).
+   * screen's; `keeps` is the model's number (ActionRun.dredgeChange, the same exposure the next storm resolves with),
+   * null when no storm is still to come. `blocked`: the action cannot be taken now (a storm is playing).
    */
   showDredgeCard(screenX: number, screenY: number, keeps: number | null, onAct: () => void, mode: { avoid?: string[]; blocked?: boolean; onHover?: (on: boolean) => void } = {}): void {
     this.el.innerHTML = "";
@@ -443,13 +443,13 @@ export class BuildPopover {
     this.el.appendChild(title);
     const line = document.createElement("p");
     line.className = "dredge-line";
-    line.textContent = "Scoops out the mud and the plastic, so the creek can carry rain and flood water to the Mandovi again.";
+    line.textContent = "Scoops out the mud and the plastic, so the creek can carry a storm's water back to the Mandovi.";
     this.el.appendChild(line);
     if (keeps !== null) {
       const preview = document.createElement("p");
       preview.className = "dredge-preview";
       preview.dataset.keeps = String(keeps);
-      preview.textContent = `Keeps ${keeps} creek side ${keeps === 1 ? "home" : "homes"} dry in the flood`;
+      preview.textContent = `Keeps ${keeps} creek side ${keeps === 1 ? "home" : "homes"} dry in the next storm`;
       this.el.appendChild(preview);
     }
     const why = document.createElement("button");
@@ -460,7 +460,7 @@ export class BuildPopover {
     const hint = document.createElement("p");
     hint.className = "dredge-hint";
     hint.hidden = true;
-    hint.textContent = "Think of a cup that holds water. Fill it with mud and plastic and it overflows much sooner. A choked creek does the same: the rain spills into homes.";
+    hint.textContent = "Think of a cup that holds water. Fill it with mud and plastic and it overflows much sooner. A choked creek does the same: the storm's water spills into homes.";
     why.addEventListener("click", (e) => {
       e.stopPropagation();
       hint.hidden = !hint.hidden;
@@ -470,7 +470,7 @@ export class BuildPopover {
     this.el.append(why, hint);
     const rule = document.createElement("p");
     rule.className = "dredge-rule";
-    rule.textContent = "In this game one clean up clears the whole creek at once. A real clean up takes months of digging.";
+    rule.textContent = "In this game a storm's water comes up the creek from the Mandovi, and one clean up clears the whole creek at once. A real clean up takes months of digging.";
     this.el.appendChild(rule);
     const act = document.createElement("button");
     act.type = "button";

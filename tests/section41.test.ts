@@ -494,6 +494,8 @@ describe("41.5: Campal can be defended in 2050", () => {
       if (id && state.build(tile.coord, id, false)) built++;
     }
     expect(built).toBeGreaterThan(50);
+    // Section 49.2: and St Inez creek dredged, the one thing that keeps the creek side homes dry.
+    state.creek!.clean = true;
     const before = previewLost(run, yearBefore(), storm).filter((key) => fromCampal(key) <= 12);
     expect(before.length).toBeGreaterThan(10);
     expect(previewLost(run, state, storm).filter((key) => fromCampal(key) <= 12)).toEqual([]);

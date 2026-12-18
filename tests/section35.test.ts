@@ -239,7 +239,7 @@ describe("Section 48.7: card 1 (mockup 06)", () => {
     expect(bar).toContain(`Places 1 x ${POINT_VALUES.place} ${POINT_VALUES.place}`);
     expect(bar).toContain(`Objective done ${POINT_VALUES.objective}`);
     const base = { homesSaved: 8, homesTotal: 13, windLost: 0 } as never;
-    expect(tryNextTime(base, { clean: false, homes: 4 })).toBe("Dredge and clean St Inez creek before the flood.");
+    expect(tryNextTime(base, { clean: false, homes: 4 })).toBe("Dredge and clean St Inez creek before the next storm.");
     expect(tryNextTime(base)).toBe("Before the next storm, build where its ghost water still reaches homes.");
     expect(tryNextTime({ homesSaved: 13, homesTotal: 13, windLost: 0 } as never)).toBeNull();
   });

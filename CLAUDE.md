@@ -83,10 +83,15 @@ changing anything. `docs/QA_REPORT.md` holds the latest QA evidence.
 - **Fixed, do not change:** map geography, CRZ, OSM data and elevation, except St Inez creek's bed (Section 48.4,
   owner decision of 17 December 2026), changed in the generator only. The OSM street map is off on the board by
   default (Section 48, owner decision of 17 December 2026; was 21%); place names stay as labels and the ☰ toggle stays.
-- **St Inez creek** (Section 48.4, game rules). Its 12 bed tiles (from 7,9 to -1,19) hold no build; its one action is
-  Dredge and clean, once a game, a year's action. Choked, its water stands `CREEK_CHOKED_M` (3 m) over the flood's;
-  clean, it is capped `CREEK_CLEAN_M` (0.5 m) under it (`src/data/hazardModel.json`, `src/core/creek.ts`). Its
-  preview is `ActionRun.dredgeChange`, from the exposure the storm resolves with.
+- **St Inez creek** (Section 48.4; its water rule Section 49.2, owner decision of 18 December 2026; game rules). Its 12
+  bed tiles (from 7,9 to -1,19) hold no build; its one action is Dredge and clean, once a game, a year's action. Its
+  creek side homes (`creekSideHomes`: within 2 tiles of the bed, ground at most 4 m, no beach or sea next to them; 8 on
+  Panjim, none of them a Miramar or Caranzalem beach front home) take no wind and no beach surge in any storm: their
+  water comes only up the creek from its mouth at Campal, at the Mandovi's level there (the cyclone's surge, the
+  flood's water). Choked, the creek overflows `CREEK_CHOKED_M` (3.5 m) over that level into them; clean, it carries
+  the water away and they stay dry, in every storm after the dredge (`src/data/hazardModel.json`, `src/core/creek.ts`,
+  the one place `creekWater` in `hazardModel.ts`). Its preview is `ActionRun.dredgeChange`, from the exposure the next
+  storm resolves with.
 - **The still camera** (Section 48.6). The camera never moves on its own except in three cases: framing a storm as it
   plays, the forecast after a result (it frames the next storm's homes at risk) and dredging the creek. Everything
   else (Maya's Last call, a place the player is told about) shows an edge arrow with "Go there" instead

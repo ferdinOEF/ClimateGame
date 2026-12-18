@@ -159,7 +159,7 @@ export function creekHtml(creek: { clean: boolean; homes: number } | null | unde
   if (!creek || creek.homes <= 0) return "";
   const homes = `${creek.homes} ${creek.homes === 1 ? "home" : "homes"}`;
   if (creek.clean) return `<p class="result-creek clean" role="note">Your clean creek carried the water away: ${homes}</p>`;
-  return `<p class="result-creek choked" role="note">St Inez creek was choked: ${homes} flooded</p><p class="result-try" role="note"><strong>Try this next time:</strong> Dredge and clean St Inez creek before the flood.</p>`;
+  return `<p class="result-creek choked" role="note">St Inez creek was choked: ${homes} flooded</p><p class="result-try" role="note"><strong>Try this next time:</strong> Dredge and clean St Inez creek before the next storm.</p>`;
 }
 
 /**
@@ -173,7 +173,7 @@ export function nothingBuiltLine(nothingBuilt: number | undefined, total: number
 
 /** Section 48.7: card 1's "Try this next time": the one thing most worth trying, or nothing when every home stood. */
 export function tryNextTime(result: PhaseResult, creek?: { clean: boolean; homes: number } | null, hasNext = true): string | null {
-  if (creek && !creek.clean && creek.homes > 0) return "Dredge and clean St Inez creek before the flood.";
+  if (creek && !creek.clean && creek.homes > 0) return "Dredge and clean St Inez creek before the next storm.";
   if (result.homesSaved >= result.homesTotal) return null;
   // The homes the wind alone took (windLost): pandanus is the answer, as a game rule.
   if (result.windLost > 0) return "Plant pandanus near the homes that were lost. In this game pandanus shields the homes within 2 tiles of it.";

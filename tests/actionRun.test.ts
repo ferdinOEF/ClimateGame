@@ -208,7 +208,9 @@ describe("a defence built in the storm's own year", () => {
       const run = newRun("full-strength", BOT_LEVEL);
       const cyclone = run.schedule[0];
       const reach = [...run.exposureFor(cyclone, true)!.exposure.keys()].map((key) => key.split(",").map(Number));
-      const dune = reach.map(([q, r]) => ({ q, r })).find((c) => run.state.canBuild(c, "dune"))!;
+      // Section 49.2: the dune where the guide puts it (-5,21), in front of Caranzalem's homes: one a dune saves in 2030.
+      const dune = { q: -5, r: 21 };
+      expect(run.state.canBuild(dune, "dune")).toBe(true);
       const away = [...run.state.placed.values()].map((t) => t.coord).filter((c) => !reach.some(([q, r]) => Math.abs(q - c.q) + Math.abs(r - c.r) < 12)).filter((c) => run.state.buildableAt(c).length > 0);
       for (let build = 1; !run.landed.has(cyclone.id); build++) {
         if (build === duneOnBuild) expect(run.build(dune, "dune").ok).toBe(true);

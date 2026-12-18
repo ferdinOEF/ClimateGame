@@ -431,17 +431,19 @@ var hazardModel_default = {
     sandReachHex: 2
   },
   creek: {
-    _comment: "Section 48.4, a game rule (owner decision of 17 December 2026), not a measurement. St Inez creek starts choked: in a storm that brings a flood (the 2040 flood, the 2050 storm) the water along the creek stands chokedM higher than the flood alone would bring it, because a creek full of silt and plastic cannot carry it to the Mandovi, and it overflows into the creek side homes. After Dredge and clean (once a game, for the whole creek) the creek carries the water away: the water on its tiles stands cleanM lower than the flood alone would bring it.",
-    chokedM: 3,
-    cleanM: 0.5
+    _comment: `St Inez creek, a game rule (Section 48.4, owner decision of 17 December 2026; Section 49.2, owner decision of 18 December 2026), not a measurement. The creek side homes (within 2 hexes of the creek, ground at or below 4 m, not on a beach's front line) take no wind, no surge from the beaches and no flood water from the Mandovi: what takes them, in every storm, is water coming up the creek from its mouth on the Mandovi at Campal. It enters at the mouth at the surge's level there in a cyclone, the flood's in a flood, the higher of the two in the storm that brings both; "there" is the Mandovi at Campal, its water within mouthReachHex hexes of the creek's mouth tile (which land rings), and never below the creek's bed. Choked (as the game starts), the creek holds it chokedM higher all along its length; it overflows and spreads over the banks, losing the flood's landM per hex, into the creek side homes. Clean (after Dredge and clean, once a game), the creek carries the water away to the Mandovi and no water stands on its banks: every creek side home stays dry.`,
+    chokedM: 3.5,
+    mouthReachHex: 3
   }
 };
 
 // src/core/creek.ts
 var CREEK_DATA = hazardModel_default.creek;
 var CREEK_CHOKED_M = CREEK_DATA.chokedM;
-var CREEK_CLEAN_M = CREEK_DATA.cleanM;
+var CREEK_MOUTH_REACH_HEX = CREEK_DATA.mouthReachHex;
 var DREDGE = "dredge";
+var CREEK_SIDE_HEX = 2;
+var CREEK_BANK_M = 4;
 function newCreek(creek) {
   const order = creek.tiles.map(([q, r]) => `${q},${r}`);
   return { name: creek.name, order, keys: new Set(order), clean: false };
@@ -449,6 +451,33 @@ function newCreek(creek) {
 function creekMouth(creek) {
   const [q, r] = creek.order[0].split(",").map(Number);
   return { q, r };
+}
+var bankCache = null;
+function creekBankTiles(state) {
+  const creek = state.creek;
+  if (!creek) return /* @__PURE__ */ new Set();
+  const first = state.placed.values().next().value;
+  const order = creek.order.join(";");
+  if (bankCache && bankCache.first === first && bankCache.order === order) return bankCache.keys;
+  const coords = creek.order.map((key) => {
+    const [q, r] = key.split(",").map(Number);
+    return { q, r };
+  });
+  const keys = /* @__PURE__ */ new Set();
+  for (const [key, tile] of state.placed) {
+    if (tile.scenery || creek.keys.has(key) || (tile.elevationM ?? 0) > CREEK_BANK_M) continue;
+    if (tile.terrainId !== "land") continue;
+    if (!coords.some((c) => axialDistance(c, tile.coord) <= CREEK_SIDE_HEX)) continue;
+    let beachFront = false;
+    for (let dir = 0; dir < 6 && !beachFront; dir++) {
+      const n = neighbor(tile.coord, dir);
+      const there = state.placed.get(axialKey(n))?.terrainId;
+      if (there === "beach" || there === "coast") beachFront = true;
+    }
+    if (!beachFront) keys.add(key);
+  }
+  bankCache = { first, order, keys };
+  return keys;
 }
 
 // src/core/hazardModel.ts
@@ -763,20 +792,20 @@ var LevelHeap = class {
     return top;
   }
 };
-function spread(board, sources, loss, shield, cap) {
+function spread(board, sources, loss, shield, only) {
   const level = /* @__PURE__ */ new Map();
   const heap = new LevelHeap();
   for (const [key, l] of sources) heap.push(l, key);
   while (heap.size > 0) {
     const popped = heap.pop();
     const key = popped.key;
-    const l = cap?.has(key) ? Math.min(popped.level, cap.get(key)) : popped.level;
+    const l = popped.level;
     if (level.has(key)) continue;
     const tile = board.tiles.get(key);
     if (l <= tile.ground) continue;
     level.set(key, l);
     for (const n of tile.neighbours) {
-      if (level.has(n)) continue;
+      if (level.has(n) || only && !only.has(n)) continue;
       const next = board.tiles.get(n);
       const drop = Math.max(0, loss(next) + (shield.get(n) ?? 0));
       const nl = l - drop;
@@ -842,11 +871,14 @@ function pass(state, board, storm, combos, skip, weaken, config) {
   const c = config.compound;
   let surgeLevel = 0;
   let surge = /* @__PURE__ */ new Map();
+  let surgeReached = /* @__PURE__ */ new Map();
+  let floodReached = /* @__PURE__ */ new Map();
   if (hasSurge) {
     surgeLevel = (config.surge.baseM + config.surge.perStrengthM * storm.strength) * (storm.kind === "compound" ? c.surgeShare : 1);
     const site = board.sites[Math.max(0, Math.min(board.sites.length - 1, storm.landfall))];
     const own = ownMetres(state, "cyclone", skip, weaken, combos, config, storm.kind);
     const reached = spread(board, /* @__PURE__ */ new Map([[site, surgeLevel]]), surgeLoss(config, storm.strength), pathDrag(board, own, config, kindOf));
+    surgeReached = reached;
     surge = protect(reached, areaProtection(board, own, config, kindOf));
     pushAtWallEnds(state, board, reached, surge, own);
   }
@@ -870,19 +902,8 @@ function pass(state, board, storm, combos, skip, weaken, config) {
     }
     const own = ownMetres(state, "flood", skip, weaken, combos, config, storm.kind);
     const drag = pathDrag(board, own, config, kindOf);
-    let reached = spread(board, sources, floodLoss(config), drag);
-    const creek = state.creek;
-    if (creek) {
-      const cap = /* @__PURE__ */ new Map();
-      for (const key of creek.order) {
-        const tile = board.tiles.get(key);
-        if (!tile) continue;
-        const here = reached.get(key) ?? tile.ground;
-        if (creek.clean) cap.set(key, Math.max(tile.ground, here - CREEK_CLEAN_M));
-        else if (CREEK_CHOKED_M > 0) sources.set(key, Math.max(sources.get(key) ?? -Infinity, here + CREEK_CHOKED_M));
-      }
-      if (creek.clean ? CREEK_CLEAN_M > 0 : CREEK_CHOKED_M > 0) reached = spread(board, sources, floodLoss(config), drag, cap);
-    }
+    const reached = spread(board, sources, floodLoss(config), drag);
+    floodReached = reached;
     flood = protect(reached, areaProtection(board, own, config, kindOf));
   }
   const surgeDepth = depthOf(board, surge);
@@ -898,7 +919,68 @@ function pass(state, board, storm, combos, skip, weaken, config) {
       wind.delete(key);
     }
   }
-  return { depth, surge: surgeDepth, flood: floodDepth, wind, surgeLevel, floodLevel };
+  const creek = creekWater(state, board, surgeReached, floodReached, config);
+  if (creek) {
+    for (const key of creekBankTiles(state)) {
+      depth.delete(key);
+      surgeDepth.delete(key);
+      floodDepth.delete(key);
+      wind.delete(key);
+    }
+    const as = hasFlood ? floodDepth : surgeDepth;
+    for (const [key, d] of creek.banks) {
+      depth.set(key, d);
+      as.set(key, d);
+    }
+    for (const [key, d] of creek.side) {
+      depth.set(key, Math.max(depth.get(key) ?? 0, d));
+      as.set(key, Math.max(as.get(key) ?? 0, d));
+    }
+  }
+  return { depth, surge: surgeDepth, flood: floodDepth, wind, surgeLevel, floodLevel, ...creek ? { creek } : {} };
+}
+var mouthCache = /* @__PURE__ */ new WeakMap();
+function mandoviAtMouth(board, mouthKey, creekKeys, reach) {
+  const id = `${mouthKey}@${reach}`;
+  const cached = mouthCache.get(board)?.get(id);
+  if (cached) return cached;
+  const [mq, mr] = mouthKey.split(",").map(Number);
+  const out2 = [];
+  for (const [key, tile] of board.tiles) {
+    if (creekKeys.has(key) || !(tile.terrainId === "coast" || CHANNEL.has(tile.terrainId))) continue;
+    const [q, r] = key.split(",").map(Number);
+    if (axialDistance({ q, r }, { q: mq, r: mr }) <= reach) out2.push(key);
+  }
+  const map = mouthCache.get(board) ?? /* @__PURE__ */ new Map();
+  map.set(id, out2);
+  mouthCache.set(board, map);
+  return out2;
+}
+function creekWater(state, board, surgeReached, floodReached, config) {
+  const creek = state.creek;
+  if (!creek || creek.order.length === 0) return null;
+  const mouth = board.tiles.get(creek.order[0]);
+  if (!mouth) return null;
+  let atMouthM = mouth.ground;
+  for (const key of [mouth.key, ...mandoviAtMouth(board, creek.order[0], creek.keys, CREEK_MOUTH_REACH_HEX)]) {
+    atMouthM = Math.max(atMouthM, surgeReached.get(key) ?? -Infinity, floodReached.get(key) ?? -Infinity);
+  }
+  const banks = /* @__PURE__ */ new Map();
+  const side = /* @__PURE__ */ new Map();
+  if (creek.clean) return { clean: true, atMouthM, levelM: null, banks, side };
+  const levelM = atMouthM + CREEK_CHOKED_M;
+  const bankTiles = creekBankTiles(state);
+  const only = /* @__PURE__ */ new Set([...creek.order, ...bankTiles]);
+  const sources = /* @__PURE__ */ new Map();
+  for (const key of creek.order) if (board.tiles.has(key)) sources.set(key, levelM);
+  const level = spread(board, sources, floodLoss(config), /* @__PURE__ */ new Map(), only);
+  for (const [key, l] of level) {
+    const d = l - board.tiles.get(key).ground;
+    if (d <= 0) continue;
+    if (bankTiles.has(key)) banks.set(key, d);
+    else if (creek.keys.has(key)) side.set(key, d);
+  }
+  return { clean: false, atMouthM, levelM, banks, side };
 }
 function computeWater(state, storm, options = {}) {
   const config = options.config ?? HAZARD_MODEL;
@@ -2986,7 +3068,7 @@ var ActionRun = class {
     return { ok: true, events: [...this.settle(), ...this.endYear()] };
   }
   /**
-   * Section 48.4: the preview of Dredge and clean, against `challenge` (the next storm that brings a flood): the homes
+   * Section 48.4: the preview of Dredge and clean, against `challenge` (Section 49.2: the next storm, of any kind): the homes
    * it takes out of that storm's risk, from the same exposure the storm resolves with (preview equals result). Null
    * when it cannot be done now or the storm has landed.
    */
@@ -3013,9 +3095,9 @@ var ActionRun = class {
     cache.changes.set(DREDGE, change);
     return change;
   }
-  /** Section 48.4: the next storm still to come that brings a flood (the 2040 flood, then the 2050 storm). */
-  nextFloodStorm() {
-    return this.schedule.find((c) => !this.landed.has(c.id) && c.kind !== "cyclone") ?? null;
+  /** Section 49.2: the next storm still to come; the creek's water comes in every one (the 2030 cyclone too). */
+  nextCreekStorm() {
+    return this.schedule.find((c) => !this.landed.has(c.id)) ?? null;
   }
   /**
    * Removes something the player built. It is the year's build, as building
@@ -3173,7 +3255,7 @@ var ActionRun = class {
   }
   noteCreek(challenge) {
     const creek = this.state.creek;
-    if (!creek || challenge.kind === "cyclone" || !this.climate || !this.zones) return;
+    if (!creek || !this.climate || !this.zones) return;
     const atRisk = (clean) => {
       const board = this.state.clone();
       board.creek.clean = clean;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newPanjimRun, PANJIM_POINTS_MODEL } from "../src/levels/panjimRun";
-import { creekSideHomes, CREEK_CHOKED_M, CREEK_CLEAN_M, DREDGE } from "../src/core/creek";
+import { creekSideHomes, CREEK_CHOKED_M, DREDGE } from "../src/core/creek";
 import { replayBuilds } from "../src/core/resiliencePoints";
 import { buildFamilyAt } from "../src/core/buildableTiles";
 import { mapById } from "../src/levels/levelMap";
@@ -56,7 +56,6 @@ describe("St Inez creek (Section 48.4)", () => {
     const run = newPanjimRun({ objectives: false, points: false });
     expect(run.state.creek?.clean).toBe(false);
     expect(CREEK_CHOKED_M).toBeGreaterThan(0);
-    expect(CREEK_CLEAN_M).toBeGreaterThan(0);
   });
 
   it("never dredged, the 2040 flood floods most creek side homes; dredged, none", () => {
@@ -107,8 +106,9 @@ describe("St Inez creek (Section 48.4)", () => {
 
   it("the preview is the result: the homes it keeps dry are the homes the flood no longer takes", () => {
     const run = newPanjimRun({ objectives: false, points: false });
-    const storm = run.nextFloodStorm()!;
-    expect(storm.kind).toBe("flood");
+    // Section 49.2: the next storm of any kind (the 2030 cyclone pushes its surge up the creek too).
+    const storm = run.nextCreekStorm()!;
+    expect(storm.kind).toBe("cyclone");
     const before = new Set(run.homesAtRiskKeys(storm));
     const change = run.dredgeChange(storm)!;
     expect(change.saved.length).toBeGreaterThan(0);
@@ -185,7 +185,7 @@ describe("Section 48.7: with nothing built", () => {
     const c1 = run.nextChallenge()!;
     const bare = run.nothingBuiltAtRisk(c1);
     expect(bare).toBe(run.homesAtRisk(c1));
-    run.build({ q: -4, r: 18 }, "dune");
+    run.build({ q: -5, r: 21 }, "dune");
     expect(run.nothingBuiltAtRisk(c1)).toBe(bare);
     expect(run.homesAtRisk(c1)).toBeLessThan(bare);
   });

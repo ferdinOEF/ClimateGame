@@ -897,7 +897,7 @@ export class ActionRun {
   }
 
   /**
-   * Section 48.4: the preview of Dredge and clean, against `challenge` (the next storm that brings a flood): the homes
+   * Section 48.4: the preview of Dredge and clean, against `challenge` (Section 49.2: the next storm, of any kind): the homes
    * it takes out of that storm's risk, from the same exposure the storm resolves with (preview equals result). Null
    * when it cannot be done now or the storm has landed.
    */
@@ -925,9 +925,9 @@ export class ActionRun {
     return change;
   }
 
-  /** Section 48.4: the next storm still to come that brings a flood (the 2040 flood, then the 2050 storm). */
-  nextFloodStorm(): ScheduledChallenge | null {
-    return this.schedule.find((c) => !this.landed.has(c.id) && c.kind !== "cyclone") ?? null;
+  /** Section 49.2: the next storm still to come; the creek's water comes in every one (the 2030 cyclone too). */
+  nextCreekStorm(): ScheduledChallenge | null {
+    return this.schedule.find((c) => !this.landed.has(c.id)) ?? null;
   }
 
   /**
@@ -1106,7 +1106,8 @@ export class ActionRun {
 
   private noteCreek(challenge: ScheduledChallenge): void {
     const creek = this.state.creek;
-    if (!creek || challenge.kind === "cyclone" || !this.climate || !this.zones) return;
+    // Section 49.2: after every storm (the surge comes up the creek in a cyclone too).
+    if (!creek || !this.climate || !this.zones) return;
     const atRisk = (clean: boolean): number => {
       const board = this.state.clone();
       board.creek!.clean = clean;

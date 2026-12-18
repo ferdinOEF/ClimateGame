@@ -5,11 +5,11 @@
  * Usage: npx tsx tools/creek/measure.ts
  */
 import { newPanjimRun } from "../../src/levels/panjimRun";
-import { creekSideHomes, CREEK_CHOKED_M, CREEK_CLEAN_M } from "../../src/core/creek";
+import { creekSideHomes, CREEK_CHOKED_M } from "../../src/core/creek";
 
 const run = newPanjimRun({ objectives: false, points: false });
 const side = new Set(creekSideHomes(run.state));
-console.log(`CREEK_CHOKED_M ${CREEK_CHOKED_M}, CREEK_CLEAN_M ${CREEK_CLEAN_M}, creek side homes ${side.size}`);
+console.log(`CREEK_CHOKED_M ${CREEK_CHOKED_M}, creek side homes ${side.size}`);
 for (const challenge of run.schedule) {
   run.state.creek!.clean = false;
   run.moment++;
