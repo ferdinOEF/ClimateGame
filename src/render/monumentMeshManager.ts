@@ -184,6 +184,7 @@ export class MonumentMeshManager {
         decals.position.set(x, y, z);
         decals.rotation.y = turn;
         decals.scale.set(sx, sy, sx);
+        decals.visible = this.detail;
         this.group.add(decals);
       }
       this.placed.push({ monument, mesh, index, x, y, z, sx, sy, h: size.h, turn, growth: 1, decals, damage: 0, rubble: null });
@@ -245,6 +246,13 @@ export class MonumentMeshManager {
    * the headland) only take the rubble and the darkening. `exact` sets the level as given (a rewind or a resume),
    * else it only ever rises.
    */
+  /** Section 51: landmark detail (the names painted on them) only once its graphics piece has loaded; Low has none. */
+  private detail = false;
+  setDetail(on: boolean): void {
+    this.detail = on;
+    for (const p of this.placed) if (p.decals) p.decals.visible = on;
+  }
+
   setDamage(coord: AxialCoord, level: 0 | 1 | 2, exact = false): void {
     const p = this.placed.find((x) => x.monument.coord.q === coord.q && x.monument.coord.r === coord.r);
     if (!p || level === p.damage || (!exact && level < p.damage)) return;

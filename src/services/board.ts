@@ -59,8 +59,24 @@ export interface BoardRow extends BoardRowView {
   stars: number;
 }
 
-/** GET /api/board: the top 10. Null when the board can't be reached. */
+/** Section 51: a top 10 fetch started on the click (`primeTop`), taken by the name card if it is fresh. */
+let primed: { at: number; promise: Promise<{ rows: BoardRow[] } | null> } | null = null;
+
+/**
+ * Section 51: starts the top 10 fetch on the click of Play Panjim, before anything is drawn, so it never waits on the
+ * board being built or rendered (and the board never waits on it).
+ */
+export function primeTop(): void {
+  primed = { at: Date.now(), promise: call<{ rows: BoardRow[] }>("/api/board") };
+}
+
+/** GET /api/board: the top 10. Null when the board can't be reached. A fetch primed in the last 15 s is reused. */
 export function fetchTop(): Promise<{ rows: BoardRow[] } | null> {
+  if (primed && Date.now() - primed.at < 15_000) {
+    const { promise } = primed;
+    primed = null;
+    return promise;
+  }
   return call<{ rows: BoardRow[] }>("/api/board");
 }
 

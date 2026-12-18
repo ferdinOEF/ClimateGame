@@ -6078,6 +6078,11 @@
   animation: getting-ready-in 250ms ease 400ms forwards;
   pointer-events: auto;
 }
+/* Section 51: shown at once on the click of Play Panjim. */
+.getting-ready.is-now {
+  animation: none;
+  opacity: 1;
+}
 .getting-ready.is-done {
   animation: none;
   opacity: 0;

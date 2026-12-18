@@ -1,4 +1,6 @@
 import { startGameSession, type GameSessionHandle, type SessionResult } from "./gameSession";
+import { primeTop } from "@services/board";
+import { GettingReady } from "@ui/panjim/gettingReady";
 import { clearPlayerName, playAgain } from "@services/playerName";
 import { resolveLevel, type LevelDef } from "@levels/levels";
 import { newlyUnlocked } from "@levels/achievements";
@@ -212,12 +214,14 @@ export class AppShell {
   }
 
   private go(route: Route, mode: HistoryMode = "push"): void {
+    this.cancelPendingStart();
     // Leaving the board always disposes the session. Doing it here, in one
     // place, is what guarantees a level transition cannot leak a WebGL
     // context or leave a stale timer running (see gameSession's dispose).
-    if (route.name !== "playing" && this.session) {
-      this.session.dispose();
+    if (route.name !== "playing") {
+      if (this.session) this.session.dispose();
       this.session = null;
+      // Section 51: also the "Getting Panjim ready" of a session that never started.
       clear(this.gameLayer);
     }
     this.route = route;
@@ -378,7 +382,16 @@ export class AppShell {
   /** Section 39.4: the next level started is a Restart (☰ Start again, the last card's Play again). */
   private restarting = false;
 
+  /** Section 51: the session waiting to start after the click has painted (cancelled by any navigation first). */
+  private pendingStart: number | null = null;
+
+  private cancelPendingStart(): void {
+    if (this.pendingStart !== null) window.clearTimeout(this.pendingStart);
+    this.pendingStart = null;
+  }
+
   private startLevel(level: LevelDef, mode: HistoryMode = "push"): void {
+    this.cancelPendingStart();
     if (this.session) {
       this.session.dispose();
       this.session = null;
@@ -392,6 +405,23 @@ export class AppShell {
     // Section 39.4: a run started by Restart has no guided start.
     const restarted = this.restarting;
     this.restarting = false;
+    // Section 51: on the click, "Getting Panjim ready" at once and the top 10 fetch, then the board is built once that
+    // has painted (two animation frames), so neither the words nor the fetch wait on the build.
+    if (level.timeModel === "years") primeTop();
+    const waiting = new GettingReady(this.gameLayer, level.tutorial ? "Getting the board ready" : "Getting Panjim ready", { now: true });
+    const go = (): void => {
+      this.pendingStart = null;
+      if (this.route.name !== "playing" || this.route.level !== level) return;
+      this.launch(level, restarted);
+      // The session's own "Getting Panjim ready" covers the board from here.
+      waiting.el.remove();
+    };
+    window.requestAnimationFrame(() => {
+      this.pendingStart = window.setTimeout(() => window.requestAnimationFrame(() => (this.pendingStart = window.setTimeout(go, 0))), 0);
+    });
+  }
+
+  private launch(level: LevelDef, restarted: boolean): void {
     this.session = startGameSession({
       container: this.gameLayer,
       level,

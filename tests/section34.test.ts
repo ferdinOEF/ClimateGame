@@ -188,7 +188,8 @@ describe("Section 34: no memory growth run over run", () => {
     // listener or GPU record, and through it the old canvas and session, about 4.5 MB a run.
     for (const call of ["releaseSharedReactionMaterials();", "releaseSharedMonumentMaterials();", "releaseRuinGeometries();", "releaseTownGeometries();", "releaseOverlayPlaceholder();"]) {
       expect(session.indexOf(call), call).toBeGreaterThan(0);
-      expect(session.indexOf(call), `${call} before the scene goes`).toBeLessThan(session.indexOf("    disposeScene();"));
+      // Section 51: the dispose function's own disposeScene (the build's stop-early branches have theirs earlier).
+      expect(session.indexOf(call), `${call} before the scene goes`).toBeLessThan(session.indexOf("    disposeScene();", session.indexOf("  function dispose(): void {")));
     }
   });
 });

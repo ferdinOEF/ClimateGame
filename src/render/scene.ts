@@ -369,12 +369,14 @@ export function createScene(container: HTMLElement): KhazanScene {
   // Section 49.1: kept only with the QA hooks on (`?qa=1`, a development build). A kept buffer costs a copy of the
   // whole canvas every frame, which on some GPUs (Intel under Direct3D 11) is a real share of the frame; a held frame
   // (`prepare`) stays on screen without it, since nothing new is drawn.
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: qaHooksOn() });
+  // Section 51: no antialias (it cannot be turned on later without a new context, so it stays off), and pixel ratio 1
+  // until the session's quality says more (Low first: core/quality.ts).
+  const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: qaHooksOn(), powerPreference: "default" });
   // Section 49.1: three.js asks the driver for each new program's error log on its first use, which makes the page
   // wait for that program to finish compiling. On Direct3D 11 (Chrome on Windows) that wait, program after program,
   // can take the tab away for a long time. The game's shaders are fixed, so the check runs in development only.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(1);
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.appendChild(renderer.domElement);
 
@@ -432,7 +434,62 @@ export function createScene(container: HTMLElement): KhazanScene {
     const done = (): void => {
       preparing = Math.max(0, preparing - 1);
     };
-    return compileInSlices().then(done, done);
+    return compileInSlices()
+      .then(() => warmUpInSlices())
+      .then(done, done);
+  }
+
+  /**
+   * Section 51: the board's first frame, drawn a few meshes at a time before the board is shown. Each mesh's buffers
+   * and textures go to the GPU, and any program the driver still finishes on first use is finished, on draws clipped
+   * to one pixel of the canvas (the same programs as the real frames: a render target would change them), handing the
+   * page back every `SLICE_MS`. Without it, the first real frame did all of it at once (a task of about a second on
+   * software GL). The frames are held meanwhile (`isPreparing`).
+   */
+  async function warmUpInSlices(): Promise<void> {
+    const SLICE_MS = 24;
+    // Its own camera layer, so the game's own showing and hiding of meshes (its frame logic runs meanwhile) is left
+    // alone. The lights join the layer, so the programs are the real frames' (three gathers lights by layer too).
+    const LAYER = 31;
+    const meshes: THREE.Object3D[] = [];
+    const lights: THREE.Object3D[] = [];
+    scene.traverse((object) => {
+      const o = object as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean; isLight?: boolean };
+      if (o.isMesh || o.isPoints || o.isLine || o.isSprite) meshes.push(object);
+      else if (o.isLight) lights.push(object);
+    });
+    for (const light of lights) light.layers.enable(LAYER);
+    const cameraMask = camera.layers.mask;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    try {
+      let i = 0;
+      while (i < meshes.length) {
+        if (disposed || renderer.getContext().isContextLost()) return;
+        const start = performance.now();
+        camera.layers.set(LAYER);
+        renderer.setScissorTest(true);
+        renderer.setScissor(0, 0, 1, 1);
+        do {
+          // Only this mesh on the layer: each draw is its own, never the ones before it again.
+          meshes[i].layers.enable(LAYER);
+          renderer.render(scene, camera);
+          meshes[i].layers.disable(LAYER);
+          i++;
+        } while (i < meshes.length && performance.now() - start < SLICE_MS);
+        // The page back between slices, the camera as the game has it (the frames are held meanwhile).
+        camera.layers.mask = cameraMask;
+        renderer.setScissorTest(false);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    } catch {
+      // A lost context: the next frame draws what it can, as before.
+    } finally {
+      for (const mesh of meshes) mesh.layers.disable(LAYER);
+      for (const light of lights) light.layers.disable(LAYER);
+      camera.layers.mask = cameraMask;
+      renderer.setScissorTest(false);
+      renderer.setScissor(0, 0, size.x, size.y);
+    }
   }
 
   /**

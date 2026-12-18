@@ -33,7 +33,9 @@ export function riskIntroMode(reducedMotion: boolean, quality: "low" | "medium" 
 
 /** Which costly pieces a mode may create: only the full sequence has droplets (particles) and the shaded ball (a shader). */
 export function componentsFor(mode: RiskIntroMode): { particles: boolean; shader: boolean } {
-  return mode === "full" ? { particles: true, shader: true } : { particles: false, shader: false };
+  // Section 51: never the shaded ball's own WebGL canvas, so the page only ever holds the board's one WebGL context
+  // (the ball is drawn as its plain disc instead).
+  return mode === "full" ? { particles: true, shader: false } : { particles: false, shader: false };
 }
 
 /**

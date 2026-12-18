@@ -1,0 +1,53 @@
+{
+ "results": [
+  {
+   "ok": true,
+   "what": "a fresh board is on Low (an old saved High is ignored)"
+  },
+  {
+   "ok": true,
+   "what": "pixel ratio 1 at device pixel ratio 1.5"
+  },
+  {
+   "ok": true,
+   "what": "no shadows"
+  },
+  {
+   "ok": true,
+   "what": "no antialias"
+  },
+  {
+   "ok": true,
+   "what": "no boats or walkers"
+  },
+  {
+   "ok": true,
+   "what": "one WebGL context (1 of 2 canvases)"
+  },
+  {
+   "ok": true,
+   "what": "no note on Auto"
+  },
+  {
+   "ok": true,
+   "what": "Medium chosen: the note shows (Quality: Medium)"
+  },
+  {
+   "ok": true,
+   "what": "the note's words"
+  },
+  {
+   "ok": true,
+   "what": "the extras load one at a time on a player's Medium ({\"add\":\"pixels\"}, {\"add\":\"shimmer\"}, {\"add\":\"life\"}, {\"add\":\"detail\"}, {\"add\":\"shadows\"})"
+  },
+  {
+   "ok": true,
+   "what": "?lite=1: Low whatever is chosen (Quality: Low (lite))"
+  },
+  {
+   "ok": true,
+   "what": "zero console errors (0) "
+  }
+ ],
+ "errors": []
+}

@@ -10,7 +10,7 @@ import { markTutorialPlayed, tutorialPlayedThisVisit } from "@services/visit";
 import { testTag } from "@services/testTag";
 import { pointsConfig } from "@levels/panjimRun";
 import type { GameState } from "@core/gameState";
-import { FIRST_LOOK_SECONDS, FrameSampler, autoStep, firstLookStep, nextChoice, type Quality, type QualityChoice } from "@core/quality";
+import { ExtrasLadder, FrameSampler, HIGHER_GRAPHICS_NOTE, visitGraphics, StepUpWatch, autoStep, extrasFor, gpuClass, nextChoice, resolveQuality, type Extra, type Quality, type QualityChoice } from "@core/quality";
 import type { StormRecord } from "@core/stormRecord";
 import { drawStormCard, type StormCardInput } from "@ui/panjim/stormCard";
 import { forecastPlaceCandidates } from "@ui/panjim/forecastPlaces";
@@ -157,8 +157,13 @@ export interface PanjimHost {
   challengeFx: ChallengeFx;
   /** Tints tiles for the Aftermath replay (null clears every tint it set). */
   tintTiles: (tints: { key: string; color: string; blend: number }[] | null) => void;
-  /** Applies a graphics quality (rain, cloud, wave detail and pixel ratio). */
-  setQuality: (quality: Quality) => void;
+  /**
+   * Applies a graphics quality (rain, cloud, wave detail) and the extras loaded so far (Section 51: the pixel ratio,
+   * the water's shimmer, life, landmark detail and shadows, each only once its piece has loaded).
+   */
+  setQuality: (quality: Quality, extras: ReadonlySet<Extra>) => void;
+  /** Section 51: the GPU's name from WEBGL_debug_renderer_info, or null where the browser hides it. */
+  gpuName?: string | null;
   /** Section 49.1: false while the board's shaders compile (its frames are held, so they say nothing of its speed). */
   boardReady?: () => boolean;
   /** Reduced motion on or off for the storm effects, the sway and Maya. */
@@ -318,11 +323,12 @@ export class PanjimController {
   /** Graphics quality: Auto (from the frame rate), Low, Medium or High. */
   private readonly qualityButton: HTMLButtonElement;
   private qualityChoice: QualityChoice = "auto";
-  private autoQuality: Quality = "high";
-  /** Section 49.1: Auto's first look at the board's speed, and whether it put the quality on Low by itself. */
-  private readonly firstLook = new FrameSampler(FIRST_LOOK_SECONDS);
-  private firstLookDone = false;
-  private slowStart = false;
+  /** Section 51: Auto starts on Low on every visit and steps up only with proof (core/quality.ts). */
+  private autoQuality: Quality = "low";
+  /** Section 51: `?lite=1` forces Low whatever is chosen. */
+  private readonly lite = typeof location !== "undefined" && new URLSearchParams(location.search).get("lite") === "1";
+  private readonly stepUp: StepUpWatch;
+  private readonly extras = new ExtrasLadder();
   private readonly qualityNote: HTMLElement;
   private readonly sampler = new FrameSampler();
   private lastFrameMs: number | null = null;
@@ -466,19 +472,13 @@ export class PanjimController {
     this.qualityButton.addEventListener("click", (event) => {
       event.stopPropagation();
       this.qualityChoice = nextChoice(this.qualityChoice);
-      try {
-        localStorage.setItem("riptide-rising:quality", this.qualityChoice);
-      } catch {
-        // Storage blocked: the choice lasts for this visit.
-      }
+      // Section 51: kept for this visit only, in memory (nothing is stored, Section 28.2; a choice saved by an
+      // earlier visit under the old key is never read).
+      visitGraphics.choice = this.qualityChoice;
       this.applyQuality();
     });
-    try {
-      const saved = localStorage.getItem("riptide-rising:quality");
-      if (saved === "auto" || saved === "low" || saved === "medium" || saved === "high") this.qualityChoice = saved;
-    } catch {
-      // Storage blocked: Auto.
-    }
+    this.qualityChoice = visitGraphics.choice;
+    this.stepUp = new StepUpWatch(gpuClass(host.gpuName));
     this.volumeSlider = document.createElement("input");
     this.volumeSlider.type = "range";
     this.volumeSlider.className = "sound-volume";
@@ -494,7 +494,7 @@ export class PanjimController {
     this.motionToggle.el.after(this.qualityButton);
     this.qualityNote = document.createElement("p");
     this.qualityNote.className = "quality-note";
-    this.qualityNote.textContent = "Auto chose Low: the board ran slowly at first on this computer.";
+    this.qualityNote.textContent = HIGHER_GRAPHICS_NOTE;
     this.qualityNote.hidden = true;
     this.qualityButton.after(this.qualityNote);
     host.setReducedMotion(this.motionToggle.value);
@@ -1820,21 +1820,25 @@ export class PanjimController {
 
   /** The quality in use: the player's choice, or Auto's current level. */
   get quality(): Quality {
-    return this.qualityChoice === "auto" ? this.autoQuality : this.qualityChoice;
+    return resolveQuality({ choice: this.qualityChoice, lite: this.lite, auto: this.autoQuality });
   }
 
   private qualityLabel(): string {
     const name = (q: Quality): string => q.charAt(0).toUpperCase() + q.slice(1);
+    if (this.lite) return "Low (lite)";
     return this.qualityChoice === "auto" ? `Auto (${name(this.autoQuality)})` : name(this.qualityChoice);
   }
 
   private applyQuality(): void {
     this.qualityButton.innerHTML = `<span class="toggle-label"></span>`;
     (this.qualityButton.querySelector(".toggle-label") as HTMLElement).textContent = `Quality: ${this.qualityLabel()}`;
-    // Section 49.1: ☰ says when Auto went to Low by itself because the first frames were slow.
-    const note = this.slowStart && this.qualityChoice === "auto" && this.autoQuality === "low";
-    this.qualityNote.hidden = !note;
-    this.host.setQuality(this.quality);
+    // Section 51: one line under a Medium or High choice.
+    this.qualityNote.hidden = this.lite || !(this.qualityChoice === "medium" || this.qualityChoice === "high");
+    // The extras load one piece at a time from here (`frame`); those the quality no longer has go at once. A slow
+    // piece is dropped again on Auto; a player's own choice keeps what it chose.
+    this.extras.setTarget(extrasFor(this.quality), this.qualityChoice === "auto");
+    this.stepUp.reset();
+    this.host.setQuality(this.quality, this.extras.on);
     this.recheckRiskIntroMode();
   }
 
@@ -1890,24 +1894,29 @@ export class PanjimController {
     // Section 49.1: frames held while the board compiles say nothing of its speed.
     const ready = !this.host.boardReady || this.host.boardReady();
     if (!ready) this.lastFrameMs = null;
-    // Section 49.1: Auto's first look, once, over the first two seconds on the board.
-    if (ready && !this.firstLookDone) {
-      const first = this.firstLook.frame(now, this.lastFrameMs);
-      if (first !== null) {
-        this.firstLookDone = true;
-        if (this.qualityChoice === "auto" && firstLookStep(this.autoQuality, first) !== this.autoQuality) {
-          this.autoQuality = "low";
-          this.slowStart = true;
-          this.applyQuality();
-          this.host.telemetry.emit("quality_auto", { quality: "low", fps: Math.round(first), firstLook: true });
-        }
+    // Section 51: Auto steps up from Low only with proof, on frames of the playable board (never while it is busy,
+    // a storm plays or a card is up), and only on a capable GPU (core/quality.ts).
+    const playable = ready && !this.busy && !this.resultCards.isOpen && !this.host.uiBlocked();
+    if (!playable) {
+      this.stepUp.reset();
+      this.extras.reset();
+    } else {
+      if (this.qualityChoice === "auto" && !this.lite && this.autoQuality === "low" && this.stepUp.frame(now, this.lastFrameMs)) {
+        this.autoQuality = "medium";
+        this.applyQuality();
+        this.host.telemetry.emit("quality_auto", { quality: "medium", stepUp: true });
+      }
+      const piece = this.extras.frame(now, this.lastFrameMs);
+      if (piece.add || piece.drop) {
+        this.host.setQuality(this.quality, this.extras.on);
+        this.host.telemetry.emit("quality_extra", piece.add ? { add: piece.add } : { drop: piece.drop ?? "" });
       }
     }
     const fps = ready ? this.sampler.frame(now, this.lastFrameMs) : null;
     this.lastFrameMs = ready ? now : null;
     if (fps !== null) {
       this.lastFps = fps;
-      if (this.qualityChoice === "auto") {
+      if (this.qualityChoice === "auto" && !this.lite) {
         const next = autoStep(this.autoQuality, fps);
         if (next !== this.autoQuality) {
           this.autoQuality = next;

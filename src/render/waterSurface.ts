@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { AxialCoord } from "@core/hex";
-import { axialKey, worldToAxial } from "@core/hex";
+import { worldToAxial } from "@core/hex";
 import { paletteColor } from "./palette";
 import { skirtTiles } from "./boardSkirtManager";
 
@@ -91,20 +91,29 @@ export function waterBounds(tiles: readonly { coord: AxialCoord }[], hexSize: nu
   return { minX: minX - MARGIN, maxX: maxX + MARGIN, minZ: minZ - MARGIN, maxZ: maxZ + MARGIN };
 }
 
-export class WaterSurface {
-  readonly mesh: THREE.Mesh;
-  private readonly texture: THREE.DataTexture;
-  private readonly uniforms = { uTime: { value: 0 }, uMotion: { value: 1 } };
+/** The water texture's pixels and size. */
+export interface WaterTexture {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  width: number;
+  height: number;
+  bytes: Uint8Array;
+}
 
-  constructor(tiles: readonly WaterSurfaceTile[], hexSize: number, openSeaWestFromRow?: number) {
+/**
+ * Section 51: the water texture, computed in phases (a `yield` between each), so the way in can hand the page back
+ * between them (`buildWaterTexture`); `waterTextureNow` runs every phase at once.
+ */
+function* waterTexturePhases(tiles: readonly WaterSurfaceTile[], hexSize: number, openSeaWestFromRow?: number): Generator<void, WaterTexture> {
     const bounds = waterBounds(tiles, hexSize);
     const width = Math.ceil((bounds.maxX - bounds.minX) * PX_PER_UNIT);
     const height = Math.ceil((bounds.maxZ - bounds.minZ) * PX_PER_UNIT);
 
     // What each hex is: the board, then its skirt (which continues the edge), then open sea.
-    const kind = new Map<string, string>();
-    for (const tile of tiles) kind.set(axialKey(tile.coord), tile.terrainId);
-    for (const tile of skirtTiles(tiles, 8, openSeaWestFromRow)) kind.set(axialKey(tile.coord), tile.terrainId);
+    // Section 51: keyed by number, not by string (one lookup per pixel on the way in).
+    const num = (q: number, r: number): number => (q + 4096) * 8192 + (r + 4096);
+    const kind = new Map<number, string>();
+    for (const tile of tiles) kind.set(num(tile.coord.q, tile.coord.r), tile.terrainId);
+    for (const tile of skirtTiles(tiles, 8, openSeaWestFromRow)) kind.set(num(tile.coord.q, tile.coord.r), tile.terrainId);
 
     const colors = new Map(Object.entries(WATER_COLORS).map(([id, hex]) => [id, new THREE.Color(hex)]));
     // r, g, b premultiplied by the water weight, the weight, and the land mask.
@@ -114,7 +123,8 @@ export class WaterSurface {
       for (let px = 0; px < width; px++) {
         const x = bounds.minX + (px + 0.5) / PX_PER_UNIT;
         const z = bounds.minZ + (py + 0.5) / PX_PER_UNIT;
-        const id = kind.get(axialKey(worldToAxial(x, z, hexSize))) ?? "coast";
+        const at = worldToAxial(x, z, hexSize);
+        const id = kind.get(num(at.q, at.r)) ?? "coast";
         const i = py * width + px;
         if (WATER_KINDS.has(id)) {
           const c = colors.get(id)!;
@@ -127,33 +137,70 @@ export class WaterSurface {
     }
     // The kinds blend over about one and a half tiles, so a change of water is a change of tone, never an edge.
     const kindRadius = Math.round(PX_PER_UNIT * 0.75);
+    yield;
     boxBlur(color, width, height, 4, kindRadius);
     boxBlur(color, width, height, 4, kindRadius);
+    yield;
     // Near the shore (about a tile): the shallow band and the waves. Far from it (about four tiles): deeper water.
     const near = Float32Array.from(land);
     boxBlur(near, width, height, 1, Math.round(PX_PER_UNIT * 0.45));
     boxBlur(near, width, height, 1, Math.round(PX_PER_UNIT * 0.45));
+    yield;
     const far = Float32Array.from(land);
     boxBlur(far, width, height, 1, Math.round(PX_PER_UNIT * 2));
     boxBlur(far, width, height, 1, Math.round(PX_PER_UNIT * 2));
 
+    yield;
     const sea = colors.get("coast")!;
     const bytes = new Uint8Array(width * height * 4);
     const scratch = new THREE.Color();
+    // Section 51: the same colours as before, with no object made per pixel (the way in builds this on the page's
+    // thread).
+    const shallow = new THREE.Color(0.55, 0.78, 0.74);
+    const srgb = new THREE.Color();
     for (let i = 0; i < width * height; i++) {
       const w = color[i * 4 + 3];
       if (w > 1e-4) scratch.setRGB(color[i * 4] / w, color[i * 4 + 1] / w, color[i * 4 + 2] / w);
       else scratch.copy(sea);
       // Deeper away from land, a little paler in the shallows.
       const depth = 1 - Math.min(1, far[i] * 2.2);
-      scratch.multiplyScalar(1 - 0.12 * depth).lerp(new THREE.Color(0.55, 0.78, 0.74), Math.min(1, near[i] * 1.6) * 0.18);
+      scratch.multiplyScalar(1 - 0.12 * depth).lerp(shallow, Math.min(1, near[i] * 1.6) * 0.18);
       // The colour texture is sRGB; three keeps colours linear, so convert back for the bytes.
-      const srgb = scratch.clone().convertLinearToSRGB();
+      srgb.copy(scratch).convertLinearToSRGB();
       bytes[i * 4] = Math.round(Math.min(1, srgb.r) * 255);
       bytes[i * 4 + 1] = Math.round(Math.min(1, srgb.g) * 255);
       bytes[i * 4 + 2] = Math.round(Math.min(1, srgb.b) * 255);
       bytes[i * 4 + 3] = Math.round(Math.min(1, near[i] * 2) * 255);
     }
+    return { bounds, width, height, bytes };
+}
+
+/** The water texture at once. */
+export function waterTextureNow(tiles: readonly WaterSurfaceTile[], hexSize: number, openSeaWestFromRow?: number): WaterTexture {
+  const phases = waterTexturePhases(tiles, hexSize, openSeaWestFromRow);
+  for (;;) {
+    const step = phases.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The water texture, handing the page back (`pause`) between its phases; null if `pause` says to stop. */
+export async function buildWaterTexture(tiles: readonly WaterSurfaceTile[], hexSize: number, pause: () => Promise<boolean>, openSeaWestFromRow?: number): Promise<WaterTexture | null> {
+  const phases = waterTexturePhases(tiles, hexSize, openSeaWestFromRow);
+  for (;;) {
+    const step = phases.next();
+    if (step.done) return step.value;
+    if (await pause()) return null;
+  }
+}
+
+export class WaterSurface {
+  readonly mesh: THREE.Mesh;
+  private readonly texture: THREE.DataTexture;
+  private readonly uniforms = { uTime: { value: 0 }, uMotion: { value: 1 } };
+
+  constructor(tiles: readonly WaterSurfaceTile[], hexSize: number, openSeaWestFromRow?: number, prebuilt?: WaterTexture) {
+    const { bounds, width, height, bytes } = prebuilt ?? waterTextureNow(tiles, hexSize, openSeaWestFromRow);
     this.texture = new THREE.DataTexture(bytes, width, height, THREE.RGBAFormat);
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.magFilter = THREE.LinearFilter;

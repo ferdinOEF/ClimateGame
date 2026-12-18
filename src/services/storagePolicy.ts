@@ -30,7 +30,6 @@ export const OLD_PROGRESS_PREFIXES: readonly string[] = ["riptide-rising:panjim2
 export const KEYS_STILL_USED: Readonly<Record<string, string>> = {
   "riptide-rising:sound": "Sound on or off (S), a preference.",
   "riptide-rising:volume": "The volume slider, a preference.",
-  "riptide-rising:quality": "Graphics quality (Auto, High, Low), a preference.",
   "riptide-rising:calm-motion": "Calm motion on or off, a preference (defaults to the system's reduced motion).",
   "riptide-rising:large-text": "Section 30.12: Larger text. Named for its switch only, never written: it is not remembered (each visitor starts with the usual size).",
   "riptide-rising:maya-voice:v1": "Maya's voice on or off (M), a preference.",

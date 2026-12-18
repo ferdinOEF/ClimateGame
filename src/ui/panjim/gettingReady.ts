@@ -6,9 +6,10 @@
 export class GettingReady {
   readonly el: HTMLElement;
 
-  constructor(container: HTMLElement, text: string) {
+  constructor(container: HTMLElement, text: string, options: { now?: boolean } = {}) {
     this.el = document.createElement("div");
-    this.el.className = "getting-ready";
+    // Section 51: shown at once (on the click of Play Panjim), not after a moment.
+    this.el.className = options.now ? "getting-ready is-now" : "getting-ready";
     this.el.setAttribute("role", "status");
     this.el.setAttribute("aria-live", "polite");
     const card = document.createElement("div");

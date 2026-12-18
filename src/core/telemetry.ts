@@ -24,6 +24,7 @@ export type TelemetryEventName =
   | "checkpoint"
   | "run_end"
   | "quality_auto"
+  | "quality_extra"
   | "board_ready";
 
 export interface TelemetryEvent {

@@ -36,8 +36,9 @@ describe("first-warning risk sequence", () => {
     expect(componentsFor(riskIntroMode(true, "high"))).toEqual({ particles: false, shader: false });
     expect(componentsFor(riskIntroMode(false, "low"))).toEqual({ particles: false, shader: false });
     expect(componentsFor(riskIntroMode(true, "low"))).toEqual({ particles: false, shader: false });
-    expect(componentsFor(riskIntroMode(false, "medium"))).toEqual({ particles: true, shader: true });
-    expect(componentsFor(riskIntroMode(false, "high"))).toEqual({ particles: true, shader: true });
+    // Section 51: never a second WebGL context for the ball.
+    expect(componentsFor(riskIntroMode(false, "medium"))).toEqual({ particles: true, shader: false });
+    expect(componentsFor(riskIntroMode(false, "high"))).toEqual({ particles: true, shader: false });
   });
 
   it("full: fill to 50%, wave across in 3 s, rest at 20%, fold at 10 s, fly, land", () => {

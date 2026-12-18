@@ -11,7 +11,7 @@ import { ElementReactions, releaseSharedReactionMaterials } from "@render/elemen
 import { HazardOverlayManager, FLOOD_OVERLAY_COLORS, CYCLONE_OVERLAY_COLORS, type HazardKind } from "@render/floodOverlayManager";
 import { CloudLayerManager } from "@render/cloudLayerManager";
 import { BoardSkirtManager } from "@render/boardSkirtManager";
-import { WaterSurface } from "@render/waterSurface";
+import { WaterSurface, buildWaterTexture } from "@render/waterSurface";
 import { CreekVisual } from "@render/creekVisual";
 import { creekBankTiles } from "@core/creek";
 import { axialDistance as hexDistance } from "@core/hex";
@@ -167,7 +167,41 @@ function prefersReducedMotionNow(): boolean {
   }
 }
 
+/**
+ * Section 51: the way in never holds the page for long. The session is built in a few stages, each handed back to
+ * the browser before the next (`pause`), behind "Getting Panjim ready". The handle comes back at once; disposed before
+ * the build has finished, the build stops at its next stage and frees what it made (the scene and its WebGL context).
+ */
 export function startGameSession(options: GameSessionOptions): GameSessionHandle {
+  let handle: GameSessionHandle | null = null;
+  let cancelled = false;
+  const pause = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      window.setTimeout(() => resolve(cancelled), 0);
+    });
+  void buildGameSession(options, pause).then(
+    (built) => {
+      if (!built) return;
+      if (cancelled) built.dispose();
+      else handle = built;
+    },
+    (error: unknown) => {
+      // A build that fails is reported, never swallowed.
+      console.error(error);
+    }
+  );
+  return {
+    dispose: () => {
+      cancelled = true;
+      handle?.dispose();
+      handle = null;
+    }
+  };
+}
+
+/** The session, built in stages; null if it was disposed while it was being built. */
+async function buildGameSession(options: GameSessionOptions, pause: () => Promise<boolean>): Promise<GameSessionHandle | null> {
+  performance.mark("wayin:s0-start");
   /** Section 49.1: when the session started, for the board_ready telemetry. */
   const sessionStartMs = performance.now();
   // Section 34b.10: the test hooks and the telemetry's console lines, for the QA tools only.
@@ -199,6 +233,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
     prepare: prepareScene,
     isPreparing
   } = createScene(container);
+  performance.mark("wayin:s1-scene");
+  if (await pause()) {
+    disposeScene();
+    return null;
+  }
 
   // Severity rolls come from here, never Math.random() — seeded on the
   // level id so the sequence is identical for every player on this level.
@@ -302,8 +341,22 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   // play, so the board dissolves into sea and hills instead of ending in a
   // cut. Replaces the old four-column Ghats backdrop — see the manager.
   const boardSkirt = new BoardSkirtManager(levelTiles, terrain.overlayUniforms, levelMap.skirtOpenSeaWestFromRow, { clean: redrawnDefences, colors: terrain.colorOverrides, goldenHour });
+  if (await pause()) {
+    disposeScene();
+    return null;
+  }
   /** Section 48.1: the sea, the Mandovi, the estuary and the creek as one surface. */
-  const waterSurface = goldenHour ? new WaterSurface(levelTiles, 1.0, levelMap.skirtOpenSeaWestFromRow) : null;
+  // Section 51: its texture computed a phase at a time, the page handed back between phases.
+  const waterTexture = goldenHour ? await buildWaterTexture(levelTiles, 1.0, pause, levelMap.skirtOpenSeaWestFromRow) : null;
+  if (goldenHour && !waterTexture) {
+    disposeScene();
+    return null;
+  }
+  const waterSurface = goldenHour && waterTexture ? new WaterSurface(levelTiles, 1.0, levelMap.skirtOpenSeaWestFromRow, waterTexture) : null;
+  if (await pause()) {
+    disposeScene();
+    return null;
+  }
   if (waterSurface) {
     waterSurface.setReducedMotion(prefersReducedMotionNow());
     scene.add(waterSurface.mesh);
@@ -432,6 +485,18 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   /** QA only: the wildlife's clock stepped by hand (`__wildlifeStepForTest`) instead of by the frame loop. */
   const wildlifeManual = { on: false, clock: 0 };
   const puffMotion = { reduced: false, low: false };
+  /** Section 51: which extras are on (the controller loads them one piece at a time; Low has none). */
+  const graphics = { shimmer: false, life: false };
+  /** Section 51: the GPU's name (WEBGL_debug_renderer_info), or null where the browser hides it. */
+  const gpuName = (): string | null => {
+    try {
+      const gl = renderer.getContext();
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+    } catch {
+      return null;
+    }
+  };
   scene.add(reactions.group);
   /** Panjim 2050: a storm's path while its warning is up — see ForecastOutline. Empty on every other level. */
   const forecastOutline = new ForecastOutline();
@@ -608,6 +673,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   const altinho = levelMap.localities?.find((l) => l.name === "Altinho");
   if (goldenHour && altinho) terrain.setTerraceArea(new Set(levelTiles.filter((t) => hexDistance(t.coord, altinho) <= ALTINHO_TERRACE_HEX).map((t) => `${t.coord.q},${t.coord.r}`)));
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
+  performance.mark("wayin:s2-terrain");
+  if (await pause()) {
+    disposeScene();
+    return null;
+  }
   // Section 49.5: the banks the storm's overflow fills when the creek is choked; after loadMap, so each sits on its
   // tile's top (heightAt reads the placed tiles).
   creekVisual?.setBanks([...creekBankTiles(state)].map((key) => { const [q, r] = key.split(",").map(Number); return { q, r }; }), (coord) => terrain.heightAt(coord));
@@ -1009,6 +1079,11 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
    * below checks it, and it takes over pacing entirely when present: no
    * interval hazards, no objective-driven early finish.
    */
+  performance.mark("wayin:s3-before-controller");
+  if (await pause()) {
+    disposeScene();
+    return null;
+  }
   const panjim =
     level.timeModel === "years" && level.timeline
       ? new PanjimController({
@@ -1265,23 +1340,34 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
           },
           calmEnding: (ms) => calmEnding(ms),
           boardReady: () => !isPreparing(),
-          setQuality: (quality) => {
-            if (goldenHour) setShadowQuality(quality);
+          setQuality: (quality, extras) => {
+            // Section 51: Low draws no extra. Each extra comes only once its piece has loaded (core/quality.ts), one
+            // at a time, and goes again if its piece is dropped.
+            if (goldenHour) setShadowQuality(extras.has("shadows") ? quality : "low");
             stormWater.setQuality(quality);
             stormSky.setQuality(quality);
             storm.setQuality(quality);
-            // Low draws at 1:1 pixels; Medium caps the ratio at 1.5; High at 2.
-            const cap = quality === "low" ? 1 : quality === "medium" ? 1.5 : 2;
-            // setPixelRatio resizes the drawing buffer itself; the camera framing is left alone.
+            // Low draws at 1:1 pixels; Medium caps the ratio at 1.5; High at 2. setPixelRatio resizes the drawing
+            // buffer itself; the camera framing is left alone.
+            const cap = !extras.has("pixels") ? 1 : quality === "medium" ? 1.5 : 2;
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
-            elements.setQualityMotion(quality !== "low");
-            puffMotion.low = quality === "low";
+            // The water's shimmer.
+            graphics.shimmer = extras.has("shimmer");
+            waterSurface?.setReducedMotion(puffMotion.reduced || !graphics.shimmer);
+            // Life: no birds, boats, walkers, puffs or idle motion on Low.
+            graphics.life = extras.has("life");
+            elements.setQualityMotion(graphics.life);
+            puffMotion.low = !graphics.life;
             if (buildPuff) buildPuff.enabled = !puffMotion.reduced && !puffMotion.low;
-            // Section 30.5: on Low the mangroves' birds still come (the otter, pond life and dolphins do not).
-            wildlife?.setLite(puffMotion.low);
+            wildlife?.setLite(!graphics.life);
+            wildlife?.setEnabled(graphics.life);
+            if (ambientLife) ambientLife.group.visible = graphics.life;
+            // Landmark detail: the names painted on the landmarks.
+            monuments.setDetail(extras.has("detail"));
           },
+          gpuName: gpuName(),
           setReducedMotion: (reduced) => {
-            waterSurface?.setReducedMotion(reduced);
+            waterSurface?.setReducedMotion(reduced || !graphics.shimmer);
             storm.setReducedMotion(reduced);
             stormWater.setReducedMotion(reduced);
             elements.setSwayEnabled(!reduced);
@@ -3292,12 +3378,15 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   if (goldenHour) markShadowCasters();
   // Section 49.6: `?fps=1`, the frame time readout.
   const fpsReadout = fpsReadoutOn() ? new FpsReadout(container) : null;
-  const gettingReady = new GettingReady(container, panjim && !panjim.tutorial ? "Getting Panjim ready" : "Getting the board ready");
+  const gettingReady = new GettingReady(container, panjim && !panjim.tutorial ? "Getting Panjim ready" : "Getting the board ready", { now: true });
+  performance.mark("wayin:s5-prepare");
   void prepareScene().then(() => {
+    performance.mark("wayin:s6-prepared");
     gettingReady.done();
     telemetry.emit("board_ready", { ms: Math.round(performance.now() - sessionStartMs) });
   });
 
+  performance.mark("wayin:s4-before-start");
   start((nowMs) => {
     // Before the element tick, so the sway this frame uses this frame's wind
     // rather than the previous one's.
@@ -3404,7 +3493,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       mapPins.remeasure();
     }
     mapPins.update(nowMs);
-    if (ambientLife) {
+    if (ambientLife && graphics.life) {
       ambientLife.setWind(storm.windStrength);
       ambientLife.tick(nowMs);
     }
