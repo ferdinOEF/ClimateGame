@@ -9,6 +9,7 @@ import type { AxialCoord } from "../src/core/hex";
 import { DREDGE_ROW_LABEL } from "../src/core/phaseObjectives";
 import { prepProgress } from "../src/core/prep";
 import { creekHtml } from "../src/ui/panjim/resultCards";
+import { awayBuild, awayOrder } from "../tools/panjimBots/bots";
 
 /**
  * Section 48.4: St Inez creek and Dredge and clean (game rules, core/creek.ts). The creek starts choked; in the 2040
@@ -16,12 +17,14 @@ import { creekHtml } from "../src/ui/panjim/resultCards";
  * is the result; the server's replay agrees; nothing is built on the creek.
  */
 
-/** Tiles no storm reaches with nothing built: a build there changes no storm (the bots' "far" build). */
+/**
+ * Where a build changes no storm (the bots' "far" build, `awayOrder`): tiles no storm reaches with nothing built, then
+ * (Section 50.2: the south shore that held most of those takes no build) tiles where the build takes no home into or
+ * out of any storm's risk.
+ */
 function awayTiles(run: ActionRun): AxialCoord[] {
-  const reach = new Set<string>();
-  for (const challenge of run.schedule) for (const key of run.exposureFor(challenge, true)?.exposure.keys() ?? []) reach.add(key);
   const creek = run.state.creek!.keys;
-  return [...run.state.placed.values()].map((t) => t.coord).filter((c) => !reach.has(`${c.q},${c.r}`) && !creek.has(`${c.q},${c.r}`));
+  return awayOrder(run).filter((c) => !creek.has(`${c.q},${c.r}`));
 }
 
 /** Plays the whole run building only away from the storms; dredges in `dredgeYear` when given. */
@@ -35,7 +38,7 @@ function play(dredgeYear?: number): ActionRun {
     }
     const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
     expect(at).toBeDefined();
-    expect(run.build(at, run.state.buildableAt(at)[0].id).ok).toBe(true);
+    expect(run.build(at, awayBuild(run.state, at)!).ok).toBe(true);
   }
   return run;
 }
@@ -151,7 +154,7 @@ describe("St Inez creek (Section 48.4)", () => {
         said = change.saved.length - change.added.length;
       }
       const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-      run.build(at, run.state.buildableAt(at)[0].id);
+      run.build(at, awayBuild(run.state, at)!);
     }
     const effect = run.creekEffects.get(storm.id)!;
     expect(effect.clean).toBe(false);
@@ -169,7 +172,7 @@ describe("St Inez creek (Section 48.4)", () => {
     const storm = flood(run);
     while (run.nextChallenge()?.id !== storm.id) {
       const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-      run.build(at, run.state.buildableAt(at)[0].id);
+      run.build(at, awayBuild(run.state, at)!);
     }
     const row = run.prep.find((job) => job.elementId === "dredge");
     expect(row?.label).toBe(DREDGE_ROW_LABEL);

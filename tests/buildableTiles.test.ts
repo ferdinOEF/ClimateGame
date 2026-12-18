@@ -24,7 +24,8 @@ describe("buildable tiles by family", () => {
     expect(new Set(by("beach"))).toEqual(new Set(["gold"]));
     expect(new Set(by("estuary"))).toEqual(new Set(["jade"]));
     expect(new Set(by("coast"))).toEqual(new Set(["sea"]));
-    expect(by("coast").length).toBe([...state.placed.values()].filter((t) => state.isFirstSea(t.coord)).length);
+    // Section 50.2: the first sea tiles off the south shore (nothing is built on the south shore).
+    expect(by("coast").length).toBe([...state.placed.values()].filter((t) => state.isFirstSea(t.coord) && !state.unbuildable.has(axialKey(t.coord))).length);
     expect(new Set(by("land"))).toEqual(new Set(["white"]));
   });
 

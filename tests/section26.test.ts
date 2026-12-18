@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
+import { awayOrder, BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
 import { ageBroken, computeWater, crackedNote, defenceMetres, isCracked, waterBoard } from "../src/core/hazardModel";
 import { ELEMENT_BY_ID } from "../src/core/elements";
 import { axialKey, neighbors } from "../src/core/hex";
@@ -22,12 +22,42 @@ for (const c of probe.schedule) {
   }
 }
 
-/** The year's build far from every storm: it changes nothing a storm does. */
-function spend(run: ActionRun): void {
+/**
+ * The year's build where it changes nothing a storm does: far from every storm while such a tile is free, then (Section
+ * 50.2: the south shore that held those takes no build) the bots' away order, never a tile the tests below use.
+ */
+const away = awayOrder(probe);
+let tested: Set<string> | null = null;
+/** The tiles the tests below build their defences on (`first`) and two rings round each, kept free of spare builds. */
+function testTiles(): Set<string> {
+  if (tested) return tested;
+  const ex = (c: typeof cyclone) => probe.exposureFor(c, true)!.exposure;
+  const beach = (k: string) => probe.state.placed.get(k)!.terrainId === "beach";
+  tested = new Set(
+    [
+      first("breakwater", (k) => near.has(k)),
+      first("breakwater", (k) => ex(cyclone).has(k)),
+      first("seawall", (k) => ex(compound).has(k) && beach(k)),
+      first("seawall", beach),
+      first("seawall", (k) => ex(compound).has(k)),
+      first("breakwater", (k) => ex(compound).has(k))
+    ].filter(Boolean).flatMap((c) => [c, ...neighbors(c), ...neighbors(c).flatMap((n) => neighbors(n))].map(axialKey))
+  );
+  return tested;
+}
+/** A free tile for a spare build, or null. */
+function spareTile(run: ActionRun): { q: number; r: number } | null {
   for (const tile of run.state.placed.values()) {
-    const options = near.has(axialKey(tile.coord)) ? [] : run.state.buildableAt(tile.coord);
-    if (options.length > 0 && run.build(tile.coord, options[0].id).ok) return;
+    if (!near.has(axialKey(tile.coord)) && run.state.buildableAt(tile.coord).length > 0) return tile.coord;
   }
+  for (const coord of away) {
+    if (!testTiles().has(axialKey(coord)) && run.state.buildableAt(coord).length > 0) return coord;
+  }
+  return null;
+}
+function spend(run: ActionRun): void {
+  const coord = spareTile(run);
+  if (coord && run.build(coord, run.state.buildableAt(coord)[0].id).ok) return;
   throw new Error("nowhere to build");
 }
 /** Plays spare builds until `year` is the year about to be built in. */
@@ -204,7 +234,7 @@ describe("engineered defences age (Section 26.1)", () => {
 
 /** A free tile far from the storms, and what fits on it. */
 function firstFree(run: ActionRun): { q: number; r: number } {
-  return [...run.state.placed.values()].find((t) => !near.has(axialKey(t.coord)) && run.state.buildableAt(t.coord).length > 0)!.coord;
+  return spareTile(run)!;
 }
 function firstFreeId(run: ActionRun): string {
   return run.state.buildableAt(firstFree(run))[0].id;

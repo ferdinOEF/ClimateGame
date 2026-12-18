@@ -3770,6 +3770,25 @@ var GameState = class _GameState {
   }
 };
 
+// src/core/southCoast.ts
+var SOUTH_COAST_NO_BUILD = {
+  /** The board it applies to (src/data/maps/panaji.json). */
+  mapId: "panaji",
+  /** The first row of the south shore. */
+  fromRow: 31,
+  /** Tiles in those rows that keep their builds: the Dona Paula tip on the Miramar side. */
+  keep: ["-15,31"]
+};
+function southCoastNoBuild(mapId, tiles) {
+  const out2 = /* @__PURE__ */ new Set();
+  if (mapId !== SOUTH_COAST_NO_BUILD.mapId) return out2;
+  for (const { coord } of tiles) {
+    const key = `${coord.q},${coord.r}`;
+    if (coord.r >= SOUTH_COAST_NO_BUILD.fromRow && !SOUTH_COAST_NO_BUILD.keep.includes(key)) out2.add(key);
+  }
+  return out2;
+}
+
 // src/core/rng.ts
 function hashSeed(text) {
   let hash = 2166136261;
@@ -3995,6 +4014,7 @@ function boardSetup(level, map) {
       if (id === "coast" && (distance.get(key) ?? Infinity) > fill.coastBuildRange) setup.unbuildable.add(key);
     }
   }
+  for (const key of southCoastNoBuild(map.id, map.tiles)) setup.unbuildable.add(key);
   return setup;
 }
 

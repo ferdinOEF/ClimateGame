@@ -134,8 +134,9 @@ describe("the storms on Panaji's board, one build a year", () => {
     const run = newRun("room", BOT_LEVEL);
     const free = (): number => [...run.state.placed.values()].filter((t) => run.state.buildableAt(t.coord).length > 0).length;
     const before = free();
-    // Section 48.4: St Inez creek's tiles take no build (they had a small dam's few places).
-    expect(before).toBeGreaterThan(180);
+    // Section 48.4: St Inez creek's tiles take no build (they had a small dam's few places). Section 50.2: nor the south
+    // shore (owner decision of 18 December 2026): 151 places on the starting board.
+    expect(before).toBeGreaterThan(140);
     for (let build = 0; build < 25; build++) {
       expect(run.canBuildAnywhere()).toBe(true);
       const tile = [...run.state.placed.values()].find((t) => run.state.buildableAt(t.coord).length > 0)!;

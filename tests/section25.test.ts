@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
+import { awayOrder, BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
 import { areaProtection, computeWater, defenceMetres, HAZARD_MODEL, ownMetres, windField, waterBoard } from "../src/core/hazardModel";
 import { computeCombos } from "../src/core/combos";
 import { ELEMENT_BY_ID } from "../src/core/elements";
@@ -86,6 +86,8 @@ describe("seawalls and dams break on their second storm", () => {
   /** A beach tile the 2030 cyclone reaches, and a river tile a dam can go on. */
   const beach = [...run.state.placed.values()].find((t) => t.terrainId === "beach" && run.state.canBuild(t.coord, "seawall") && depths(run.state, cyclone).has(axialKey(t.coord)))!.coord;
   const river = [...waterBoard(run.state).riverIndex.keys()].map((k) => ({ q: Number(k.split(",")[0]), r: Number(k.split(",")[1]) })).find((c) => run.state.canBuild(c, "small_dam"))!;
+  testedBeach = axialKey(beach);
+  testedRiver = axialKey(river);
 
   it("a seawall comes through the 2030 cyclone and breaks in the 2050 storm, drawn broken and its tile free", () => {
     const r = newRun("wall", BOT_LEVEL);
@@ -161,8 +163,20 @@ function spend(r: ReturnType<typeof newRun>): void {
     const options = nearStorm.has(axialKey(tile.coord)) ? [] : r.state.buildableAt(tile.coord);
     if (options.length > 0 && r.build(tile.coord, options[0].id).ok) return;
   }
+  // Section 50.2: the south shore that held those tiles takes no build; then the bots' away order (a build there takes
+  // no home into or out of any storm's risk), never the tiles the tests above use.
+  awayTiles ??= awayOrder(run);
+  for (const coord of awayTiles) {
+    const key = axialKey(coord);
+    if (key === testedBeach || key === testedRiver) continue;
+    const options = r.state.buildableAt(coord);
+    if (options.length > 0 && r.build(coord, options[0].id).ok) return;
+  }
   throw new Error("nowhere to build");
 }
+let awayTiles: ReturnType<typeof awayOrder> | undefined;
+let testedBeach = "";
+let testedRiver = "";
 const nearStorm = new Set<string>([...run.schedule].flatMap((c) => [...(run.exposureFor(c, true)?.exposure.keys() ?? [])]).flatMap((k) => {
   const [q, r] = k.split(",").map(Number);
   return [k, ...neighbors({ q, r }).flatMap((n) => [axialKey(n), ...neighbors(n).map(axialKey), ...neighbors(n).flatMap((m) => neighbors(m).map(axialKey))])];

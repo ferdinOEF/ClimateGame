@@ -100,15 +100,21 @@ describe("41.1: seawalls and breakwaters at the shore", () => {
       expect(firstSea.filter((key) => axialDistance({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, { q: 6, r: 10 }) <= 6)).toHaveLength(17);
     });
 
-    it("a breakwater fits those 83 tiles and no other; every one of them takes a seawall too", () => {
-      expect(keysWhere(state, (c) => state.canBuild(c, "breakwater")).sort()).toEqual([...firstSea].sort());
-      for (const key of firstSea) expect(state.canBuild({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, "seawall"), key).toBe(true);
+    // Section 50.2 (owner decision of 18 December 2026): nothing is built on the south shore (core/southCoast.ts), so of
+    // the 83 first sea tiles those off the south shore take a defense.
+    const open = firstSea.filter((key) => !state.unbuildable.has(key));
+
+    it("a breakwater fits those 83 tiles, less the south shore's (46 left), and no other; every one of them takes a seawall too", () => {
+      expect(open).toHaveLength(46);
+      expect(firstSea.filter((key) => state.unbuildable.has(key)).every((key) => Number(key.split(",")[1]) >= 31)).toBe(true);
+      expect(keysWhere(state, (c) => state.canBuild(c, "breakwater")).sort()).toEqual([...open].sort());
+      for (const key of open) expect(state.canBuild({ q: Number(key.split(",")[0]), r: Number(key.split(",")[1]) }, "seawall"), key).toBe(true);
     });
 
     it("a seawall fits its shore tiles as before and the first sea tiles, and nothing else at sea", () => {
       const seawall = keysWhere(state, (c) => state.canBuild(c, "seawall"));
       const atSea = seawall.filter((key) => state.placed.get(key)!.terrainId === "coast");
-      expect(atSea.sort()).toEqual([...firstSea].sort());
+      expect(atSea.sort()).toEqual([...open].sort());
       for (const key of seawall) {
         if (state.placed.get(key)!.terrainId === "coast") continue;
         expect(state.placementFits(state.placed.get(key)!.coord, "shoreline"), key).toBe(true);
@@ -214,7 +220,8 @@ describe("41.2: in the 2050 storm a seawall holds back the river too", () => {
   it("in a flood on its own (2040) a seawall changes nothing, wherever it stands", () => {
     const bare = waterOf(run, withSeawall(run, flood, null), flood);
     const tiles = [...run.state.placed.values()].filter((t) => run.state.canBuild(t.coord, "seawall")).map((t) => t.coord);
-    expect(tiles.length).toBeGreaterThan(83);
+    // Section 50.2: the south shore takes no seawall (69 tiles take one).
+    expect(tiles.length).toBeGreaterThan(60);
     for (const coord of tiles) {
       const walled = waterOf(run, withSeawall(run, flood, coord), flood);
       expect([...walled.flood], axialKey(coord)).toEqual([...bare.flood]);

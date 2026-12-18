@@ -1,4 +1,5 @@
 import { newCreek, type CreekState } from "@core/creek";
+import { southCoastNoBuild } from "@core/southCoast";
 import type { LevelDef } from "./levels";
 import type { GameMap } from "./levelMap";
 import type { StartingElementSeed } from "@core/gameState";
@@ -102,5 +103,7 @@ export function boardSetup(level: LevelDef, map: GameMap): BoardSetup {
       if (id === "coast" && (distance.get(key) ?? Infinity) > fill.coastBuildRange) setup.unbuildable.add(key);
     }
   }
+  // Section 50.2 (owner decision of 18 December 2026): nothing is built on Panjim's south shore (core/southCoast.ts).
+  for (const key of southCoastNoBuild(map.id, map.tiles)) setup.unbuildable.add(key);
   return setup;
 }

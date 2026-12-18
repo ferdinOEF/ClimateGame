@@ -6,6 +6,7 @@ import { shelterOf, type ScheduledChallenge } from "../src/core/climate";
 import { replayBuilds } from "../src/core/resiliencePoints";
 import { creekHtml, tryNextTime } from "../src/ui/panjim/resultCards";
 import type { ActionRun } from "../src/core/actionRun";
+import { awayBuild, awayOrder } from "../tools/panjimBots/bots";
 import type { AxialCoord } from "../src/core/hex";
 
 /**
@@ -13,15 +14,16 @@ import type { AxialCoord } from "../src/core/hex";
  * St Inez creek from its mouth at Campal, in every storm; choked, the creek overflows into them; dredged, they stay dry.
  */
 
-/** Tiles no storm reaches with nothing built, off the creek and its banks: a build there changes no storm. */
+/**
+ * Where a build changes no storm, off the creek and its banks: the bots' away order (`awayOrder`: tiles no storm
+ * reaches, then, Section 50.2, tiles where the away build takes no home into or out of any storm's risk).
+ */
 function awayTiles(run: ActionRun): AxialCoord[] {
-  const reach = new Set<string>();
-  for (const challenge of run.schedule) for (const key of run.exposureFor(challenge, true)?.exposure.keys() ?? []) reach.add(key);
   const creek = run.state.creek!.keys;
   const banks = creekBankTiles(run.state);
-  return [...run.state.placed.values()].map((t) => t.coord).filter((c) => {
+  return awayOrder(run).filter((c) => {
     const key = `${c.q},${c.r}`;
-    return !reach.has(key) && !creek.has(key) && !banks.has(key);
+    return !creek.has(key) && !banks.has(key);
   });
 }
 
@@ -35,7 +37,7 @@ function play(dredgeYear?: number, until?: ScheduledChallenge): ActionRun {
       continue;
     }
     const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-    expect(run.build(at, run.state.buildableAt(at)[0].id).ok).toBe(true);
+    expect(run.build(at, awayBuild(run.state, at)!).ok).toBe(true);
   }
   return run;
 }
@@ -139,7 +141,7 @@ describe("Section 49.2: preview equals result, and the server agrees", () => {
       const away = awayTiles(run);
       while (run.yearsUntil(challenge) > 1) {
         const at = away.find((c) => run.state.buildableAt(c).length > 0)!;
-        run.build(at, run.state.buildableAt(at)[0].id);
+        run.build(at, awayBuild(run.state, at)!);
       }
       expect(run.nextCreekStorm()?.id).toBe(challenge.id);
       const before = new Set(run.homesAtRiskKeys(challenge));

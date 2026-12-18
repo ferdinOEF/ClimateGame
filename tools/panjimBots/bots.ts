@@ -36,6 +36,58 @@ import { boardSetup } from "../../src/levels/balance";
 import { mapById } from "../../src/levels/levelMap";
 
 export type Persona = "casual" | "greedy" | "smart" | "far" | "random" | "nature" | "seawalls" | "best" | "guided";
+/**
+ * The away builds a storm reaches (Section 50.2): a breakwater or a small dam. Not a seawall: in the 2050 storm seawalls
+ * hold back the river too (Section 41), so a row of them saves homes that no one of them saves alone.
+ */
+const ENGINEERED_AWAY = ["breakwater", "small_dam"];
+/** What the away player builds on a tile: a breakwater or a small dam where one fits, else the tile's first build. */
+export function awayBuild(state: GameState, coord: AxialCoord): string | null {
+  const options = state.buildableAt(coord).map((d) => d.id);
+  return ENGINEERED_AWAY.find((id) => options.includes(id)) ?? options[0] ?? null;
+}
+/**
+ * Where a build changes nothing a storm does, best first (the far player's tiles, and the tests' spare builds): the
+ * tiles no storm reaches with nothing built, farthest from the storms first; then (Section 50.2: the south shore that
+ * held most of those takes no build since the owner decision of 18 December 2026) the tiles a storm reaches where the
+ * away build (`awayBuild`) takes no home into or out of any storm's risk on the starting board, breakwaters first,
+ * farthest from every home at risk, then small dams (several dams together hold back a flood none holds alone).
+ */
+export function awayOrder(run: ActionRun): AxialCoord[] {
+  const reach = new Set<string>();
+  for (const challenge of run.schedule) for (const key of run.exposureFor(challenge, true)?.exposure.keys() ?? []) reach.add(key);
+  const reached = [...reach].map(coordOf);
+  const hex = (a: AxialCoord, b: AxialCoord): number => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+  const tiles = [...run.state.placed.values()].map((tile) => tile.coord);
+  const atRisk = [...new Set(run.schedule.flatMap((challenge) => [...run.homesAtRiskKeys(challenge)]))].map(coordOf);
+  const engineered = (c: AxialCoord): boolean => {
+    const id = awayBuild(run.state, c);
+    return id === null || ENGINEERED_AWAY.includes(id);
+  };
+  const outside = tiles
+    .filter((c) => !reach.has(axialKey(c)) && engineered(c))
+    .map((c) => ({ c, d: Math.min(...reached.map((r) => hex(c, r))) }))
+    .sort((a, b) => b.d - a.d || a.c.q - b.c.q || a.c.r - b.c.r)
+    .map((x) => x.c);
+  const harmless = tiles
+    .filter((c) => reach.has(axialKey(c)))
+    .filter((c) => {
+      const id = awayBuild(run.state, c);
+      // A breakwater or a small dam only: nature's builds join up (mangroves and dunes side by side hold more together),
+      // so several builds that each change nothing alone could still save homes.
+      if (id === null || !ENGINEERED_AWAY.includes(id)) return false;
+      return run.schedule.every((challenge) => {
+        const change = run.riskChangeBy(challenge, c, id);
+        return !change || (change.saved.length === 0 && change.added.length === 0);
+      });
+    })
+    .map((c) => ({ c, dam: awayBuild(run.state, c) === "small_dam" ? 1 : 0, d: atRisk.length ? Math.min(...atRisk.map((h) => hex(c, h))) : 0 }))
+    // Breakwaters first, farthest from every home at risk, then small dams.
+    .sort((a, b) => a.dam - b.dam || b.d - a.d || a.c.q - b.c.q || a.c.r - b.c.r)
+    .map((x) => x.c);
+  return [...outside, ...harmless];
+}
+
 export const PERSONAS: Persona[] = ["casual", "greedy", "smart", "far"];
 /**
  * Section 21.2's play styles, for the tuning report (tools/panjimBots/tune21.ts):
@@ -239,21 +291,10 @@ class Player {
    * can be built anywhere at all, the year is skipped (never on Panaji).
    */
   buildAway(): boolean {
-    if (!this.awayTiles) {
-      const reach = new Set<string>();
-      for (const challenge of this.run.schedule) for (const key of this.run.exposureFor(challenge, true)?.exposure.keys() ?? []) reach.add(key);
-      const reached = [...reach].map(coordOf);
-      const hex = (a: AxialCoord, b: AxialCoord): number => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
-      this.awayTiles = [...this.state.placed.values()]
-        .map((tile) => tile.coord)
-        .filter((c) => !reach.has(axialKey(c)))
-        .map((c) => ({ c, d: Math.min(...reached.map((r) => hex(c, r))) }))
-        .sort((a, b) => b.d - a.d || a.c.q - b.c.q || a.c.r - b.c.r)
-        .map((x) => x.c);
-    }
+    if (!this.awayTiles) this.awayTiles = awayOrder(this.run);
     for (const coord of this.awayTiles) {
-      const options = this.state.buildableAt(coord);
-      if (options.length > 0 && this.build(coord, options[0].id, true)) return true;
+      const id = awayBuild(this.state, coord);
+      if (id && this.build(coord, id, true)) return true;
     }
     const outcome = this.run.skipYear();
     if (!outcome.ok) return false;
