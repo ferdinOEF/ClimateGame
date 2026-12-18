@@ -5,7 +5,7 @@ import { fetchTop } from "@services/board";
 import { testTag } from "@services/testTag";
 import { getPlayerName, setPlayerName } from "@services/playerName";
 import { createScene } from "@render/scene";
-import { TerrainMeshManager } from "@render/terrainMeshManager";
+import { TerrainMeshManager, dim as dimTile } from "@render/terrainMeshManager";
 import { ElementMeshManager } from "@render/elementMeshManager";
 import { ElementReactions, releaseSharedReactionMaterials } from "@render/elementReactions";
 import { HazardOverlayManager, FLOOD_OVERLAY_COLORS, CYCLONE_OVERLAY_COLORS, type HazardKind } from "@render/floodOverlayManager";
@@ -737,10 +737,12 @@ async function buildGameSession(options: GameSessionOptions, pause: () => Promis
     const roofs = ROOF_COLOURS.map((hex) => new THREE.Color(hex));
     // North of the Mandovi (scenery): the same houses, quieter (render/sceneryGrey.ts).
     const greyLevels = sceneryGreyLevels(levelTiles);
+    // Section 51.2: the north bank of the Mandovi is out of play; its houses are greyed as its tiles are.
+    const outOfPlay = new Set(levelTiles.filter((tile) => tile.northBank).map((tile) => `${tile.coord.q},${tile.coord.r}`));
     elements.setStyleResolver((coord) => {
       const plot = town.buildings.get(`${coord.q},${coord.r}`);
       const grey = greyLevels.get(`${coord.q},${coord.r}`) ?? 0;
-      const paint = (color: THREE.Color): THREE.Color => (grey > 0 ? greyColor(color.clone(), grey) : color);
+      const paint = (color: THREE.Color): THREE.Color => (outOfPlay.has(`${coord.q},${coord.r}`) ? dimTile(greyColor(color.clone(), 1)) : grey > 0 ? greyColor(color.clone(), grey) : color);
       return plot
         ? {
             kind: plot.kind,
@@ -754,7 +756,7 @@ async function buildGameSession(options: GameSessionOptions, pause: () => Promis
         : null;
     });
     const tileTerrain = new Map(levelTiles.map((tile) => [`${tile.coord.q},${tile.coord.r}`, tile.terrainId]));
-    townDecor = new TownDecor(town, (coord) => terrain.heightAt(coord), (key) => greyLevels.get(key) ?? 0, {
+    townDecor = new TownDecor(town, (coord) => terrain.heightAt(coord), (key) => (outOfPlay.has(key) ? 1 : (greyLevels.get(key) ?? 0)), {
       terrainOf: (key) => tileTerrain.get(key),
       deckY: terrain.height("land")
     });
@@ -2830,7 +2832,9 @@ async function buildGameSession(options: GameSessionOptions, pause: () => Promis
     const { x: wx, z: wz } = axialToWorld(coord, 1.0);
     const screen = worldToScreen(wx, worldTop + 0.3, wz);
 
-    // North of the Mandovi (Section 11.4) and the east edge (Section 19.2) are scenery: no build menu, one line saying so.
+    // Section 51.2: the north bank of the Mandovi is out of play: a click there does nothing.
+    if (state.placed.get(key)?.northBank) return;
+    // The east edge (Section 19.2) and the creek corner (30.1) are scenery: no build menu, one line saying so.
     if (state.isScenery(key)) {
       const east = levelMap.unplayableEastFrom !== undefined && coord.q + coord.r / 2 >= levelMap.unplayableEastFrom;
       // Section 30.1: the creek corner east of Merces is out of the game too (and out of the storms).

@@ -19,7 +19,7 @@ describe("Section 49.6: the look and the small fixes", () => {
     const session = read("src/app/gameSession.ts");
     expect(session).toContain("terrain.setTerraceArea(");
     expect(read("src/render/terrainMeshManager.ts")).toContain("(this.terraceArea.has(key) ? terraceLift(elevationM) : 0)");
-    expect(read("src/render/boardSkirtManager.ts")).toContain("const terraced = baseHeight + tile.lift;");
+    expect(read("src/render/boardSkirtManager.ts")).toContain("const terraced = baseHeight + tile.lift - (tile.out ? UNCLAIMED_SINK : 0);");
   });
 
   it("the far sea is open water: the forecast bands are drawn on land only on the golden hour board", () => {

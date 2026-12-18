@@ -25,7 +25,7 @@ import { axialKey, neighbor, type AxialCoord } from "../../src/core/hex";
 import { resolveChallenge, ZoneIndex } from "../../src/core/zones";
 import { computeCombos } from "../../src/core/combos";
 import { computeWater, damageAt, floodsHouse, HAZARD_MODEL, LANDFALL_ZONE } from "../../src/core/hazardModel";
-import { HEAT_LEAD_YEARS } from "../../src/core/exposure";
+import { HEAT_LEAD_YEARS, computeExposure } from "../../src/core/exposure";
 import { landmarkDamageSoFar } from "../../src/core/landmarkDamage";
 import type { ChallengeKind, ScheduledChallenge } from "../../src/core/climate";
 import { shelterOf } from "../../src/core/climate";
@@ -85,7 +85,45 @@ export function awayOrder(run: ActionRun): AxialCoord[] {
     // Breakwaters first, farthest from every home at risk, then small dams.
     .sort((a, b) => a.dam - b.dam || b.d - a.d || a.c.q - b.c.q || a.c.r - b.c.r)
     .map((x) => x.c);
-  return [...outside, ...harmless];
+  // Section 51.2: with the north bank's shore out of play there are fewer such tiles than years, and builds that each
+  // change nothing (dams, or breakwaters rebuilt young once the first ones break at 10) can hold back water together.
+  // A build stays in the order only if, with every away build before it in
+  // place and every one as young as it can be when the storm comes, it still takes no home into or out of any storm's
+  // risk on the starting board.
+  const board = run.state.clone();
+  const risk = (state: GameState, challenge: ScheduledChallenge): string => {
+    const trial = state.clone();
+    trial.turn = challenge.turn - 1;
+    // Every away build as young as it can be when the storm comes (built the year before), so none is counted cracked.
+    for (const inst of trial.elements.values()) if (!inst.fromStart && ELEMENT_BY_ID.get(inst.elementId)?.kind === "defense") inst.builtOnTurn = Math.max(inst.builtOnTurn, challenge.turn - 2);
+    const site = run.landfallOf(challenge);
+    return computeExposure(trial, run.zones!, challenge.kind, run.intensityOf(challenge), run.climate!.intensityPerStrength, {
+      combos: computeCombos(trial).bonus,
+      houseStars: run.houseStarsFor(challenge),
+      houseRule: run.houseRule,
+      landfallSites: site === null ? null : [site],
+      sheltered: shelterOf(challenge),
+      wind: challenge.wind,
+      turn: challenge.turn - 1
+    }).housesAtRisk.sort().join(" ");
+  };
+  // Last, the tiles no storm reaches whose build is nature's, farthest first, on the same terms.
+  const natureOutside = tiles
+    .filter((c) => !reach.has(axialKey(c)) && !engineered(c))
+    .map((c) => ({ c, d: Math.min(...reached.map((r) => hex(c, r))) }))
+    .sort((a, b) => b.d - a.d || a.c.q - b.c.q || a.c.r - b.c.r)
+    .map((x) => x.c);
+  const bare = run.schedule.map((challenge) => risk(board, challenge));
+  const together = [...outside, ...harmless, ...natureOutside].filter((c) => {
+    const id = awayBuild(board, c);
+    if (id === null) return true;
+    const trial = board.clone();
+    if (!trial.build(c, id, false)) return false;
+    if (!run.schedule.every((challenge, i) => risk(trial, challenge) === bare[i])) return false;
+    board.build(c, id, false);
+    return true;
+  });
+  return together;
 }
 
 export const PERSONAS: Persona[] = ["casual", "greedy", "smart", "far"];
@@ -195,7 +233,7 @@ export function newRun(seed: string, level: LevelDef, objectives = false): Actio
   });
 }
 
-export type LoggedAction = { type: "tap" } | { type: "skip" } | { type: "build"; coord: AxialCoord; elementId: string; away?: boolean } | { type: "repair"; coord: AxialCoord } | { type: "dredge" };
+export type LoggedAction = { type: "tap" } | { type: "skip" } | { type: "demolish"; coord: AxialCoord } | { type: "build"; coord: AxialCoord; elementId: string; away?: boolean } | { type: "repair"; coord: AxialCoord } | { type: "dredge" };
 
 class Player {
   readonly run: ActionRun;
@@ -295,6 +333,20 @@ class Player {
     for (const coord of this.awayTiles) {
       const id = awayBuild(this.state, coord);
       if (id && this.build(coord, id, true)) return true;
+    }
+    // Section 51.2: Panjim has fewer tiles where a build changes nothing than years (17), so once they are all built the
+    // year's action takes down the last away breakwater built (the board goes back to one already found harmless), and
+    // the next year builds it again. Taking down what the player built is a year's action in the game.
+    const last = [...this.log].reverse().find((a): a is Extract<LoggedAction, { type: "build" }> => a.type === "build" && !!a.away && a.elementId === "breakwater" && this.state.elements.get(axialKey(a.coord))?.elementId === "breakwater");
+    if (last) {
+      const down = this.run.demolish(last.coord);
+      if (down.ok) {
+        this.log.push({ type: "demolish", coord: last.coord });
+        this.decisions++;
+        this.ms += TIME.decision + TIME.tickAction;
+        this.events(down.events);
+        return true;
+      }
     }
     const outcome = this.run.skipYear();
     if (!outcome.ok) return false;
@@ -845,7 +897,7 @@ export function replaySmartWithout(elementId: string, seed: string, log: readonl
   for (const action of log) {
     if (player.run.finished) break;
     if (action.type === "tap") player.tapJar();
-    else if (action.type === "skip") player.buildAway();
+    else if (action.type === "skip" || action.type === "demolish") player.buildAway();
     else if (action.type === "build") {
       // The left-out defence's build is still the year's build: made away from the storms instead.
       const ok = action.elementId !== elementId && player.build(action.coord, action.elementId, action.away);

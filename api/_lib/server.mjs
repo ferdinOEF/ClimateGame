@@ -3567,8 +3567,8 @@ var GameState = class _GameState {
   isFirstSea(coord) {
     if (this.placed.get(axialKey(coord))?.terrainId !== "coast") return false;
     for (let dir = 0; dir < 6; dir++) {
-      const terrain = this.placed.get(axialKey(neighbor(coord, dir)))?.terrainId;
-      if (terrain === "beach" || terrain === "land") return true;
+      const tile = this.placed.get(axialKey(neighbor(coord, dir)));
+      if ((tile?.terrainId === "beach" || tile?.terrainId === "land") && !tile.northBank) return true;
     }
     return false;
   }
@@ -18744,11 +18744,39 @@ var levels_default = [
   }
 ];
 
+// src/core/northBank.ts
+var BANK_TERRAINS = /* @__PURE__ */ new Set(["land", "beach", "estuary"]);
+function northBankKeys(tiles) {
+  const terrain = new Map(tiles.map((tile) => [axialKey(tile.coord), tile.terrainId]));
+  const bank = new Set(tiles.filter((tile) => tile.coord.r <= 1 && BANK_TERRAINS.has(tile.terrainId)).map((tile) => axialKey(tile.coord)));
+  const walk = (start, into, step) => {
+    const queue = [...start];
+    while (queue.length > 0) {
+      const [q, r] = queue.pop().split(",").map(Number);
+      for (const n of neighbors({ q, r })) {
+        const key = axialKey(n);
+        if (terrain.has(key) && !into.has(key) && step(key)) {
+          into.add(key);
+          queue.push(key);
+        }
+      }
+    }
+  };
+  if (bank.size === 0) return bank;
+  walk(bank, bank, (key) => BANK_TERRAINS.has(terrain.get(key)));
+  const bottom = Math.max(...tiles.map((tile) => tile.coord.r));
+  const reached = new Set(tiles.filter((tile) => tile.coord.r >= bottom / 2 && !bank.has(axialKey(tile.coord))).map((tile) => axialKey(tile.coord)));
+  walk(reached, reached, (key) => !bank.has(key));
+  for (const key of terrain.keys()) if (!reached.has(key)) bank.add(key);
+  return bank;
+}
+
 // src/levels/levelMap.ts
 function fromFile(file) {
   const data = file;
   const scenery = new Set((data.unplayable ?? []).map(([q, r]) => `${q},${r}`));
   const dry = new Set((data.dry ?? []).map(([q, r]) => `${q},${r}`));
+  const northBank = data.id === "panaji" ? northBankKeys(data.tiles.map((tile) => ({ coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId }))) : /* @__PURE__ */ new Set();
   return {
     id: data.id,
     name: data.name,
@@ -18776,6 +18804,10 @@ function fromFile(file) {
     tiles: data.tiles.map((tile) => {
       const placed = tile.elevationM === void 0 ? { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId } : { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId, elevationM: tile.elevationM };
       if (scenery.has(`${tile.q},${tile.r}`)) placed.scenery = true;
+      if (northBank.has(`${tile.q},${tile.r}`)) {
+        placed.scenery = true;
+        placed.northBank = true;
+      }
       if (dry.has(`${tile.q},${tile.r}`)) {
         placed.scenery = true;
         placed.dry = true;

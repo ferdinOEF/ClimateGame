@@ -30,12 +30,19 @@ import { creekSideHomes } from "../src/core/creek";
  * run twice: first seeded with the Section 48 plan, its dredge moved into each of the first five years, then seeded with
  * that run's best (saved over the seed as tools/bestPlan/seed49.json). It dredges in 2026 and loses no home in any
  * storm: 7 of 7, 50 of 50, 62 of 62, 9 of 9; all 20 whole plans the search kept dredge (top10.json).
+ *
+ * Section 51.2: with the north bank of the Mandovi out of play (owner decision of 18 December 2026), the Section 49
+ * plan's breakwater at 6,0 (a closed inlet inside Reis Magos) is refused. The plan is
+ * docs/qa/section51/bestplan/best_plan.json, from `npm run bestplan -- beam=20 keep=16 jobs=4
+ * out=docs/qa/section51/bestplan seed=tools/bestPlan/seed51.json` (Section 49's seed less that build,
+ * tools/section51/makeSeed51.ts; the plan found is saved over that seed). It dredges in 2026 and loses no home in any storm: 7 of 7, 50 of 50, 62 of 62, 9 of 9;
+ * 5920 points (Section 49's plan: 5915).
  */
 interface PlanFile {
   goal1: { stars: number; lost: number; nineOfNine: boolean; storms: { id: string; stars: number; saved: number; total: number }[]; actions: { action: string; elementId: string; q: number; r: number }[] };
   goal2: { sameAsGoal1: boolean; stars: number; lost: number; everyHomeSaved: boolean; storms: { id: string; stars: number; saved: number; total: number }[]; actions: { action: string; elementId: string; q: number; r: number }[] };
 }
-const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section49/bestplan/best_plan.json"), "utf8")) as PlanFile;
+const plan = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section51/bestplan/best_plan.json"), "utf8")) as PlanFile;
 const actionsOf = (rows: PlanFile["goal1"]["actions"]): PlanAction[] =>
   rows.map((r) => (r.action === "repair" || r.action === "dredge" ? { type: r.action, q: r.q, r: r.r } : { type: "build", q: r.q, r: r.r, elementId: r.elementId }));
 
@@ -80,8 +87,8 @@ describe("the best plan, replayed headless", () => {
     });
   }
 
-  it("Section 49.4: the committed plan is the search's own, saved as its seed, and dredges the creek once, before the 2030 cyclone", () => {
-    const seed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../tools/bestPlan/seed49.json"), "utf8")) as PlanAction[][];
+  it("Section 49.4 (51.2: tools/bestPlan/seed51.json): the committed plan is the search's own, saved as its seed, and dredges the creek once, before the 2030 cyclone", () => {
+    const seed = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../tools/bestPlan/seed51.json"), "utf8")) as PlanAction[][];
     expect(seed).toHaveLength(1);
     expect(seed[0]).toEqual(actionsOf(plan.goal1.actions));
     const dredges = plan.goal1.actions.map((a, i) => (a.action === "dredge" ? i : -1)).filter((i) => i >= 0);
@@ -123,8 +130,8 @@ describe("the best plan, replayed headless", () => {
     expect(stars).toBeLessThan(9);
   });
 
-  it("Section 49.4: every whole plan the search kept at its last year dredges, the top 10 before the 2030 cyclone", () => {
-    const top = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section49/bestplan/top10.json"), "utf8")) as { finals: number; finalsThatDredge: number; top10: { stars: number; dredgeYear: number | null }[] };
+  it("Section 49.4 (51.2: the Section 51 search): every whole plan the search kept at its last year dredges, the top 10 before the 2030 cyclone", () => {
+    const top = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../docs/qa/section51/bestplan/top10.json"), "utf8")) as { finals: number; finalsThatDredge: number; top10: { stars: number; dredgeYear: number | null }[] };
     expect(top.finals).toBeGreaterThan(0);
     expect(top.finalsThatDredge).toBe(top.finals);
     expect(top.top10).toHaveLength(10);
