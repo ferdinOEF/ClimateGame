@@ -18,7 +18,7 @@ const SLOW = 240_000;
 function play(run: ActionRun, builds: readonly BuildEntry[]): void {
   for (const b of builds) {
     const [q, r] = b.tile.split(",").map(Number);
-    const outcome = b.element === "repair" ? run.repair({ q, r }) : b.element === "demolish" ? run.demolish({ q, r }) : run.build({ q, r }, b.element);
+    const outcome = b.element === "dredge" ? run.dredge() : b.element === "repair" ? run.repair({ q, r }) : b.element === "demolish" ? run.demolish({ q, r }) : run.build({ q, r }, b.element);
     expect(outcome.ok, `${b.year} ${b.element} at ${b.tile}: ${outcome.reason}`).toBe(true);
   }
 }

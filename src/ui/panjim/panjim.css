@@ -5515,3 +5515,116 @@
     animation: none;
   }
 }
+
+/* Section 48.4 (screen 13): St Inez creek's one card, Dredge and clean. */
+.build-popover.dredge-card {
+  width: min(400px, calc(100vw - 32px));
+  padding-bottom: 14px;
+}
+.dredge-card .dredge-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 14px 10px;
+  padding: 12px 14px;
+  border: 2px solid var(--icon-flood);
+  border-radius: 12px;
+  background: var(--panel-raised);
+}
+.dredge-card .dredge-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--band);
+  color: var(--band-ink);
+}
+.dredge-card .dredge-names {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dredge-card .dredge-name {
+  font-size: 1.22rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.dredge-card .dredge-sub {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.dredge-card .dredge-line,
+.dredge-card .dredge-preview,
+.dredge-card .dredge-rule,
+.dredge-card .dredge-hint {
+  margin: 8px 14px 0;
+  line-height: 1.45;
+}
+.dredge-card .dredge-line {
+  font-size: 1rem;
+  color: var(--ink);
+}
+.dredge-card .dredge-preview {
+  font-weight: 700;
+  color: var(--good);
+}
+.dredge-card .dredge-why {
+  align-self: flex-start;
+  width: auto;
+  margin: 8px 14px 0;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dredge-card .dredge-hint {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-edge);
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.dredge-card .dredge-rule {
+  font-size: 0.84rem;
+  color: var(--ink-3);
+}
+.dredge-card .dredge-act {
+  display: block;
+  width: calc(100% - 28px);
+  margin: 12px 14px 0;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cta);
+  box-shadow: 0 3px 0 var(--cta-shadow);
+  color: var(--cta-ink);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dredge-card .dredge-act:hover:not(.disabled) {
+  background: var(--gold-soft);
+}
+.dredge-card .dredge-act.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.result-creek {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+.result-try {
+  margin: 4px 0 0;
+  font-size: 0.92rem;
+}
+

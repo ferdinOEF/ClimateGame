@@ -526,8 +526,21 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
   terrain.loadMap(levelTiles, keysToCoords(state.claimed));
+  /**
+   * Section 52: St Inez creek's look on this renderer: its own tiles' colour, murky brown while choked and teal once
+   * dredged. Follows the run (a retry can choke it again); checked once a frame, painted only when it changes.
+   */
+  let creekPainted: boolean | null = null;
+  function paintCreek(): void {
+    if (!state.creek || creekPainted === state.creek.clean) return;
+    creekPainted = state.creek.clean;
+    const color = new THREE.Color(creekPainted ? "#2fb3a8" : "#6e5638");
+    for (const coord of keysToCoords(state.creek.keys)) terrain.setRestingColor(coord, color);
+  }
+  paintCreek();
 
   /**
    * The map's historic buildings.
@@ -1330,6 +1343,8 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       onEnd: () => {
         // Section 41.4: first her line about the nature already standing, then the facts kept from the two builds.
         panjim.mayaDirector.guideEnded();
+        // Section 49.3: then her creek warning, held back while the guide ran.
+        panjim.creekNudge();
         for (const id of guideFacts.splice(0)) nuggetPopup?.show(id);
       }
     });
@@ -2617,6 +2632,18 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
       return;
     }
 
+    // Section 48.4: a creek tile opens one card, Dredge and clean, while the creek is choked; once clean it takes no tap.
+    if (panjim && state.creek?.keys.has(key)) {
+      if (state.creek.clean || !panjim.run.canDredge()) return;
+      const controller = panjim;
+      buildPopover.showDredgeCard(screen.x, screen.y, controller.dredgeKeeps(), () => void controller.dredge(), {
+        avoid: [".panjim-clock", ".get-ready", ".maya-bubble:not([hidden])", ".maya-figure-wrap", ".map-corner", ".hud-chrome"],
+        blocked: controller.isBusy,
+        onHover: (on) => controller.dredgeHover(on)
+      });
+      return;
+    }
+
     const built = state.elements.get(key);
     // Section 25.1: a broken seawall or dam opens the build menu: a new build replaces it.
     if (built && !built.broken) {
@@ -3070,6 +3097,7 @@ export function startGameSession(options: GameSessionOptions): GameSessionHandle
   }
 
   start((nowMs) => {
+    paintCreek();
     // Before the element tick, so the sway this frame uses this frame's wind
     // rather than the previous one's.
     storm.tick(nowMs, focusPoint());

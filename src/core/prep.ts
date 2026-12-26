@@ -229,6 +229,11 @@ export function generatePrep(
  * that once completed it is demolished or lost.
  */
 export function prepProgress(job: PrepObjective, state: GameState, zones: ZoneIndex): { current: number; target: number; done: boolean } {
+  // Section 48.4: the creek's row is done when the creek is clean.
+  if (job.elementId === "dredge") {
+    const current = state.creek?.clean ? 1 : 0;
+    return { current, target: 1, done: current >= 1 };
+  }
   // Section 34b.4: a model row counts its credited builds still standing.
   const standing = job.credited
     ? [...new Set(job.credited)].filter((key) => state.elements.get(key)?.elementId === job.elementId).length

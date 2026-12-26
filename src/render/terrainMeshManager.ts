@@ -424,6 +424,17 @@ export class TerrainMeshManager {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
+  /**
+   * Section 52: a claimed tile's own colour from now on (St Inez creek, choked or clean): the swell and the tints work
+   * from it. A colour only; no new mesh, material or shader.
+   */
+  setRestingColor(coord: AxialCoord, color: THREE.Color): void {
+    const inst = this.placed.get(`${coord.q},${coord.r}`);
+    if (!inst) return;
+    inst.fullColor.copy(color);
+    this.setTint(coord, null);
+  }
+
   /** Advances any in-flight settle animations. Call once per rendered frame. */
   tick(nowMs: number): void {
     this.animator.tick(nowMs);

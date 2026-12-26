@@ -1,3 +1,4 @@
+import { creekBankTiles } from "../src/core/creek";
 import { describe, expect, it } from "vitest";
 import { passYear } from "./helpers/passYear";
 import { BOT_LEVEL, newRun } from "../tools/panjimBots/bots";
@@ -27,6 +28,10 @@ describe("Section 23.1, the sheltered centre in the 2050 storm", () => {
   const run = newRun("s23-shelter", BOT_LEVEL, true);
   const [c1, c2, c3] = run.schedule;
   const shelter = shelterOf(c3)!;
+  // Section 49.2 (owner decision of 18 December 2026): the creek's banks take the creek's water in every storm, the
+  // sheltered middle included; the storm itself (surge, flood, wind) still never reaches the shelter.
+  const banks = creekBankTiles(run.state);
+  const sheltered = (key: string): boolean => shelter.has(key) && !banks.has(key);
 
   it("is the owner's 134 land tiles, on the 2050 storm only", () => {
     expect(c3.id).toBe("c3-compound");
@@ -42,11 +47,11 @@ describe("Section 23.1, the sheltered centre in the 2050 storm", () => {
     const homes = [...run.state.elements].filter(([key, inst]) => inst.elementId === "house" && !run.state.isScenery(key) && shelter.has(key));
     expect(homes.length).toBeGreaterThan(50);
     const exposure = run.exposureFor(c3)!;
-    for (const key of exposure.exposure.keys()) expect(shelter.has(key), key).toBe(false);
-    for (const key of exposure.housesAtRisk) expect(shelter.has(key), key).toBe(false);
+    for (const key of exposure.exposure.keys()) expect(sheltered(key), key).toBe(false);
+    for (const key of exposure.housesAtRisk) expect(sheltered(key), key).toBe(false);
     expect(run.homesAtRisk(c3)).toBe(exposure.housesAtRisk.length);
     const cone = run.forecastCone(c3)!;
-    for (const key of [...cone.bands.keys(), ...cone.area, ...cone.meet]) expect(shelter.has(key), key).toBe(false);
+    for (const key of [...cone.bands.keys(), ...cone.area, ...cone.meet]) expect(sheltered(key), key).toBe(false);
     // The first two storms still reach it.
     expect(run.exposureFor(c1)!.housesAtRisk.some((key) => shelter.has(key))).toBe(true);
     expect(run.exposureFor(c2)!.housesAtRisk.some((key) => shelter.has(key))).toBe(true);
@@ -56,14 +61,19 @@ describe("Section 23.1, the sheltered centre in the 2050 storm", () => {
     while (!run.landed.has(c2.id)) passYear(run);
     expect(run.nextChallenge()?.id).toBe(c3.id);
     for (const pick of run.objective?.picks ?? []) expect(shelter.has(pick.key), pick.key).toBe(false);
-    const standing = [...run.state.elements].filter(([key, inst]) => inst.elementId === "house" && shelter.has(key) && inst.degradeAmount < 1).map(([key]) => key);
+    const standing = [...run.state.elements].filter(([key, inst]) => inst.elementId === "house" && sheltered(key) && inst.degradeAmount < 1).map(([key]) => key);
     expect(standing.length).toBeGreaterThan(0);
     while (!run.landed.has(c3.id)) passYear(run);
     const outcome = run.outcomes.get(c3.id)!;
-    for (const key of outcome.damagedHouses) expect(shelter.has(key), key).toBe(false);
+    for (const key of outcome.damagedHouses) expect(sheltered(key), key).toBe(false);
     for (const key of standing) expect(run.state.elements.get(key)?.degradeAmount, key).toBeLessThan(1);
     const record = run.stormRecords.get(c3.id)!;
     for (const key of shelter) {
+      if (banks.has(key)) {
+        // The creek's water, never the storm's: no wind, and nothing more than the creek brings.
+        expect(record.wind.get(key) ?? 0, key).toBe(0);
+        continue;
+      }
       expect(record.depth.get(key) ?? 0, key).toBe(0);
       expect(record.wind.get(key) ?? 0, key).toBe(0);
       const tile = record.field.tiles.get(key);

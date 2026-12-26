@@ -29,7 +29,8 @@ const NOT_BUILT = new Set(["beachside_resort", "sand_mining", "yacht"]);
 
 describe("NuggetPopup hands the fact to Maya", () => {
   it("says one line for each of the ten elements, in the right state, as a line she will say once", () => {
-    expect(ELEMENTS).toHaveLength(10);
+    // Section 48.4: ten elements and Dredge and clean.
+    expect(ELEMENTS).toHaveLength(11);
     for (const element of ELEMENTS) {
       const { maya, said } = fakeMaya();
       new NuggetPopup(maya).show(element);

@@ -3,6 +3,7 @@ import type { GameState } from "./gameState";
 import type { ChallengeKind, WindOverride } from "./climate";
 import { FRONTS, resolveChallenge, type ChallengeOutcome, type ComboBonus, type HazardId, type HouseRule, type ZoneIndex } from "./zones";
 import { buildDepthField, type DepthField } from "./hazard";
+import { creekBankTiles } from "./creek";
 import { computeWater, LANDFALL_ZONE, waterBoard, siteAt } from "./hazardModel";
 import { hazardsOf } from "./exposure";
 import { computeCombos } from "./combos";
@@ -150,7 +151,9 @@ function resolveWithField(state: GameState, args: StormArgs): { outcome: Challen
     frontStrength,
     houses,
     // The level's own flood source (Section 16.5): the swell starts there.
-    floodSource: [...state.placed.entries()].filter(([, tile]) => tile.floodSource && tile.terrainId === "river").map(([key]) => key)
+    floodSource: [...state.placed.entries()].filter(([, tile]) => tile.floodSource && tile.terrainId === "river").map(([key]) => key),
+    // Section 49.5: St Inez creek's wave, from its mouth up.
+    ...(state.creek ? { creek: { order: [...state.creek.order], banks: [...creekBankTiles(state).keys()], clean: state.creek.clean } } : {})
   });
   return { outcome, field, depth: levels.depth, wind: levels.wind };
 }

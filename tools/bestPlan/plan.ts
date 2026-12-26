@@ -19,14 +19,15 @@ import { mapById } from "../../src/levels/levelMap";
 import type { ActionRun } from "../../src/core/actionRun";
 import type { GameState } from "../../src/core/gameState";
 import type { ScheduledChallenge } from "../../src/core/climate";
+import { creekMouth } from "../../src/core/creek";
 
 export const MAP = mapById("panaji")!;
 
 /** One year's action: a build, or a repair of a defence a storm wore down (also the year's build). */
-export type PlanAction = { type: "build"; q: number; r: number; elementId: string } | { type: "repair"; q: number; r: number };
+export type PlanAction = { type: "build"; q: number; r: number; elementId: string } | { type: "repair"; q: number; r: number } | { type: "dredge"; q: number; r: number };
 
 export function actionKey(a: PlanAction): string {
-  return a.type === "build" ? `${a.q},${a.r}|${a.elementId}` : `${a.q},${a.r}|repair`;
+  return a.type === "build" ? `${a.q},${a.r}|${a.elementId}` : `${a.q},${a.r}|${a.type}`;
 }
 
 /** Plays `actions` from the start of Play Panjim through the game's own run. Throws on a refused action. */
@@ -34,7 +35,8 @@ export function replay(actions: readonly PlanAction[]): ActionRun {
   const run = newRun("best-plan", BOT_LEVEL);
   for (const [i, a] of actions.entries()) {
     const coord = { q: a.q, r: a.r };
-    const outcome = a.type === "build" ? run.build(coord, a.elementId) : run.repair(coord);
+    // Section 48.8: Dredge and clean St Inez creek is one of the year's actions (logged at the creek's mouth).
+    const outcome = a.type === "build" ? run.build(coord, a.elementId) : a.type === "dredge" ? run.dredge() : run.repair(coord);
     if (!outcome.ok) throw new Error(`action ${i + 1} (${actionKey(a)}) refused: ${outcome.reason ?? ""}`);
   }
   return run;
@@ -150,6 +152,11 @@ export function legalActions(run: ActionRun): PlanAction[] {
     const [q, r] = key.split(",").map(Number);
     if (run.needsRepair({ q, r })) out.push({ type: "repair", q, r });
   }
+  const creek = run.state.creek;
+  if (creek && !creek.clean && run.canDredge()) {
+    const { q, r } = creekMouth(creek);
+    out.push({ type: "dredge", q, r });
+  }
   return out;
 }
 
@@ -157,6 +164,7 @@ export function legalActions(run: ActionRun): PlanAction[] {
 export function trialBoard(run: ActionRun, action: PlanAction): GameState {
   const trial = run.state.clone();
   if (action.type === "build") trial.build({ q: action.q, r: action.r }, action.elementId, false);
+  else if (action.type === "dredge") trial.creek!.clean = true;
   else {
     const inst = trial.elements.get(`${action.q},${action.r}`);
     if (inst) inst.degradeAmount = 0;

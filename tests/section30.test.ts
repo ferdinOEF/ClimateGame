@@ -79,7 +79,8 @@ describe("30.2 a river tile takes only a small dam", () => {
   it("offers only Small dam on every free river tile (Section 34b.9: on the narrow upstream channel; else nothing)", () => {
     let dams = 0;
     for (const t of run.state.placed.values()) {
-      if (t.terrainId !== "river" || t.scenery || run.state.elements.has(`${t.coord.q},${t.coord.r}`)) continue;
+      // Section 48.4: the creek's tiles take nothing (its one action is Dredge and clean; tests/creek.test.ts).
+      if (t.terrainId !== "river" || t.scenery || run.state.elements.has(`${t.coord.q},${t.coord.r}`) || run.state.creek?.keys.has(`${t.coord.q},${t.coord.r}`)) continue;
       const upstream = run.state.placementFits(t.coord, "upstream");
       if (upstream) dams++;
       expect(run.state.buildableAt(t.coord).map((d) => d.id), `${t.coord.q},${t.coord.r}`).toEqual(upstream ? ["small_dam"] : []);

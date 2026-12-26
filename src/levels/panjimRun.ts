@@ -41,6 +41,7 @@ export function newPanjimRun(options: PanjimRunOptions = {}): ActionRun {
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
   state.severityCreepPerHazard = level.hazards.severityCreepPerHazard;
   for (const m of map.monuments) state.reserved.add(`${m.q},${m.r}`);
   const points = options.points ?? true;

@@ -102,7 +102,9 @@ describe("the forecast cone", () => {
   // Section 19: -7,24 is beach now (owner edit), so it has no home to lose: 8.
   // Section 26.3: the stronger wind also takes -2,18, beside the school.
 // Section 41.3: at 1.15 (from 1.2) the cyclone no longer takes -2,18 beside the school: eight homes.
-const FIRST_CYCLONE = ["-3,19", "-5,22", "-6,23", "0,19", "0,20", "1,19", "2,18", "2,19"];
+// Section 49.2: the creek side homes take no surge from the beach; the choked creek's own water takes four of them
+// (0,19, 1,19, 2,18 and 3,17) and leaves 0,20 and 2,19, higher up. Seven homes.
+const FIRST_CYCLONE = ["-3,19", "-5,22", "-6,23", "0,19", "1,19", "2,18", "3,17"];
   it("keeps the first cyclone at the school: undefended, it takes the home beside it and the low land either side of its beach, and nothing at Kala Academy", () => {
     const run = newRun("cone", BOT_LEVEL);
     const cyclone = run.schedule[0];

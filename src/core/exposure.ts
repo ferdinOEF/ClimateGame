@@ -88,6 +88,8 @@ export function computeExposure(
       // Section 41.6: the nature that stood from the first turn stays (the storm's path is counted with it in place).
       if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart && def.targetsHazards?.some((hazard) => hazards.includes(hazard as HazardId))) copy.elements.delete(key);
     }
+    // Section 48.8: with nothing built, St Inez creek is choked (as `resolveChallenge` counts the path).
+    if (copy.creek) copy.creek.clean = false;
   }
   const tileIntensity = new Map<string, number>();
   const sites = options.landfallSites && options.landfallSites.length > 0 ? options.landfallSites : [null];

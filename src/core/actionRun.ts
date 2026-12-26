@@ -12,6 +12,7 @@ import { discTiles, localityTiles, nearestLocality, stretchTiles } from "./stret
 import { forecastCone, type ForecastCone } from "./forecastCone";
 import { resolveStorm, type StormArgs, type StormRecord } from "./stormRecord";
 import type { HouseStars } from "./zones";
+import { creekMouth, DREDGE } from "./creek";
 import { endPoints, livingCoast, placesSaved, standingDefences, stormPoints, DEMOLISH, REPAIR, SKIP, type BuildEntry, type EndPoints, type PointsConfig, type StormPoints } from "./resiliencePoints";
 
 /**
@@ -133,6 +134,8 @@ export interface RunSnapshot {
   phaseBuilds?: [string, string[]][];
   /** Storms whose phase objective was complete when they landed (Section 12). */
   objectivesComplete?: string[];
+  /** Section 48.4: whether the creek has been dredged and cleaned. A save without it: choked. */
+  creekClean?: boolean;
 }
 
 /** Repairs cost this share of the element's build cost (coins on only). */
@@ -474,7 +477,8 @@ export class ActionRun {
         prep: this.prep,
         areas: [...this.areas],
         phaseBuilds: [...this.phaseBuilds],
-        objectivesComplete: [...this.objectivesComplete]
+        objectivesComplete: [...this.objectivesComplete],
+        ...(this.state.creek ? { creekClean: this.state.creek.clean } : {})
       } satisfies RunSnapshot)
     ) as RunSnapshot;
   }
@@ -515,6 +519,7 @@ export class ActionRun {
       else if (faced > 0) inst.stormsSurvived = faced;
     }
     this.state.turn = copy.turn;
+    if (this.state.creek) this.state.creek.clean = copy.creekClean === true;
     // A save from before Section 26.1 can hold a breakwater past 10 years: it is broken now, as it would have been.
     if (copy.turn < this.totalYears) this.breakAged();
     this.state.coin = copy.coin;
@@ -538,7 +543,7 @@ export class ActionRun {
     };
     const savedRowsFit =
       !!copy.prep &&
-      (!this.prepConfig?.model || copy.prep.every((job) => job.templateId.startsWith("model:") && (NATURE_BASED as readonly string[]).includes(job.elementId))) &&
+      (!this.prepConfig?.model || copy.prep.every((job) => job.elementId === "dredge" || job.templateId.startsWith("model:") && (NATURE_BASED as readonly string[]).includes(job.elementId))) &&
       copy.prep.every((job) => !(job.tiles ?? []).some((key) => shelterOfJob(job)?.has(key)));
     if (savedRowsFit) {
       // Section 34b.4: a copy, so the rows credited after a retry never write into the snapshot it came from.
@@ -826,6 +831,7 @@ export class ActionRun {
    * where it cannot.
    */
   canBuildAnywhere(): boolean {
+    if (this.canDredge()) return true;
     for (const tile of this.state.placed.values()) if (this.state.buildableAt(tile.coord).length > 0) return true;
     return false;
   }
@@ -862,6 +868,66 @@ export class ActionRun {
     this.moment++;
     const rowMiss = rows.length > 0 && !helps ? rows[0].place : undefined;
     return { ok: true, events: [...this.settle(), ...this.endYear()], ...(rowMiss ? { rowMiss } : {}) };
+  }
+
+  /**
+   * Section 48.4: whether Dredge and clean can be done now: the board has a creek, it is still choked and the run is
+   * not over. Once a game.
+   */
+  canDredge(): boolean {
+    return !this.finished && !!this.state.creek && !this.state.creek.clean;
+  }
+
+  /**
+   * Section 48.4: Dredge and clean the creek. One action for the whole creek, once a game; it is the year's action, as
+   * a build is, and ends the year. It earns no living coast, veteran or biodiversity points (it builds nothing). Logged
+   * at the creek's mouth as DREDGE, so the server's replay does it too.
+   */
+  dredge(): ActionOutcome {
+    if (this.finished) return refuse("The run has reached 2050.");
+    const creek = this.state.creek;
+    if (!creek) return refuse("There is no creek here.");
+    if (creek.clean) return refuse("The creek is already clean.");
+    creek.clean = true;
+    this.aheadCache = null;
+    const mouth = creekMouth(creek);
+    this.logAction(axialKey(mouth), DREDGE);
+    this.moment++;
+    return { ok: true, events: [...this.settle(), ...this.endYear()] };
+  }
+
+  /**
+   * Section 48.4: the preview of Dredge and clean, against `challenge` (Section 49.2: the next storm, of any kind): the homes
+   * it takes out of that storm's risk, from the same exposure the storm resolves with (preview equals result). Null
+   * when it cannot be done now or the storm has landed.
+   */
+  dredgeChange(challenge: ScheduledChallenge): { saved: string[]; added: string[] } | null {
+    if (!this.climate || !this.zones || this.landed.has(challenge.id) || !this.canDredge()) return null;
+    this.cardCache(challenge);
+    const cache = this.savedCache!;
+    const known = cache.changes.get(DREDGE);
+    if (known) return known;
+    const trial = this.state.clone();
+    trial.creek!.clean = true;
+    trial.turn = challenge.turn - 1;
+    const after = new Set(computeExposure(trial, this.zones, challenge.kind, this.intensityOf(challenge), this.climate.intensityPerStrength, {
+      combos: computeCombos(trial).bonus,
+      houseStars: this.houseStarsFor(challenge),
+      houseRule: this.houseRule,
+      landfallSites: cache.site === null ? null : [cache.site],
+      sheltered: shelterOf(challenge),
+      wind: challenge.wind,
+      turn: challenge.turn - 1
+    }).housesAtRisk);
+    const before = new Set(cache.beforeKeys);
+    const change = { saved: [...before].filter((key) => !after.has(key)), added: [...after].filter((key) => !before.has(key)) };
+    cache.changes.set(DREDGE, change);
+    return change;
+  }
+
+  /** Section 49.2: the next storm still to come; the creek's water comes in every one (the 2030 cyclone too). */
+  nextCreekStorm(): ScheduledChallenge | null {
+    return this.schedule.find((c) => !this.landed.has(c.id)) ?? null;
   }
 
   /**
@@ -1000,6 +1066,65 @@ export class ActionRun {
     this.endPoints = endPoints(this.state.biodiversity - this.bioStart, after, config.values);
   }
 
+  /**
+   * Section 48.4: what St Inez creek did in each storm that brought a flood, for its result card: the homes a clean
+   * creek kept dry (the choked creek would have flooded them), or the homes the choked creek flooded (a clean one would
+   * have kept them dry). Worked out as the storm comes, on the board as it stands, with the same exposure it resolves with.
+   */
+  readonly creekEffects = new Map<string, { clean: boolean; homes: number }>();
+
+  /**
+   * Section 48.7: the homes each storm would have hit with nothing built: the board as the storm came, with every
+   * defense the player built taken away and the creek left choked (the standing nature stays: it is not the
+   * player's, Section 41.6). For the result card's "With nothing built, all M would have been hit".
+   */
+  readonly nothingBuilt = new Map<string, number>();
+
+  /** The homes `challenge` would hit now with nothing of the player's built (see `nothingBuilt`). */
+  nothingBuiltAtRisk(challenge: ScheduledChallenge): number {
+    if (!this.climate || !this.zones) return 0;
+    const board = this.state.clone();
+    // The player's defenses, as `withoutDefences` takes them (core/exposure.ts): homes and the standing nature stay.
+    for (const [key, inst] of [...board.elements]) if (!inst.fromStart && (ELEMENT_BY_ID.get(inst.elementId)?.effects.resilience ?? 0) > 0) board.elements.delete(key);
+    if (board.creek) board.creek.clean = false;
+    return this.exposureOn(board, challenge).housesAtRisk.length;
+  }
+
+  /** The exposure of `challenge` on `board`, with the run's own rules (the same call the creek's and the card's use). */
+  private exposureOn(board: GameState, challenge: ScheduledChallenge): Exposure {
+    const site = this.landfallOf(challenge);
+    return computeExposure(board, this.zones!, challenge.kind, this.intensityOf(challenge), this.climate!.intensityPerStrength, {
+      combos: this.combos,
+      houseRule: this.houseRule,
+      houseStars: this.houseStarsFor(challenge),
+      landfallSites: site === null ? null : [site],
+      sheltered: shelterOf(challenge),
+      wind: challenge.wind,
+      turn: board.turn
+    });
+  }
+
+  private noteCreek(challenge: ScheduledChallenge): void {
+    const creek = this.state.creek;
+    // Section 49.2: after every storm (the surge comes up the creek in a cyclone too).
+    if (!creek || !this.climate || !this.zones) return;
+    const atRisk = (clean: boolean): number => {
+      const board = this.state.clone();
+      board.creek!.clean = clean;
+      const site = this.landfallOf(challenge);
+      return computeExposure(board, this.zones!, challenge.kind, this.intensityOf(challenge), this.climate!.intensityPerStrength, {
+        combos: this.combos,
+        houseRule: this.houseRule,
+        houseStars: this.houseStarsFor(challenge),
+        landfallSites: site === null ? null : [site],
+        sheltered: shelterOf(challenge),
+        wind: challenge.wind,
+        turn: this.state.turn
+      }).housesAtRisk.length;
+    };
+    this.creekEffects.set(challenge.id, { clean: creek.clean, homes: Math.max(0, atRisk(false) - atRisk(true)) });
+  }
+
   /** A storm resolves against the board. */
   protected land(challenge: ScheduledChallenge): RunEvent[] {
     const events: RunEvent[] = [];
@@ -1021,6 +1146,8 @@ export class ActionRun {
         wind: challenge.wind
       };
       const before = this.pointsConfig ? this.state.clone() : null;
+      this.noteCreek(challenge);
+      this.nothingBuilt.set(challenge.id, this.nothingBuiltAtRisk(challenge));
       const record = resolveStorm(this.state, args);
       this.outcomes.set(challenge.id, record.outcome);
       this.stormRecords.set(challenge.id, record);

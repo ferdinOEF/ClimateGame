@@ -587,6 +587,38 @@
         "usedFor": "Section 31, the Tutorial's pandanus caption",
         "checked": "Opened and checked on 2026-10-25 (Section 34): the page says what the note quotes."
       }
+    },
+    {
+      "id": "creek-path",
+      "kind": "fact",
+      "elements": [
+        "dredge"
+      ],
+      "text": "St Inez creek starts on Nagali hill in Taleigao and runs through St Inez and Campal into the Mandovi.",
+      "citation": {
+        "title": "The filthy creek: city's eye sore",
+        "authors": "Herald Goa",
+        "publisher": "Herald Goa (heraldgoa.in)",
+        "year": "n.d.",
+        "url": "https://www.heraldgoa.in/goa/na/the-filthy-creek-%E2%80%94-city%E2%80%99s-eye-sore/115501",
+        "note": "The article states that the creek, which starts from Nagali hill in Taleigao, runs through St Inez and Campal before culminating into River Mandovi."
+      }
+    },
+    {
+      "id": "creek-silt",
+      "kind": "fact",
+      "elements": [
+        "dredge"
+      ],
+      "text": "Silt in St Inez creek cuts how well it drains into the Mandovi, so rain floods the streets nearby.",
+      "citation": {
+        "title": "From St. Inez Creek to Goa's stories of water systems",
+        "authors": "Question of Cities",
+        "publisher": "Question of Cities (questionofcities.org)",
+        "year": "n.d.",
+        "url": "https://questionofcities.org/from-st-inez-creek-to-goas-stories-of-water-systems/",
+        "note": "The article says silt build-up reduces the creek's ability to drain into the Mandovi, which heightens flood risk in nearby areas during rain."
+      }
     }
   ]
 }

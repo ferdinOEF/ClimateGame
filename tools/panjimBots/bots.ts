@@ -17,6 +17,7 @@
  * animation and time-lapse lengths, about 2.5 s a decision, and 5 s of
  * reading for each Outlook change, Forecast lock and Aftermath.
  */
+import { creekSideHomes } from "../../src/core/creek";
 import { ActionRun, type RunEvent } from "../../src/core/actionRun";
 import { GameState } from "../../src/core/gameState";
 import { ELEMENT_BY_ID } from "../../src/core/elements";
@@ -57,6 +58,9 @@ export interface BotResult {
   protection: number[];
   /** Houses in each storm's path: how many were saved, out of how many. */
   houses: { saved: number; total: number }[];
+  /** Section 49.4: the year the bot dredged St Inez creek (null: never), and the creek side homes each storm took. */
+  dredgeYear?: number | null;
+  creekSideLost?: number[];
   /** Per storm: homes lost that the wind decided (their water alone stayed under the line; Section 12). */
   windDecided: number[];
   /** Per storm: landmarks the water damaged (their tile at or over the house-loss line, as the result cards count them). */
@@ -119,6 +123,7 @@ export function newRun(seed: string, level: LevelDef, objectives = false): Actio
   for (const [id, scale] of setup.effectScale) state.effectScale.set(id, scale);
   for (const id of setup.excluded) state.excludedElements.add(id);
   for (const key of setup.unbuildable) state.unbuildable.add(key);
+  state.creek = setup.creek;
   for (const key of RESERVED) state.reserved.add(key);
   // The seed varies only the bots' own choices: the game's calendar, strengths and landfall are fixed.
   void seed;
@@ -138,7 +143,7 @@ export function newRun(seed: string, level: LevelDef, objectives = false): Actio
   });
 }
 
-export type LoggedAction = { type: "tap" } | { type: "skip" } | { type: "build"; coord: AxialCoord; elementId: string; away?: boolean } | { type: "repair"; coord: AxialCoord };
+export type LoggedAction = { type: "tap" } | { type: "skip" } | { type: "build"; coord: AxialCoord; elementId: string; away?: boolean } | { type: "repair"; coord: AxialCoord } | { type: "dredge" };
 
 class Player {
   readonly run: ActionRun;
@@ -158,6 +163,8 @@ class Player {
   readonly cones = new Map<string, { area: string[]; tiles: string[] }>();
   checkpoint2Ms = 0;
   firstActionMs = -1;
+  /** Section 49.4: the year of the dredge, null if none. */
+  dredgedIn: number | null = null;
   firstRewardMs = -1;
   constructor(readonly persona: Persona, readonly seed: string, readonly level: LevelDef = BOT_LEVEL) {
     this.run = newRun(seed, level, persona === "guided" || GLOW_STYLES.has(persona));
@@ -190,6 +197,21 @@ class Player {
     if (away) this.buildsAway++;
     else this.built[elementId] = (this.built[elementId] ?? 0) + 1;
     this.log.push(away ? { type: "build", coord, elementId, away } : { type: "build", coord, elementId });
+    this.decisions++;
+    this.ms += TIME.decision + TIME.tickAction;
+    if (this.firstActionMs < 0) this.firstActionMs = this.ms;
+    this.events(outcome.events);
+    return true;
+  }
+
+  /** Section 48.4: Dredge and clean the creek, the year's action. */
+  dredge(): boolean {
+    const year = this.run.year;
+    const outcome = this.run.dredge();
+    if (!outcome.ok) return false;
+    this.dredgedIn = year;
+    this.log.push({ type: "dredge" });
+    this.built.dredge = 1;
     this.decisions++;
     this.ms += TIME.decision + TIME.tickAction;
     if (this.firstActionMs < 0) this.firstActionMs = this.ms;
@@ -294,6 +316,12 @@ class Player {
       stars: outcomes.map((o) => o.stars),
       protection: outcomes.map((o) => Number(o.protection.toFixed(3))),
       houses: outcomes.map((o) => ({ saved: o.housesSaved, total: o.housesTotal })),
+      dredgeYear: this.dredgedIn,
+      creekSideLost: this.run.schedule.map((c) => {
+        const record = this.run.stormRecords.get(c.id);
+        const side = new Set(creekSideHomes(this.state));
+        return record ? record.outcome.damagedHouses.filter((key) => side.has(key)).length : 0;
+      }),
       windDecided: this.run.schedule.map((c) => {
         const record = this.run.stormRecords.get(c.id);
         return record ? record.outcome.damagedHouses.filter((key) => !floodsHouse(record.depth.get(key) ?? 0)).length : 0;
@@ -489,9 +517,23 @@ function glowingTiles(p: Player, challenge: ScheduledChallenge): string[] {
   return [...new Set((p.run.prep ?? []).filter((row) => row.challengeId === challenge.id).flatMap((row) => row.tiles ?? []))].sort();
 }
 
+/**
+ * Section 48.4: Dredge and clean when the next storm (Section 49.2: any storm) and its card says it keeps at least `least` homes
+ * dry (the same preview the player reads; Maya and the 2040 objective row point at it). Off with BOTS_NO_DREDGE=1.
+ */
+export const NO_DREDGE = process.env.BOTS_NO_DREDGE === "1";
+export const DREDGE_FIRST = process.env.BOTS_DREDGE_FIRST === "1";
+function dredgeIfWorth(p: Player, next: ScheduledChallenge, least = 1): boolean {
+  // Section 49.2: the creek floods its side homes in every storm, the cyclone included.
+  if (NO_DREDGE || !p.run.canDredge()) return false;
+  return (p.run.dredgeChange(next)?.saved.length ?? 0) >= least && p.dredge();
+}
+
 /** One build a year: `build` makes the year's build, or, when it finds nothing worth building, the player builds away from the storms. */
 function playYears(p: Player, build: () => boolean): void {
   while (!p.run.finished) {
+    // Section 49.4: BOTS_DREDGE_FIRST=1 makes a strategy that never dredges by itself dredge in its first year.
+    if (DREDGE_FIRST && !NO_DREDGE && p.run.canDredge() && p.dredge()) continue;
     if (build()) continue;
     if (!p.buildAway()) break;
   }
@@ -556,6 +598,7 @@ function playCasual(p: Player): void {
   playYears(p, () => {
     const next = p.run.nextChallenge();
     if (!next) return false;
+    if (dredgeIfWorth(p, next)) return true;
     const pick = byEye(p, next);
     return !!pick && p.build(pick.coord, pick.id);
   });
@@ -604,6 +647,8 @@ function playGreedy(p: Player): void {
 }
 
 function playFar(p: Player): void {
+  // Section 49.4: with BOTS_DREDGE_FIRST=1 it dredges in its first year, then builds away as before.
+  if (DREDGE_FIRST && !NO_DREDGE && p.run.canDredge()) p.dredge();
   while (!p.run.finished && p.buildAway());
 }
 
@@ -622,6 +667,7 @@ function smartPlayer(skip: string | null, only: string | null = null, first?: (p
       const next = p.run.nextChallenge();
       if (!next) return false;
       if (first?.(p)) return true;
+      if (!only && !skip && dredgeIfWorth(p, next)) return true;
       // Now and then it goes by eye, like anyone.
       if (!only && !skip && p.rng.next() < slip) {
         const guess = byEye(p, next);
@@ -658,6 +704,7 @@ function objectiveFirst(p: Player): boolean {
 function playRandom(p: Player): void {
   const keys = [...p.state.placed.keys()].filter((key) => !p.state.isScenery(key));
   playYears(p, () => {
+    if (!NO_DREDGE && p.run.canDredge() && p.rng.next() < 1 / 25 && p.dredge()) return true;
     for (let tries = 0; tries < 400; tries++) {
       const coord = coordOf(keys[Math.floor(p.rng.next() * keys.length)]);
       const ids = DEFENCES.filter((id) => p.state.canBuild(coord, id));
@@ -682,6 +729,7 @@ function limitedPlayer(allowed: readonly string[], glow = false): (p: Player) =>
     playYears(p, () => {
       const next = p.run.nextChallenge();
       if (!next) return false;
+      if (dredgeIfWorth(p, next)) return true;
       if (p.rng.next() < slip) {
         const guess = byEye(p, next, allowed);
         if (guess && p.build(guess.coord, guess.id)) return true;
@@ -700,6 +748,8 @@ function playBest(p: Player): void {
     const next = p.run.nextChallenge();
     if (!next) return false;
     const pick = bestDefence(p, next, Infinity, null, null, 8, true);
+    // Dredge when it keeps more homes dry than the best build would save.
+    if (dredgeIfWorth(p, next, Math.max(1, (pick?.saves ?? 0) + 1))) return true;
     if (pick && p.build(pick.coord, pick.elementId)) return true;
     const guess = byEye(p, next);
     return !!guess && p.build(guess.coord, guess.id);
@@ -759,6 +809,8 @@ export function replaySmartWithout(elementId: string, seed: string, log: readonl
       // The left-out defence's build is still the year's build: made away from the storms instead.
       const ok = action.elementId !== elementId && player.build(action.coord, action.elementId, action.away);
       if (!ok) player.buildAway();
+    } else if (action.type === "dredge") {
+      if (!player.dredge()) player.buildAway();
     } else if (!player.repair(action.coord)) player.buildAway();
   }
   while (!player.run.finished && player.buildAway());

@@ -1245,6 +1245,28 @@ interface HandEdits {
    * does not pass through them (the map's `dry` list).
    */
   dropped?: [number, number][];
+  /** Section 48.4: St Inez creek's tiles, mouth first, and its bed's height at the mouth and at the far end. */
+  creek?: { name: string; tiles: [number, number][]; bedMouthM: number; bedEndM: number };
+}
+
+/**
+ * Section 48.4 (owner decision): St Inez creek's bed falls to the Mandovi at Campal. The DEM put the mouth highest
+ * (7.5 m) and the Taleigao end lowest (1.5 m), the wrong way round. Each creek tile's height is set on an even slope
+ * from `bedMouthM` at the mouth to `bedEndM` at the far end; every other tile keeps its DEM height. Returns the creek
+ * block written into the map.
+ */
+function applyCreekBed(creek: HandEdits["creek"], cells: Cell[], elevation: Map<number, number>, notes: string[]): { name: string; tiles: [number, number][] } | undefined {
+  if (!creek) return undefined;
+  const last = creek.tiles.length - 1;
+  creek.tiles.forEach(([q, r], i) => {
+    const index = cells.findIndex((cell) => cell.coord.q === q && cell.coord.r === r);
+    if (index < 0) throw new Error(`creek tile ${q},${r} is not on the board`);
+    if (cells[index].terrainId !== "river") throw new Error(`creek tile ${q},${r} is ${cells[index].terrainId}, not river`);
+    const height = Math.round((creek.bedMouthM + ((creek.bedEndM - creek.bedMouthM) * i) / last) * 100) / 100;
+    notes.push(`creek bed: ${q},${r} ${elevation.get(index)} m -> ${height} m`);
+    elevation.set(index, height);
+  });
+  return { name: creek.name, tiles: creek.tiles };
 }
 
 /**
@@ -1671,6 +1693,7 @@ async function main(): Promise<void> {
   console.log(`unplayable (north of the Mandovi and the east edge): ${unplayable.size} tiles`);
 
   const { demMeta, byIndex: elevation } = sampleElevation(cells);
+  const creek = applyCreekBed(handEdits.creek, cells, elevation, notes);
   const landHeights = cells.flatMap((cell, i) => (cell.terrainId === "land" ? [elevation.get(i)!] : [])).sort((a, b) => a - b);
   console.log(`elevation: ${landHeights.length} land tiles, ${landHeights[0]}..${landHeights[landHeights.length - 1]} m, median ${landHeights[Math.floor(landHeights.length / 2)]} m`);
 
@@ -1813,6 +1836,8 @@ async function main(): Promise<void> {
     // The board skirt: west of the board from this row south is the open Arabian Sea (the
     // Dona Paula headland the owner added goes out only as far as its tip).
     skirtOpenSeaWestFromRow: 10,
+    // Section 48.4: St Inez creek, mouth first (its bed falls to the Mandovi; see applyCreekBed).
+    ...(creek ? { creek } : {}),
     // North of the Mandovi (Section 11.4) and the east edge (Section 19.2): on the board as scenery, not part of the game.
     unplayable: [...unplayable].map((key) => key.split(",").map(Number) as [number, number]).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
     // Where the east edge begins (q + r/2), so a click there can say so.

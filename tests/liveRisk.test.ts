@@ -62,8 +62,8 @@ describe("Show risk, live", () => {
     expect(run.yearsUntil(before.next)).toBeGreaterThan(2);
     const hot = new Set(before.tiles.filter((t) => t.heat > 0).map((t) => t.key));
     expect(hot.size).toBeGreaterThan(0);
-    // The objective's first build in front of Sharada Mandir School.
-    expect(run.build({ q: -4, r: 18 }, "dune").ok).toBe(true);
+    // The guide's dune by Sharada Mandir School (Section 49.2: -5,21, before Caranzalem's homes).
+    expect(run.build({ q: -5, r: 21 }, "dune").ok).toBe(true);
     const after = view(run);
     const hotAfter = new Set(after.tiles.filter((t) => t.heat > 0).map((t) => t.key));
     expect(hotAfter.size).toBeLessThan(hot.size);

@@ -80,6 +80,8 @@ function bare(state: GameState): GameState {
     const def = ELEMENT_BY_ID.get(inst.elementId);
     if (def && (def.effects.resilience ?? 0) > 0 && !inst.fromStart) copy.elements.delete(key);
   }
+  // Section 48.8: with nothing built, St Inez creek is choked.
+  if (copy.creek) copy.creek.clean = false;
   return copy;
 }
 

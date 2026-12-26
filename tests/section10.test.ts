@@ -17,10 +17,12 @@ describe("the first objective", () => {
   // Section 16.4: the first cyclone comes ashore in front of Sharada Mandir School. Its five builds, on the
   // ground round the school where the forecast shows, save every home in its area, the low land on either side of
   // the school's beach included: all the surge comes ashore there.
-  it("protects every home in the area when built round the school where the forecast shows", () => {
+  it("protects every home in the area when built round the school where the forecast shows, with St Inez creek dredged (Section 49.3)", () => {
     const run = newRun("s10", BOT_LEVEL);
     const cyclone = run.schedule[0];
     expect(run.forecastCone(cyclone)!.area.length).toBeGreaterThan(0);
+    // Section 49.2: the creek side homes are kept dry by the dredge alone, never by a build (a year of the phase).
+    expect(run.dredge().ok).toBe(true);
     const lostAfter = (key: string, id: string): number => {
       const [q, r] = key.split(",").map(Number);
       const probe = newRun("s10", BOT_LEVEL);
@@ -28,7 +30,7 @@ describe("the first objective", () => {
       probe.build({ q, r }, id);
       return probe.landed.has(cyclone.id) ? probe.outcomes.get(cyclone.id)!.damagedHouses.length : probe.forecastCone(cyclone)!.area.length;
     };
-    for (const id of ["breakwater", "dune", "dune", "sandy_vegetation", "sandy_vegetation"]) {
+    for (const id of ["breakwater", "dune", "sandy_vegetation", "sandy_vegetation"]) {
       const options = [...run.openingTiles!].sort().filter((key) => {
         const [q, r] = key.split(",").map(Number);
         return run.state.canBuild({ q, r }, id);

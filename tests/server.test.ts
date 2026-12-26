@@ -35,7 +35,7 @@ beforeAll(() => {
   const play = (list: readonly BuildEntry[]) => {
     for (const b of list) {
       const [q, r] = b.tile.split(",").map(Number);
-      expect(live.build({ q, r }, b.element).ok).toBe(true);
+      expect((b.element === "dredge" ? live.dredge() : live.build({ q, r }, b.element)).ok).toBe(true);
     }
   };
   play(guided.slice(0, 5));
@@ -123,7 +123,8 @@ describe("with a database", () => {
       const r = newPanjimRun();
       for (const b of guided) {
         const [q, rr] = b.tile.split(",").map(Number);
-        r.build({ q, r: rr }, b.element);
+        if (b.element === "dredge") r.dredge();
+        else r.build({ q, r: rr }, b.element);
       }
       return r;
     })()).total;
@@ -274,7 +275,8 @@ describe("Section 37.3: one row per name, dense ranks", () => {
       const r = newPanjimRun();
       for (const b of list) {
         const [q, rr] = b.tile.split(",").map(Number);
-        r.build({ q, r: rr }, b.element);
+        if (b.element === "dredge") r.dredge();
+        else r.build({ q, r: rr }, b.element);
       }
       return runPoints(r).total;
     };

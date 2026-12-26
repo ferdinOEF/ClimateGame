@@ -1,3 +1,4 @@
+import { newCreek, type CreekState } from "@core/creek";
 import type { LevelDef } from "./levels";
 import type { GameMap } from "./levelMap";
 import type { StartingElementSeed } from "@core/gameState";
@@ -40,6 +41,8 @@ export interface BoardSetup {
   effectScale: Map<string, number>;
   excluded: Set<string>;
   unbuildable: Set<string>;
+  /** Section 48.4: the board's creek (St Inez on Panjim's), choked at the start; null when the map has none. */
+  creek: CreekState | null;
 }
 
 /**
@@ -49,7 +52,7 @@ export interface BoardSetup {
  */
 export function boardSetup(level: LevelDef, map: GameMap): BoardSetup {
   const fill = level.houses;
-  const setup: BoardSetup = { startingElements: [], effectScale: new Map(), excluded: new Set(), unbuildable: new Set() };
+  const setup: BoardSetup = { startingElements: [], effectScale: new Map(), excluded: new Set(), unbuildable: new Set(), creek: map.creek ? newCreek(map.creek) : null };
   // Section 41.3: the defences that stand on the board from the first turn (levels.json `standingDefences`), after the
   // homes. Only where the map has the tile.
   const tiles = new Set(map.tiles.map((tile) => axialKey(tile.coord)));

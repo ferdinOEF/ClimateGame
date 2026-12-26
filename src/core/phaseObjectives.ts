@@ -101,6 +101,14 @@ export function generatePhaseObjective(input: PhaseObjectiveInput): PhaseObjecti
   const { state, storm } = input;
   const board = state.clone();
   const lostBefore = homesLost(board, storm, input.landfallZoneTiles).size;
+  // Section 49.3: while St Inez creek is choked, every phase's objective (the first one, before the 2030 cyclone,
+  // included; Section 48.4 had only the 2040 flood's) has the row Dredge and clean, a year of the phase, second after
+  // the first build row: the surge comes up the creek in every storm (Section 49.2). The builds are chosen on the
+  // board with the creek clean. Only when dredging keeps a home of this storm dry.
+  const dredged = board.creek && !board.creek.clean ? dredgeRow(input, board) : null;
+  const dredge = dredged && (dredged.homes ?? 0) > 0 ? dredged : null;
+  if (dredged && !dredge) board.creek!.clean = false;
+  if (dredge) input = { ...input, budget: Math.max(0, input.budget - 1) };
   const homes = input.area.map((key) => {
     const [q, r] = key.split(",").map(Number);
     return { q, r };
@@ -121,7 +129,8 @@ export function generatePhaseObjective(input: PhaseObjectiveInput): PhaseObjecti
   }
 
   const picks: ObjectivePick[] = [];
-  let lost = lostBefore;
+  // The dredge's homes are taken off first (the board is clean from here), so no build is credited with them.
+  let lost = lostBefore - (dredge?.homes ?? 0);
   const gainOf = (c: { key: string; elementId: string }): number => {
     const [q, r] = c.key.split(",").map(Number);
     if (!board.canBuild({ q, r }, c.elementId)) return -1;
@@ -184,7 +193,34 @@ export function generatePhaseObjective(input: PhaseObjectiveInput): PhaseObjecti
     pick(input.budget);
     rows = rowsOf(input, picks, candidates);
   }
+  if (dredge) rows.splice(Math.min(1, rows.length), 0, dredge);
   return { picks, rows, lostBefore, lostAfter: lost };
+}
+
+/** Section 48.4: the row "Dredge and clean St Inez creek" (Section 49.3: in every phase while the creek is choked). Cleans `board`'s creek, so the rest is chosen after it. */
+export const DREDGE_ROW_LABEL = "Dredge and clean St Inez creek";
+function dredgeRow(input: PhaseObjectiveInput, board: GameState): PrepObjective {
+  const before = homesLost(board, input.storm, input.landfallZoneTiles).size;
+  board.creek!.clean = true;
+  const homes = before - homesLost(board, input.storm, input.landfallZoneTiles).size;
+  const tiles = [...board.creek!.order];
+  return {
+    id: `${input.challenge.id}:dredge`,
+    challengeId: input.challenge.id,
+    templateId: "dredge",
+    elementId: "dredge",
+    zone: "",
+    count: 1,
+    baseline: 0,
+    reward: 0,
+    label: DREDGE_ROW_LABEL,
+    done: false,
+    tiles,
+    pins: [],
+    homes,
+    placeTiles: tiles,
+    place: board.creek!.name
+  };
 }
 
 /** Section 34b.13: how many pandanus the wind row asks for, at most. */

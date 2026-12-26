@@ -87,7 +87,8 @@ describe("the result cards' numbers", () => {
     const area = run.areas.get(challenge.id)!;
     // Section 12: the wind tips 8,7 at the river mouth too. Section 19: 8, the home at -7,24 is beach now.
     // Section 26.3: 9, the stronger wind takes -2,18 beside the school. Section 41.3: 8, the cyclone is 1.15 and leaves it.
-    expect(area.length).toBe(8);
+    // Section 49.2: 7, the creek side homes are the creek's (four of them, the choked creek's water) and no longer the surge's.
+    expect(area.length).toBe(7);
     play(run, true);
     const result = phaseResult(challenge, run.stormRecords.get(challenge.id)!, area, PLACES, run.phaseBuilds.get(challenge.id) ?? []);
     // Section 17b (owner decision): no dots or hyphens between words in player-facing text.

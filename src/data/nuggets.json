@@ -44,5 +44,9 @@
   "yacht": [
     "yacht-nothing",
     "yacht-cost"
+  ],
+  "dredge": [
+    "creek-silt",
+    "creek-path"
   ]
 }

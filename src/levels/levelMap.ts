@@ -163,6 +163,8 @@ export interface GameMap {
   unplayableEastFrom?: number;
   /** Section 30.1: scenery tiles outside the storms (`PlacedTile.dry`). Empty on maps without them. */
   dry: [number, number][];
+  /** Section 48.4: St Inez creek, mouth first (Panaji only). */
+  creek?: { name: string; tiles: [number, number][] };
   tiles: PlacedTile[];
 }
 
@@ -188,6 +190,7 @@ interface MapFileShape {
   unplayableEastFrom?: number;
   dry?: [number, number][];
   skirtOpenSeaWestFromRow?: number;
+  creek?: { name: string; tiles: [number, number][] };
   tiles: { q: number; r: number; terrainId: string; elevationM?: number }[];
 }
 
@@ -218,6 +221,7 @@ function fromFile(file: unknown): GameMap {
     unplayableEastFrom: data.unplayableEastFrom,
     dry: data.dry ?? [],
     skirtOpenSeaWestFromRow: data.skirtOpenSeaWestFromRow,
+    ...(data.creek ? { creek: data.creek } : {}),
     tiles: data.tiles.map((tile) => {
       const placed: PlacedTile = tile.elevationM === undefined
         ? { coord: { q: tile.q, r: tile.r }, terrainId: tile.terrainId }
