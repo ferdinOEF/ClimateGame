@@ -12,6 +12,13 @@ describe("Section 52: the creek alone, on the old renderer", () => {
     expect(session).toContain("terrain.setRestingColor(coord, color)");
   });
 
+  it("puts Maya's creek warning ahead of her tips, behind a phase's first line", () => {
+    const controller = readFileSync("src/app/panjimController.ts", "utf8");
+    const nudge = controller.slice(controller.indexOf("  creekNudge(): void {"), controller.indexOf("  async dredge()"));
+    expect(nudge).toContain("urgent: true");
+    expect(nudge).toContain('line.id.startsWith("phase:")');
+  });
+
   it("leaves the points as they are on the live board", () => {
     expect(POINT_VALUES).toMatchObject({ home: 10, place: 150, objective: 300 });
   });

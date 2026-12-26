@@ -2042,8 +2042,10 @@ export class PanjimController {
     const next = this.run.nextChallenge();
     // Not over the guided start: it is said when the guide hands over (gameSession), or at the next year's end.
     if (this.tutorial || !creek || creek.clean || !next || this.host.uiBlocked()) return;
+    // Section 52: her phase line ("On to 2031.") goes first; the warning comes with the next build.
+    if (this.maya.queued.some((line) => line.id.startsWith("phase:"))) return;
     const text = next.kind === "flood" ? CREEK_LINES.chokedFlood : next.kind === "compound" ? CREEK_LINES.chokedStorm : CREEK_LINES.choked;
-    this.maya.say({ id: `creek:choked:${next.id}`, text, state: "warning" });
+    this.maya.say({ id: `creek:choked:${next.id}`, text, state: "warning", urgent: true });
   }
 
   /**
